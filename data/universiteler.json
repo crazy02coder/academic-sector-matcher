@@ -1,0 +1,1859 @@
+{
+ "source": "https://www.yok.gov.tr/university?type=1,2,3 (2026-11-07)",
+ "universities": [
+  {
+   "id": "abdullah-gul-universitesi",
+   "name": "Abdullah Gül Üniversitesi",
+   "raw": "ABDULLAH GÜL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kayseri",
+   "website": "https://www.agu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/173499.png"
+  },
+  {
+   "id": "adana-alparslan-turkes-bilim-ve-teknoloji-universitesi",
+   "name": "Adana Alparslan Türkeş Bilim ve Teknoloji Üniversitesi",
+   "raw": "ADANA ALPARSLAN TÜRKEŞ BİLİM VE TEKNOLOJİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Adana",
+   "website": "https://www.atu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/385368.png"
+  },
+  {
+   "id": "adiyaman-universitesi",
+   "name": "Adıyaman Üniversitesi",
+   "raw": "ADIYAMAN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Adıyaman",
+   "website": "https://www.adiyaman.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/100259.png"
+  },
+  {
+   "id": "afyon-kocatepe-universitesi",
+   "name": "Afyon Kocatepe Üniversitesi",
+   "raw": "AFYON KOCATEPE ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Afyonkarahisar",
+   "website": "https://www.aku.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/100869.png"
+  },
+  {
+   "id": "afyonkarahisar-saglik-bilimleri-universitesi",
+   "name": "Afyonkarahisar Sağlık Bilimleri Üniversitesi",
+   "raw": "AFYONKARAHİSAR SAĞLIK BİLİMLERİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Afyonkarahisar",
+   "website": "https://www.afsu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339999.png"
+  },
+  {
+   "id": "akdeniz-universitesi",
+   "name": "Akdeniz Üniversitesi",
+   "raw": "AKDENİZ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Antalya",
+   "website": "https://www.akdeniz.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/101458.png"
+  },
+  {
+   "id": "aksaray-universitesi",
+   "name": "Aksaray Üniversitesi",
+   "raw": "AKSARAY ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Aksaray",
+   "website": "https://www.aksaray.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/102005.png"
+  },
+  {
+   "id": "alanya-alaaddin-keykubat-universitesi",
+   "name": "Alanya Alaaddin Keykubat Üniversitesi",
+   "raw": "ALANYA ALAADDİN KEYKUBAT ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Antalya",
+   "website": "https://www.alanya.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/274883.png"
+  },
+  {
+   "id": "amasya-universitesi",
+   "name": "Amasya Üniversitesi",
+   "raw": "AMASYA ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Amasya",
+   "website": "https://www.amasya.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/102198.png"
+  },
+  {
+   "id": "anadolu-universitesi",
+   "name": "Anadolu Üniversitesi",
+   "raw": "ANADOLU ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Eskişehir",
+   "website": "https://www.anadolu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/102261.png"
+  },
+  {
+   "id": "ankara-haci-bayram-veli-universitesi",
+   "name": "Ankara Hacı Bayram Veli Üniversitesi",
+   "raw": "ANKARA HACI BAYRAM VELİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ankara",
+   "website": "https://hacibayram.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339985.png"
+  },
+  {
+   "id": "ankara-muzik-ve-guzel-sanatlar-universitesi",
+   "name": "Ankara Müzik ve Güzel Sanatlar Üniversitesi",
+   "raw": "ANKARA MÜZİK VE GÜZEL SANATLAR ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ankara",
+   "website": "https://www.mgu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/324993.png"
+  },
+  {
+   "id": "ankara-sosyal-bilimler-universitesi",
+   "name": "Ankara Sosyal Bilimler Üniversitesi",
+   "raw": "ANKARA SOSYAL BİLİMLER ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ankara",
+   "website": "https://www.asbu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/232846.png"
+  },
+  {
+   "id": "ankara-yildirim-beyazit-universitesi",
+   "name": "Ankara Yıldırım Beyazıt Üniversitesi",
+   "raw": "ANKARA YILDIRIM BEYAZIT ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ankara",
+   "website": "https://www.aybu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/311737.png"
+  },
+  {
+   "id": "ankara-universitesi",
+   "name": "Ankara Üniversitesi",
+   "raw": "ANKARA ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ankara",
+   "website": "https://www.ankara.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/102738.png"
+  },
+  {
+   "id": "ardahan-universitesi",
+   "name": "Ardahan Üniversitesi",
+   "raw": "ARDAHAN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ardahan",
+   "website": "https://www.ardahan.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/103400.png"
+  },
+  {
+   "id": "artvin-coruh-universitesi",
+   "name": "Artvin Çoruh Üniversitesi",
+   "raw": "ARTVİN ÇORUH ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Artvin",
+   "website": "https://www.artvin.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/103443.png"
+  },
+  {
+   "id": "ataturk-universitesi",
+   "name": "Atatürk Üniversitesi",
+   "raw": "ATATÜRK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Erzurum",
+   "website": "https://www.atauni.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/103545.png"
+  },
+  {
+   "id": "aydin-adnan-menderes-universitesi",
+   "name": "Aydın Adnan Menderes Üniversitesi",
+   "raw": "AYDIN ADNAN MENDERES ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Aydın",
+   "website": "https://www.adu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/364158.png"
+  },
+  {
+   "id": "agri-ibrahim-cecen-universitesi",
+   "name": "Ağrı İbrahim Çeçen Üniversitesi",
+   "raw": "AĞRI İBRAHİM ÇEÇEN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ağrı",
+   "website": "https://www.agri.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/101313.png"
+  },
+  {
+   "id": "balikesir-universitesi",
+   "name": "Balıkesir Üniversitesi",
+   "raw": "BALIKESİR ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Balıkesir",
+   "website": "https://www.balikesir.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/104213.png"
+  },
+  {
+   "id": "bandirma-onyedi-eylul-universitesi",
+   "name": "Bandırma Onyedi Eylül Üniversitesi",
+   "raw": "BANDIRMA ONYEDİ EYLÜL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Balıkesir",
+   "website": "https://www.bandirma.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/274881.png"
+  },
+  {
+   "id": "bartin-universitesi",
+   "name": "Bartın Üniversitesi",
+   "raw": "BARTIN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Bartın",
+   "website": "https://www.bartin.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/104578.png"
+  },
+  {
+   "id": "batman-universitesi",
+   "name": "Batman Üniversitesi",
+   "raw": "BATMAN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Batman",
+   "website": "https://www.batman.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/104803.png"
+  },
+  {
+   "id": "bayburt-universitesi",
+   "name": "Bayburt Üniversitesi",
+   "raw": "BAYBURT ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Bayburt",
+   "website": "https://bayburt.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/104922.png"
+  },
+  {
+   "id": "bolu-abant-izzet-baysal-universitesi",
+   "name": "Bolu Abant İzzet Baysal Üniversitesi",
+   "raw": "BOLU ABANT İZZET BAYSAL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Bolu",
+   "website": "https://www.ibu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/341799.png"
+  },
+  {
+   "id": "bogazici-universitesi",
+   "name": "Boğaziçi Üniversitesi",
+   "raw": "BOĞAZİÇİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.bogazici.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/105322.png"
+  },
+  {
+   "id": "burdur-mehmet-akif-ersoy-universitesi",
+   "name": "Burdur Mehmet Akif Ersoy Üniversitesi",
+   "raw": "BURDUR MEHMET AKİF ERSOY ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Burdur",
+   "website": "https://www.mehmetakif.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/355074.png"
+  },
+  {
+   "id": "bursa-teknik-universitesi",
+   "name": "Bursa Teknik Üniversitesi",
+   "raw": "BURSA TEKNİK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Bursa",
+   "website": "https://btu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/173494.png"
+  },
+  {
+   "id": "bursa-uludag-universitesi",
+   "name": "Bursa Uludağ Üniversitesi",
+   "raw": "BURSA ULUDAĞ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Bursa",
+   "website": "https://www.uludag.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/362386.png"
+  },
+  {
+   "id": "bilecik-seyh-edebali-universitesi",
+   "name": "Bilecik Şeyh Edebali Üniversitesi",
+   "raw": "BİLECİK ŞEYH EDEBALİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Bilecik",
+   "website": "https://www.bilecik.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/105024.png"
+  },
+  {
+   "id": "bingol-universitesi",
+   "name": "Bingöl Üniversitesi",
+   "raw": "BİNGÖL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Bingöl",
+   "website": "https://www.bingol.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/105196.png"
+  },
+  {
+   "id": "bitlis-eren-universitesi",
+   "name": "Bitlis Eren Üniversitesi",
+   "raw": "BİTLİS EREN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Bitlis",
+   "website": "https://www.beu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/105248.png"
+  },
+  {
+   "id": "dokuz-eylul-universitesi",
+   "name": "Dokuz Eylül Üniversitesi",
+   "raw": "DOKUZ EYLÜL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İzmir",
+   "website": "https://www.deu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/108163.png"
+  },
+  {
+   "id": "duzce-universitesi",
+   "name": "Düzce Üniversitesi",
+   "raw": "DÜZCE ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Düzce",
+   "website": "https://www.duzce.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/109110.png"
+  },
+  {
+   "id": "dicle-universitesi",
+   "name": "Dicle Üniversitesi",
+   "raw": "DİCLE ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Diyarbakır",
+   "website": "https://www.dicle.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/107723.png"
+  },
+  {
+   "id": "ege-universitesi",
+   "name": "Ege Üniversitesi",
+   "raw": "EGE ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İzmir",
+   "website": "https://www.ege.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/109290.png"
+  },
+  {
+   "id": "erciyes-universitesi",
+   "name": "Erciyes Üniversitesi",
+   "raw": "ERCİYES ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kayseri",
+   "website": "https://www.erciyes.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/109868.png"
+  },
+  {
+   "id": "erzurum-teknik-universitesi",
+   "name": "Erzurum Teknik Üniversitesi",
+   "raw": "ERZURUM TEKNİK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Erzurum",
+   "website": "https://www.erzurum.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/173495.png"
+  },
+  {
+   "id": "erzincan-binali-yildirim-universitesi",
+   "name": "Erzincan Binali Yıldırım Üniversitesi",
+   "raw": "ERZİNCAN BİNALİ YILDIRIM ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Erzincan",
+   "website": "https://www.ebyu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/370189.png"
+  },
+  {
+   "id": "eskisehir-osmangazi-universitesi",
+   "name": "Eskişehir Osmangazi Üniversitesi",
+   "raw": "ESKİŞEHİR OSMANGAZİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Eskişehir",
+   "website": "https://www.ogu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/110538.png"
+  },
+  {
+   "id": "eskisehir-teknik-universitesi",
+   "name": "Eskişehir Teknik Üniversitesi",
+   "raw": "ESKİŞEHİR TEKNİK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Eskişehir",
+   "website": "https://www.eskisehir.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339997.png"
+  },
+  {
+   "id": "firat-universitesi",
+   "name": "Fırat Üniversitesi",
+   "raw": "FIRAT ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Elazığ",
+   "website": "https://www.firat.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/110987.png"
+  },
+  {
+   "id": "galatasaray-universitesi",
+   "name": "Galatasaray Üniversitesi",
+   "raw": "GALATASARAY ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.gsu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/111395.png"
+  },
+  {
+   "id": "gazi-universitesi",
+   "name": "Gazi Üniversitesi",
+   "raw": "GAZİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ankara",
+   "website": "https://gazi.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/133520.png"
+  },
+  {
+   "id": "gaziantep-universitesi",
+   "name": "Gaziantep Üniversitesi",
+   "raw": "GAZİANTEP ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Gaziantep",
+   "website": "https://www.gantep.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/112080.png"
+  },
+  {
+   "id": "gaziantep-islam-bilim-ve-teknoloji-universitesi",
+   "name": "Gaziantep İslam Bilim ve Teknoloji Üniversitesi",
+   "raw": "GAZİANTEP İSLAM BİLİM VE TEKNOLOJİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Gaziantep",
+   "website": "https://www.gibtu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/384577.png"
+  },
+  {
+   "id": "gebze-teknik-universitesi",
+   "name": "Gebze Teknik Üniversitesi",
+   "raw": "GEBZE TEKNİK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kocaeli",
+   "website": "https://www.gtu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/260621.png"
+  },
+  {
+   "id": "gumushane-universitesi",
+   "name": "Gümüşhane Üniversitesi",
+   "raw": "GÜMÜŞHANE ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Gümüşhane",
+   "website": "https://www.gumushane.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/113023.png"
+  },
+  {
+   "id": "giresun-universitesi",
+   "name": "Giresun Üniversitesi",
+   "raw": "GİRESUN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Giresun",
+   "website": "https://www.giresun.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/112836.png"
+  },
+  {
+   "id": "hacettepe-universitesi",
+   "name": "Hacettepe Üniversitesi",
+   "raw": "HACETTEPE ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ankara",
+   "website": "https://hacettepe.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/113082.png"
+  },
+  {
+   "id": "hakkari-universitesi",
+   "name": "Hakkari Üniversitesi",
+   "raw": "HAKKARİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Hakkari",
+   "website": "https://www.hakkari.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/113681.png"
+  },
+  {
+   "id": "harran-universitesi",
+   "name": "Harran Üniversitesi",
+   "raw": "HARRAN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Şanlıurfa",
+   "website": "https://www.harran.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/113746.png"
+  },
+  {
+   "id": "hatay-mustafa-kemal-universitesi",
+   "name": "Hatay Mustafa Kemal Üniversitesi",
+   "raw": "HATAY MUSTAFA KEMAL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Hatay",
+   "website": "https://www.mku.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/367208.png"
+  },
+  {
+   "id": "hitit-universitesi",
+   "name": "Hitit Üniversitesi",
+   "raw": "HİTİT ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Çorum",
+   "website": "https://www.hitit.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/114218.png"
+  },
+  {
+   "id": "isparta-uygulamali-bilimler-universitesi",
+   "name": "Isparta Uygulamalı Bilimler Üniversitesi",
+   "raw": "ISPARTA UYGULAMALI BİLİMLER ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Isparta",
+   "website": "https://isparta.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339998.png"
+  },
+  {
+   "id": "igdir-universitesi",
+   "name": "Iğdır Üniversitesi",
+   "raw": "IĞDIR ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Iğdır",
+   "website": "https://www.igdir.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/114315.png"
+  },
+  {
+   "id": "kafkas-universitesi",
+   "name": "Kafkas Üniversitesi",
+   "raw": "KAFKAS ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kars",
+   "website": "https://www.kafkas.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/116345.png"
+  },
+  {
+   "id": "kahramanmaras-sutcu-imam-universitesi",
+   "name": "Kahramanmaraş Sütçü İmam Üniversitesi",
+   "raw": "KAHRAMANMARAŞ SÜTÇÜ İMAM ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kahramanmaraş",
+   "website": "https://www.ksu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/116608.png"
+  },
+  {
+   "id": "karabuk-universitesi",
+   "name": "Karabük Üniversitesi",
+   "raw": "KARABÜK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Karabük",
+   "website": "https://www.karabuk.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/116950.png"
+  },
+  {
+   "id": "karadeniz-teknik-universitesi",
+   "name": "Karadeniz Teknik Üniversitesi",
+   "raw": "KARADENİZ TEKNİK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Trabzon",
+   "website": "https://www.ktu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/117127.png"
+  },
+  {
+   "id": "karamanoglu-mehmetbey-universitesi",
+   "name": "Karamanoğlu Mehmetbey Üniversitesi",
+   "raw": "KARAMANOĞLU MEHMETBEY ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Karaman",
+   "website": "https://www.kmu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/117553.png"
+  },
+  {
+   "id": "kastamonu-universitesi",
+   "name": "Kastamonu Üniversitesi",
+   "raw": "KASTAMONU ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kastamonu",
+   "website": "https://www.kastamonu.edu.tr/index.php/tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/117673.png"
+  },
+  {
+   "id": "kayseri-universitesi",
+   "name": "Kayseri Üniversitesi",
+   "raw": "KAYSERİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kayseri",
+   "website": "https://www.kayseri.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339993.png"
+  },
+  {
+   "id": "kirikkale-universitesi",
+   "name": "Kırıkkale Üniversitesi",
+   "raw": "KIRIKKALE ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kırıkkale",
+   "website": "https://kku.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/117803.png"
+  },
+  {
+   "id": "kirklareli-universitesi",
+   "name": "Kırklareli Üniversitesi",
+   "raw": "KIRKLARELİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kırklareli",
+   "website": "https://www.klu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/118122.png"
+  },
+  {
+   "id": "kirsehir-ahi-evran-universitesi",
+   "name": "Kırşehir Ahi Evran Üniversitesi",
+   "raw": "KIRŞEHİR AHİ EVRAN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kırşehir",
+   "website": "https://www.ahievran.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/354265.png"
+  },
+  {
+   "id": "kocaeli-universitesi",
+   "name": "Kocaeli Üniversitesi",
+   "raw": "KOCAELİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kocaeli",
+   "website": "https://www.kocaeli.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/118239.png"
+  },
+  {
+   "id": "konya-teknik-universitesi",
+   "name": "Konya Teknik Üniversitesi",
+   "raw": "KONYA TEKNİK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Konya",
+   "website": "https://www.ktun.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339979.png"
+  },
+  {
+   "id": "kutahya-dumlupinar-universitesi",
+   "name": "Kütahya Dumlupınar Üniversitesi",
+   "raw": "KÜTAHYA DUMLUPINAR ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kütahya",
+   "website": "https://dpu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/351149.png"
+  },
+  {
+   "id": "kutahya-saglik-bilimleri-universitesi",
+   "name": "Kütahya Sağlık Bilimleri Üniversitesi",
+   "raw": "KÜTAHYA SAĞLIK BİLİMLERİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kütahya",
+   "website": "https://www.ksbu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339982.png"
+  },
+  {
+   "id": "kilis-7-aralik-universitesi",
+   "name": "Kilis 7 Aralık Üniversitesi",
+   "raw": "KİLİS 7 ARALIK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kilis",
+   "website": "https://www.kilis.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/118186.png"
+  },
+  {
+   "id": "malatya-turgut-ozal-universitesi",
+   "name": "Malatya Turgut Özal Üniversitesi",
+   "raw": "MALATYA TURGUT ÖZAL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Malatya",
+   "website": "https://www.ozal.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339983.png"
+  },
+  {
+   "id": "manisa-celal-bayar-universitesi",
+   "name": "Manisa Celal Bayar Üniversitesi",
+   "raw": "MANİSA CELAL BAYAR ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Manisa",
+   "website": "https://www.cbu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/315839.png"
+  },
+  {
+   "id": "mardin-artuklu-universitesi",
+   "name": "Mardin Artuklu Üniversitesi",
+   "raw": "MARDİN ARTUKLU ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Mardin",
+   "website": "https://www.artuklu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/118994.png"
+  },
+  {
+   "id": "marmara-universitesi",
+   "name": "Marmara Üniversitesi",
+   "raw": "MARMARA ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.marmara.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/119094.png"
+  },
+  {
+   "id": "mersin-universitesi",
+   "name": "Mersin Üniversitesi",
+   "raw": "MERSİN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Mersin",
+   "website": "https://www.mersin.edu.tr/idari/genel-sekreterlik",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/119917.png"
+  },
+  {
+   "id": "munzur-universitesi",
+   "name": "Munzur Üniversitesi",
+   "raw": "MUNZUR ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Tunceli",
+   "website": "https://www.munzur.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/307919.png"
+  },
+  {
+   "id": "mugla-sitki-kocman-universitesi",
+   "name": "Muğla Sıtkı Koçman Üniversitesi",
+   "raw": "MUĞLA SITKI KOÇMAN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Muğla",
+   "website": "https://www.mu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/120444.png"
+  },
+  {
+   "id": "mus-alparslan-universitesi",
+   "name": "Muş Alparslan Üniversitesi",
+   "raw": "MUŞ ALPARSLAN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Muş",
+   "website": "https://www.alparslan.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/121164.png"
+  },
+  {
+   "id": "mimar-sinan-guzel-sanatlar-universitesi",
+   "name": "Mimar Sinan Güzel Sanatlar Üniversitesi",
+   "raw": "MİMAR SİNAN GÜZEL SANATLAR ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.msgsu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/120301.png"
+  },
+  {
+   "id": "necmettin-erbakan-universitesi",
+   "name": "Necmettin Erbakan Üniversitesi",
+   "raw": "NECMETTİN ERBAKAN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Konya",
+   "website": "https://www.erbakan.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/173500.png"
+  },
+  {
+   "id": "nevsehir-haci-bektas-veli-universitesi",
+   "name": "Nevşehir Hacı Bektaş Veli Üniversitesi",
+   "raw": "NEVŞEHİR HACI BEKTAŞ VELİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Nevşehir",
+   "website": "https://www.nevsehir.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/246224.png"
+  },
+  {
+   "id": "nigde-omer-halisdemir-universitesi",
+   "name": "Niğde Ömer Halisdemir Üniversitesi",
+   "raw": "NİĞDE ÖMER HALİSDEMİR ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Niğde",
+   "website": "https://www.ohu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/306556.png"
+  },
+  {
+   "id": "ondokuz-mayis-universitesi",
+   "name": "Ondokuz Mayıs Üniversitesi",
+   "raw": "ONDOKUZ MAYIS ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Samsun",
+   "website": "https://www.omu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/121946.png"
+  },
+  {
+   "id": "ordu-universitesi",
+   "name": "Ordu Üniversitesi",
+   "raw": "ORDU ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ordu",
+   "website": "https://www.odu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/122395.png"
+  },
+  {
+   "id": "orta-dogu-teknik-universitesi",
+   "name": "Orta Doğu Teknik Üniversitesi",
+   "raw": "ORTA DOĞU TEKNİK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Ankara",
+   "website": "https://www.metu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/122571.png"
+  },
+  {
+   "id": "osmaniye-korkut-ata-universitesi",
+   "name": "Osmaniye Korkut Ata Üniversitesi",
+   "raw": "OSMANİYE KORKUT ATA ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Osmaniye",
+   "website": "https://www.osmaniye.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/122735.png"
+  },
+  {
+   "id": "pamukkale-universitesi",
+   "name": "Pamukkale Üniversitesi",
+   "raw": "PAMUKKALE ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Denizli",
+   "website": "https://www.pau.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/122831.png"
+  },
+  {
+   "id": "recep-tayyip-erdogan-universitesi",
+   "name": "Recep Tayyip Erdoğan Üniversitesi",
+   "raw": "RECEP TAYYİP ERDOĞAN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Rize",
+   "website": "https://erdogan.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/123221.png"
+  },
+  {
+   "id": "sakarya-uygulamali-bilimler-universitesi",
+   "name": "Sakarya Uygulamalı Bilimler Üniversitesi",
+   "raw": "SAKARYA UYGULAMALI BİLİMLER ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Sakarya",
+   "website": "https://www.subu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339988.png"
+  },
+  {
+   "id": "sakarya-universitesi",
+   "name": "Sakarya Üniversitesi",
+   "raw": "SAKARYA ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Sakarya",
+   "website": "https://www.sakarya.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/123409.png"
+  },
+  {
+   "id": "samsun-universitesi",
+   "name": "Samsun Üniversitesi",
+   "raw": "SAMSUN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Samsun",
+   "website": "https://www.samsun.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339989.png"
+  },
+  {
+   "id": "saglik-bilimleri-universitesi",
+   "name": "Sağlık Bilimleri Üniversitesi",
+   "raw": "SAĞLIK BİLİMLERİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.sbu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/270121.png"
+  },
+  {
+   "id": "selcuk-universitesi",
+   "name": "Selçuk Üniversitesi",
+   "raw": "SELÇUK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Konya",
+   "website": "https://www.selcuk.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/123902.png"
+  },
+  {
+   "id": "suleyman-demirel-universitesi",
+   "name": "Süleyman Demirel Üniversitesi",
+   "raw": "SÜLEYMAN DEMİREL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Isparta",
+   "website": "https://www.sdu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/124902.png"
+  },
+  {
+   "id": "sinop-universitesi",
+   "name": "Sinop Üniversitesi",
+   "raw": "SİNOP ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Sinop",
+   "website": "https://www.sinop.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/124805.png"
+  },
+  {
+   "id": "sivas-bilim-ve-teknoloji-universitesi",
+   "name": "Sivas Bilim ve Teknoloji Üniversitesi",
+   "raw": "SİVAS BİLİM VE TEKNOLOJİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Sivas",
+   "website": "https://www.sivas.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339990.png"
+  },
+  {
+   "id": "sivas-cumhuriyet-universitesi",
+   "name": "Sivas Cumhuriyet Üniversitesi",
+   "raw": "SİVAS CUMHURİYET ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Sivas",
+   "website": "https://www.cumhuriyet.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/344737.png"
+  },
+  {
+   "id": "siirt-universitesi",
+   "name": "Siirt Üniversitesi",
+   "raw": "SİİRT ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Siirt",
+   "website": "https://siirt.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/124703.png"
+  },
+  {
+   "id": "tarsus-universitesi",
+   "name": "Tarsus Üniversitesi",
+   "raw": "TARSUS ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Mersin",
+   "website": "https://www.tarsus.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339991.png"
+  },
+  {
+   "id": "tekirdag-namik-kemal-universitesi",
+   "name": "Tekirdağ Namık Kemal Üniversitesi",
+   "raw": "TEKİRDAĞ NAMIK KEMAL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Tekirdağ",
+   "website": "https://www.nku.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/356278.png"
+  },
+  {
+   "id": "tokat-gaziosmanpasa-universitesi",
+   "name": "Tokat Gaziosmanpaşa Üniversitesi",
+   "raw": "TOKAT GAZİOSMANPAŞA ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Tokat",
+   "website": "https://www.gop.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/367245.png"
+  },
+  {
+   "id": "trabzon-universitesi",
+   "name": "Trabzon Üniversitesi",
+   "raw": "TRABZON ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Trabzon",
+   "website": "https://www.trabzon.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339992.png"
+  },
+  {
+   "id": "trakya-universitesi",
+   "name": "Trakya Üniversitesi",
+   "raw": "TRAKYA ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Edirne",
+   "website": "https://www.trakya.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/125577.png"
+  },
+  {
+   "id": "turk-alman-universitesi",
+   "name": "Türk-Alman Üniversitesi",
+   "raw": "TÜRK-ALMAN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.tau.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/201784.png"
+  },
+  {
+   "id": "turkiye-uluslararasi-islam-bilim-ve-teknoloji-universitesi",
+   "name": "Türkiye Uluslararası İslam, Bilim ve Teknoloji Üniversitesi",
+   "raw": "TÜRKİYE ULUSLARARASI İSLAM, BİLİM VE TEKNOLOJİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.tibu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/274884.png"
+  },
+  {
+   "id": "usak-universitesi",
+   "name": "Uşak Üniversitesi",
+   "raw": "UŞAK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Uşak",
+   "website": "https://www.usak.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/126537.png"
+  },
+  {
+   "id": "van-yuzuncu-yil-universitesi",
+   "name": "Van Yüzüncü Yıl Üniversitesi",
+   "raw": "VAN YÜZÜNCÜ YIL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Van",
+   "website": "https://www.yyu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/337414.png"
+  },
+  {
+   "id": "yalova-universitesi",
+   "name": "Yalova Üniversitesi",
+   "raw": "YALOVA ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Yalova",
+   "website": "https://www.yalova.edu.tr/rektorluk",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/126742.png"
+  },
+  {
+   "id": "yildiz-teknik-universitesi",
+   "name": "Yıldız Teknik Üniversitesi",
+   "raw": "YILDIZ TEKNİK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.yildiz.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/126982.png"
+  },
+  {
+   "id": "yozgat-bozok-universitesi",
+   "name": "Yozgat Bozok Üniversitesi",
+   "raw": "YOZGAT BOZOK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Yozgat",
+   "website": "https://www.bozok.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/359730.png"
+  },
+  {
+   "id": "zonguldak-bulent-ecevit-universitesi",
+   "name": "Zonguldak Bülent Ecevit Üniversitesi",
+   "raw": "ZONGULDAK BÜLENT ECEVİT ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Zonguldak",
+   "website": "https://www.beun.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/365890.png"
+  },
+  {
+   "id": "canakkale-onsekiz-mart-universitesi",
+   "name": "Çanakkale Onsekiz Mart Üniversitesi",
+   "raw": "ÇANAKKALE ONSEKİZ MART ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Çanakkale",
+   "website": "https://www.comu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/106545.png"
+  },
+  {
+   "id": "cankiri-karatekin-universitesi",
+   "name": "Çankırı Karatekin Üniversitesi",
+   "raw": "ÇANKIRI KARATEKİN ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Çankırı",
+   "website": "https://www.karatekin.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/107056.png"
+  },
+  {
+   "id": "cukurova-universitesi",
+   "name": "Çukurova Üniversitesi",
+   "raw": "ÇUKUROVA ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Adana",
+   "website": "https://www.cu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/107211.png"
+  },
+  {
+   "id": "inonu-universitesi",
+   "name": "İnönü Üniversitesi",
+   "raw": "İNÖNÜ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Malatya",
+   "website": "https://www.inonu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/114436.png"
+  },
+  {
+   "id": "iskenderun-teknik-universitesi",
+   "name": "İskenderun Teknik Üniversitesi",
+   "raw": "İSKENDERUN TEKNİK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Hatay",
+   "website": "https://www.iste.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/274882.png"
+  },
+  {
+   "id": "istanbul-medeniyet-universitesi",
+   "name": "İstanbul Medeniyet Üniversitesi",
+   "raw": "İSTANBUL MEDENİYET ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.medeniyet.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/173496.png"
+  },
+  {
+   "id": "istanbul-teknik-universitesi",
+   "name": "İstanbul Teknik Üniversitesi",
+   "raw": "İSTANBUL TEKNİK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.itu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/115069.png"
+  },
+  {
+   "id": "istanbul-universitesi",
+   "name": "İstanbul Üniversitesi",
+   "raw": "İSTANBUL ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://www.istanbul.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/115373.png"
+  },
+  {
+   "id": "istanbul-universitesi-cerrahpasa",
+   "name": "İstanbul Üniversitesi-Cerrahpaşa",
+   "raw": "İSTANBUL ÜNİVERSİTESİ-CERRAHPAŞA",
+   "kind": "Devlet",
+   "city": "İstanbul",
+   "website": "https://iuc.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339984.png"
+  },
+  {
+   "id": "istiklal-bilim-ve-teknoloji-universitesi",
+   "name": "İstiklal Bilim ve Teknoloji Üniversitesi",
+   "raw": "İSTİKLAL BİLİM VE TEKNOLOJİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Kahramanmaraş",
+   "website": "https://www.istiklal.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/478124.png"
+  },
+  {
+   "id": "izmir-bakircay-universitesi",
+   "name": "İzmir Bakırçay Üniversitesi",
+   "raw": "İZMİR BAKIRÇAY ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İzmir",
+   "website": "https://bakircay.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/302686.png"
+  },
+  {
+   "id": "izmir-demokrasi-universitesi",
+   "name": "İzmir Demokrasi Üniversitesi",
+   "raw": "İZMİR DEMOKRASİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İzmir",
+   "website": "https://www.idu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/302685.png"
+  },
+  {
+   "id": "izmir-katip-celebi-universitesi",
+   "name": "İzmir Katip Çelebi Üniversitesi",
+   "raw": "İZMİR KATİP ÇELEBİ ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "İzmir",
+   "website": "https://www.ikc.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/173498.png"
+  },
+  {
+   "id": "izmir-yuksek-teknoloji-enstitusu",
+   "name": "İzmir Yüksek Teknoloji Enstitüsü",
+   "raw": "İZMİR YÜKSEK TEKNOLOJİ ENSTİTÜSÜ",
+   "kind": "Devlet",
+   "city": "İzmir",
+   "website": "https://www.iyte.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/116207.png"
+  },
+  {
+   "id": "sirnak-universitesi",
+   "name": "Şırnak Üniversitesi",
+   "raw": "ŞIRNAK ÜNİVERSİTESİ",
+   "kind": "Devlet",
+   "city": "Şırnak",
+   "website": "https://www.sirnak.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/125536.png"
+  },
+  {
+   "id": "acibadem-mehmet-ali-aydinlar-universitesi",
+   "name": "Acıbadem Mehmet Ali Aydınlar Üniversitesi",
+   "raw": "ACIBADEM MEHMET ALİ AYDINLAR ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.acibadem.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/326654.png"
+  },
+  {
+   "id": "alanya-universitesi",
+   "name": "Alanya Üniversitesi",
+   "raw": "ALANYA ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Antalya",
+   "website": "https://www.alanyauniversity.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/447835.png"
+  },
+  {
+   "id": "altinbas-universitesi",
+   "name": "Altınbaş Üniversitesi",
+   "raw": "ALTINBAŞ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.altinbas.edu.tr/tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/326019.png"
+  },
+  {
+   "id": "ankara-bilim-universitesi",
+   "name": "Ankara Bilim Üniversitesi",
+   "raw": "ANKARA BİLİM ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.ankarabilim.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/411762.png"
+  },
+  {
+   "id": "ankara-medipol-universitesi",
+   "name": "Ankara Medipol Üniversitesi",
+   "raw": "ANKARA MEDİPOL ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.ankaramedipol.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/340001.png"
+  },
+  {
+   "id": "antalya-belek-universitesi",
+   "name": "Antalya Belek Üniversitesi",
+   "raw": "ANTALYA BELEK ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Antalya",
+   "website": "https://www.belek.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/447662.png"
+  },
+  {
+   "id": "antalya-bilim-universitesi",
+   "name": "Antalya Bilim Üniversitesi",
+   "raw": "ANTALYA BİLİM ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Antalya",
+   "website": "https://www.antalya.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/327022.png"
+  },
+  {
+   "id": "atilim-universitesi",
+   "name": "Atılım Üniversitesi",
+   "raw": "ATILIM ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.atilim.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/104090.png"
+  },
+  {
+   "id": "avrasya-universitesi",
+   "name": "Avrasya Üniversitesi",
+   "raw": "AVRASYA ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Trabzon",
+   "website": "https://www.avrasya.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/205351.png"
+  },
+  {
+   "id": "bahcesehir-universitesi",
+   "name": "Bahçeşehir Üniversitesi",
+   "raw": "BAHÇEŞEHİR ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.bahcesehir.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/104140.png"
+  },
+  {
+   "id": "baskent-universitesi",
+   "name": "Başkent Üniversitesi",
+   "raw": "BAŞKENT ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.baskent.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/104628.png"
+  },
+  {
+   "id": "beykoz-universitesi",
+   "name": "Beykoz Üniversitesi",
+   "raw": "BEYKOZ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.beykoz.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/306383.png"
+  },
+  {
+   "id": "bezm-i-alem-vakif-universitesi",
+   "name": "Bezm-İ Âlem Vakıf Üniversitesi",
+   "raw": "BEZM-İ ÂLEM VAKIF ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.bezmialem.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/163894.png"
+  },
+  {
+   "id": "biruni-universitesi",
+   "name": "Biruni Üniversitesi",
+   "raw": "BİRUNİ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.biruni.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/251241.png"
+  },
+  {
+   "id": "demiroglu-bilim-universitesi",
+   "name": "Demiroğlu Bilim Üniversitesi",
+   "raw": "DEMİROĞLU BİLİM ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.demiroglu.bilim.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/384591.png"
+  },
+  {
+   "id": "dogus-universitesi",
+   "name": "Doğuş Üniversitesi",
+   "raw": "DOĞUŞ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.dogus.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/108112.png"
+  },
+  {
+   "id": "fatih-sultan-mehmet-vakif-universitesi",
+   "name": "Fatih Sultan Mehmet Vakıf Üniversitesi",
+   "raw": "FATİH SULTAN MEHMET VAKIF ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.fsm.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/163897.png"
+  },
+  {
+   "id": "fenerbahce-universitesi",
+   "name": "Fenerbahçe Üniversitesi",
+   "raw": "FENERBAHÇE ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.fbu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/310017.png"
+  },
+  {
+   "id": "halic-universitesi",
+   "name": "Haliç Üniversitesi",
+   "raw": "HALİÇ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.halic.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/113699.png"
+  },
+  {
+   "id": "hasan-kalyoncu-universitesi",
+   "name": "Hasan Kalyoncu Üniversitesi",
+   "raw": "HASAN KALYONCU ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Gaziantep",
+   "website": "https://www.hku.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/138586.png"
+  },
+  {
+   "id": "isik-universitesi",
+   "name": "Işık Üniversitesi",
+   "raw": "IŞIK ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.isikun.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/114385.png"
+  },
+  {
+   "id": "kadir-has-universitesi",
+   "name": "Kadir Has Üniversitesi",
+   "raw": "KADİR HAS ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.khas.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/116281.png"
+  },
+  {
+   "id": "kapadokya-universitesi",
+   "name": "Kapadokya Üniversitesi",
+   "raw": "KAPADOKYA ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Nevşehir",
+   "website": "https://www.kapadokya.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/325756.png"
+  },
+  {
+   "id": "kocaeli-saglik-ve-teknoloji-universitesi",
+   "name": "Kocaeli Sağlık ve Teknoloji Üniversitesi",
+   "raw": "KOCAELİ SAĞLIK VE TEKNOLOJİ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Kocaeli",
+   "website": "https://www.kocaelisaglik.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/411763.png"
+  },
+  {
+   "id": "konya-gida-ve-tarim-universitesi",
+   "name": "Konya Gıda ve Tarım Üniversitesi",
+   "raw": "KONYA GIDA VE TARIM ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Konya",
+   "website": "https://www.gidatarim.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/241176.png"
+  },
+  {
+   "id": "koc-universitesi",
+   "name": "Koç Üniversitesi",
+   "raw": "KOÇ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.ku.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/118853.png"
+  },
+  {
+   "id": "kto-karatay-universitesi",
+   "name": "KTO Karatay Üniversitesi",
+   "raw": "KTO KARATAY ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Konya",
+   "website": "https://www.karatay.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/166433.png"
+  },
+  {
+   "id": "lokman-hekim-universitesi",
+   "name": "Lokman Hekim Üniversitesi",
+   "raw": "LOKMAN HEKİM ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.lokmanhekim.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/332474.png"
+  },
+  {
+   "id": "maltepe-universitesi",
+   "name": "Maltepe Üniversitesi",
+   "raw": "MALTEPE ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.maltepe.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/118883.png"
+  },
+  {
+   "id": "mef-universitesi",
+   "name": "MEF Üniversitesi",
+   "raw": "MEF ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.mef.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/215913.png"
+  },
+  {
+   "id": "mudanya-universitesi",
+   "name": "Mudanya Üniversitesi",
+   "raw": "MUDANYA ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Bursa",
+   "website": "https://mudanya.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/442563.png"
+  },
+  {
+   "id": "nuh-naci-yazgan-universitesi",
+   "name": "Nuh Naci Yazgan Üniversitesi",
+   "raw": "NUH NACİ YAZGAN ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Kayseri",
+   "website": "https://www.nny.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/163891.png"
+  },
+  {
+   "id": "ostim-teknik-universitesi",
+   "name": "OSTİM Teknik Üniversitesi",
+   "raw": "OSTİM TEKNİK ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.ostimteknik.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/324992.png"
+  },
+  {
+   "id": "piri-reis-universitesi",
+   "name": "Piri Reis Üniversitesi",
+   "raw": "PİRİ REİS ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.pirireis.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/136233.png"
+  },
+  {
+   "id": "sabanci-universitesi",
+   "name": "Sabancı Üniversitesi",
+   "raw": "SABANCI ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.sabanciuniv.edu",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/123400.png"
+  },
+  {
+   "id": "sanko-universitesi",
+   "name": "SANKO Üniversitesi",
+   "raw": "SANKO ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Gaziantep",
+   "website": "https://www.sanko.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/241177.png"
+  },
+  {
+   "id": "ted-universitesi",
+   "name": "TED Üniversitesi",
+   "raw": "TED ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.tedu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/163892.png"
+  },
+  {
+   "id": "tobb-ekonomi-ve-teknoloji-universitesi",
+   "name": "TOBB Ekonomi ve Teknoloji Üniversitesi",
+   "raw": "TOBB EKONOMİ VE TEKNOLOJİ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.etu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/125552.png"
+  },
+  {
+   "id": "toros-universitesi",
+   "name": "Toros Üniversitesi",
+   "raw": "TOROS ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Mersin",
+   "website": "https://www.toros.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/163889.png"
+  },
+  {
+   "id": "turk-hava-kurumu-universitesi",
+   "name": "Türk Hava Kurumu Üniversitesi",
+   "raw": "TÜRK HAVA KURUMU ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.thk.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/203267.png"
+  },
+  {
+   "id": "ufuk-universitesi",
+   "name": "Ufuk Üniversitesi",
+   "raw": "UFUK ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.ufuk.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/125968.png"
+  },
+  {
+   "id": "yasar-universitesi",
+   "name": "Yaşar Üniversitesi",
+   "raw": "YAŞAR ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İzmir",
+   "website": "https://www.yasar.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/126773.png"
+  },
+  {
+   "id": "yeditepe-universitesi",
+   "name": "Yeditepe Üniversitesi",
+   "raw": "YEDİTEPE ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.yeditepe.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/126818.png"
+  },
+  {
+   "id": "yuksek-ihtisas-universitesi",
+   "name": "Yüksek İhtisas Üniversitesi",
+   "raw": "YÜKSEK İHTİSAS ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.yuksekihtisasuniversitesi.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/206792.png"
+  },
+  {
+   "id": "cankaya-universitesi",
+   "name": "Çankaya Üniversitesi",
+   "raw": "ÇANKAYA ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.cankaya.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/107012.png"
+  },
+  {
+   "id": "cag-universitesi",
+   "name": "Çağ Üniversitesi",
+   "raw": "ÇAĞ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Mersin",
+   "website": "https://www.cag.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/106499.png"
+  },
+  {
+   "id": "ozyegin-universitesi",
+   "name": "Özyeğin Üniversitesi",
+   "raw": "ÖZYEĞİN ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.ozyegin.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/122827.png"
+  },
+  {
+   "id": "uskudar-universitesi",
+   "name": "Üsküdar Üniversitesi",
+   "raw": "ÜSKÜDAR ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.uskudar.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/206795.png"
+  },
+  {
+   "id": "ibn-haldun-universitesi",
+   "name": "İbn Haldun Üniversitesi",
+   "raw": "İBN HALDUN ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.ihu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/274887.png"
+  },
+  {
+   "id": "ihsan-dogramaci-bilkent-universitesi",
+   "name": "İhsan Doğramacı Bilkent Üniversitesi",
+   "raw": "İHSAN DOĞRAMACI BİLKENT ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "Ankara",
+   "website": "https://www.bilkent.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/105118.png"
+  },
+  {
+   "id": "istanbul-29-mayis-universitesi",
+   "name": "İstanbul 29 Mayıs Üniversitesi",
+   "raw": "İSTANBUL 29 MAYIS ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.29mayis.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/163900.png"
+  },
+  {
+   "id": "istanbul-arel-universitesi",
+   "name": "İstanbul Arel Üniversitesi",
+   "raw": "İSTANBUL AREL ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.arel.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/114773.png"
+  },
+  {
+   "id": "istanbul-atlas-universitesi",
+   "name": "İstanbul Atlas Üniversitesi",
+   "raw": "İSTANBUL ATLAS ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.atlas.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339995.png"
+  },
+  {
+   "id": "istanbul-aydin-universitesi",
+   "name": "İstanbul Aydın Üniversitesi",
+   "raw": "İSTANBUL AYDIN ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.aydin.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/114827.png"
+  },
+  {
+   "id": "istanbul-beykent-universitesi",
+   "name": "İstanbul Beykent Üniversitesi",
+   "raw": "İSTANBUL BEYKENT ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.beykent.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/448766.png"
+  },
+  {
+   "id": "istanbul-bilgi-universitesi",
+   "name": "İstanbul Bilgi Üniversitesi",
+   "raw": "İSTANBUL BİLGİ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.bilgi.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/114907.png"
+  },
+  {
+   "id": "istanbul-esenyurt-universitesi",
+   "name": "İstanbul Esenyurt Üniversitesi",
+   "raw": "İSTANBUL ESENYURT ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.esenyurt.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/241174.png"
+  },
+  {
+   "id": "istanbul-galata-universitesi",
+   "name": "İstanbul Galata Üniversitesi",
+   "raw": "İSTANBUL GALATA ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.galata.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/391144.png"
+  },
+  {
+   "id": "istanbul-gedik-universitesi",
+   "name": "İstanbul Gedik Üniversitesi",
+   "raw": "İSTANBUL GEDİK ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.gedik.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/315098.png"
+  },
+  {
+   "id": "istanbul-gelisim-universitesi",
+   "name": "İstanbul Gelişim Üniversitesi",
+   "raw": "İSTANBUL GELİŞİM ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.gelisim.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/130959.png"
+  },
+  {
+   "id": "istanbul-kent-universitesi",
+   "name": "İstanbul Kent Üniversitesi",
+   "raw": "İSTANBUL KENT ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.kent.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/302687.png"
+  },
+  {
+   "id": "istanbul-kultur-universitesi",
+   "name": "İstanbul Kültür Üniversitesi",
+   "raw": "İSTANBUL KÜLTÜR ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.iku.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/115022.png"
+  },
+  {
+   "id": "istanbul-medipol-universitesi",
+   "name": "İstanbul Medipol Üniversitesi",
+   "raw": "İSTANBUL MEDİPOL ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.medipol.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/163888.png"
+  },
+  {
+   "id": "istanbul-nisantasi-universitesi",
+   "name": "İstanbul Nişantaşı Üniversitesi",
+   "raw": "İSTANBUL NİŞANTAŞI ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.nisantasi.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/447904.png"
+  },
+  {
+   "id": "istanbul-okan-universitesi",
+   "name": "İstanbul Okan Üniversitesi",
+   "raw": "İSTANBUL OKAN ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.okan.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/360777.png"
+  },
+  {
+   "id": "istanbul-rumeli-universitesi",
+   "name": "İstanbul Rumeli Üniversitesi",
+   "raw": "İSTANBUL RUMELİ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.rumeli.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/274886.png"
+  },
+  {
+   "id": "istanbul-sabahattin-zaim-universitesi",
+   "name": "İstanbul Sabahattin Zaim Üniversitesi",
+   "raw": "İSTANBUL SABAHATTİN ZAİM ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.izu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/163898.png"
+  },
+  {
+   "id": "istanbul-saglik-ve-teknoloji-universitesi",
+   "name": "İstanbul Sağlık ve Teknoloji Üniversitesi",
+   "raw": "İSTANBUL SAĞLIK VE TEKNOLOJİ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.istun.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/410560.png"
+  },
+  {
+   "id": "istanbul-topkapi-universitesi",
+   "name": "İstanbul Topkapı Üniversitesi",
+   "raw": "İSTANBUL TOPKAPI ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.topkapi.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/440213.png"
+  },
+  {
+   "id": "istanbul-ticaret-universitesi",
+   "name": "İstanbul Ticaret Üniversitesi",
+   "raw": "İSTANBUL TİCARET ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.ticaret.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/115335.png"
+  },
+  {
+   "id": "istanbul-yeni-yuzyil-universitesi",
+   "name": "İstanbul Yeni Yüzyıl Üniversitesi",
+   "raw": "İSTANBUL YENİ YÜZYIL ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.yeniyuzyil.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/315415.png"
+  },
+  {
+   "id": "istinye-universitesi",
+   "name": "İstinye Üniversitesi",
+   "raw": "İSTİNYE ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İstanbul",
+   "website": "https://www.istinye.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/274888.png"
+  },
+  {
+   "id": "izmir-ekonomi-universitesi",
+   "name": "İzmir Ekonomi Üniversitesi",
+   "raw": "İZMİR EKONOMİ ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İzmir",
+   "website": "https://www.ieu.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/116147.png"
+  },
+  {
+   "id": "izmir-tinaztepe-universitesi",
+   "name": "İzmir Tınaztepe Üniversitesi",
+   "raw": "İZMİR TINAZTEPE ÜNİVERSİTESİ",
+   "kind": "Vakıf",
+   "city": "İzmir",
+   "website": "https://www.tinaztepe.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/339996.png"
+  },
+  {
+   "id": "atasehir-adiguzel-meslek-yuksekokulu",
+   "name": "Ataşehir Adıgüzel Meslek Yüksekokulu",
+   "raw": "ATAŞEHİR ADIGÜZEL MESLEK YÜKSEKOKULU",
+   "kind": "Vakıf MYO",
+   "city": "İstanbul",
+   "website": "https://www.adiguzel.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/255896.png"
+  },
+  {
+   "id": "istanbul-saglik-ve-sosyal-bilimler-meslek-yuksekokulu",
+   "name": "İstanbul Sağlık ve Sosyal Bilimler Meslek Yüksekokulu",
+   "raw": "İSTANBUL SAĞLIK VE SOSYAL BİLİMLER MESLEK YÜKSEKOKULU",
+   "kind": "Vakıf MYO",
+   "city": "İstanbul",
+   "website": "https://www.issb.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/432690.png"
+  },
+  {
+   "id": "istanbul-sisli-meslek-yuksekokulu",
+   "name": "İstanbul Şişli Meslek Yüksekokulu",
+   "raw": "İSTANBUL ŞİŞLİ MESLEK YÜKSEKOKULU",
+   "kind": "Vakıf MYO",
+   "city": "İstanbul",
+   "website": "https://www.sisli.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/220121.png"
+  },
+  {
+   "id": "izmir-konak-meslek-yuksekokulu",
+   "name": "İzmir Konak Meslek Yüksekokulu",
+   "raw": "İZMİR KONAK MESLEK YÜKSEKOKULU",
+   "kind": "Vakıf MYO",
+   "city": "İzmir",
+   "website": "https://www.konak.edu.tr",
+   "logo": "https://s3-ankara.yok.gov.tr/yokmedia/universiteler/472297.png"
+  }
+ ]
+}

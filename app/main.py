@@ -1,6 +1,7 @@
-"""Academic Sector Matcher — akademisyen ↔ firma eşleştirme: YÖK'ten profil çıkarma, akademisyene firma ve firmaya akademisyen önerisi.
+"""Academic Sector Matcher — akademisyen ↔ firma ↔ üniversite eşleştirme.
 
-Yapay zekâ kullanılmaz. Firma havuzu: Ar-Ge/Tasarım Merkezleri, TSKGV şirketleri ve teknopark firmaları (data/).
+Öneriler yapay zekâsızdır (terim ağırlıkları, ortak yayın, EPO patentleri). Yalnız "Benzerlik ölç" Gemini kullanır.
+Firma havuzu: Ar-Ge/Tasarım Merkezleri, TSKGV şirketleri ve teknopark firmaları (data/).
 """
 import asyncio
 import os
@@ -10,13 +11,17 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+import re
+
+import httpx
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .akademik import firm_academics as akademik_firm, pipeline as akademik_pipeline, suggest as akademik_suggest
-from .akademik import yokdir as akademik_yok
+from .akademik import ai as akademik_ai, patents as akademik_patents, similarity as akademik_similarity
+from .akademik import universities as akademik_uni, yokdir as akademik_yok
 from .akademik.text import fold as akademik_fold
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,7 +51,17 @@ async def local_requests(request: Request, call_next):
 @app.get('/api/session')
 def session():
     firms, _ = akademik_suggest.pool()
-    return {'session_token': TOKEN, 'firms': len(firms)}
+    cities = sorted({c for f in firms for c in f['cities'] if c} | set(akademik_uni.cities()), key=akademik_fold)
+    return {'session_token': TOKEN, 'firms': len(firms), 'universities': len(akademik_uni.all_universities()),
+            'cities': cities, 'gemini': akademik_ai.enabled(), 'epo': akademik_patents.enabled()}
+
+
+def _fields(raw: str):
+    return akademik_suggest.parse_set(raw, akademik_suggest.FIRM_FIELDS)
+
+
+def _sources(sources: str):
+    return {s for s in sources.split(',') if s in akademik_suggest.SOURCE_LABELS} or None
 
 
 # ------------------------------------------------------------------ Akademisyen → firma
@@ -108,39 +123,172 @@ def academic_list():
 
 
 @app.get('/api/academics/{job_id}/suggest')
-def academic_suggest(job_id: str, sources: str = '', city: str = ''):
+def academic_suggest(job_id: str, sources: str = '', city: str = '', q: str = '', basis: str = '', fields: str = ''):
     _, result = _academic_result(job_id)
     if not result:
         raise HTTPException(404, 'Önce profili çıkarın.')
-    wanted = {s for s in sources.split(',') if s in akademik_suggest.SOURCE_LABELS}
-    return akademik_suggest.suggest(result, wanted or None, city[:50])
+    result = asyncio.run(akademik_pipeline.ensure_patents(result))
+    return akademik_suggest.suggest(result, _sources(sources), city[:50], q[:300],
+                                    akademik_suggest.parse_set(basis, akademik_suggest.WORK_BASIS), _fields(fields))
+
+
+@app.get('/api/academics/{job_id}/patents')
+def academic_patents(job_id: str):
+    _, result = _academic_result(job_id)
+    if not result:
+        raise HTTPException(404, 'Önce profili çıkarın.')
+    return asyncio.run(akademik_pipeline.ensure_patents(result))['patents']
 
 
 # ------------------------------------------------------------------ Firma → akademisyen
 @app.get('/api/firms/search')
-def firm_search(q: str = ''):
-    if len(akademik_fold(q)) < 2:
-        raise HTTPException(422, 'En az 2 harf yazın.')
-    return {'items': akademik_suggest.find_firms(q[:120])}
+def firm_search(q: str = '', city: str = ''):
+    if len(akademik_fold(q)) < 2 and not city:
+        raise HTTPException(422, 'En az 2 harf yazın ya da bir il seçin.')
+    return {'items': akademik_suggest.find_firms(q[:120], city[:50], 60)}
 
 
 @app.get('/api/firms/{firm_id}')
-def firm_detail(firm_id: str):
+def firm_detail(firm_id: str, fields: str = ''):
     firm = akademik_suggest.firm_by_id(firm_id[:12])
     if not firm:
         raise HTTPException(404, 'Firma bulunamadı.')
-    return {'id': firm['id'], 'name': firm['name'], 'query': akademik_firm.default_query(firm)}
+    return akademik_suggest.firm_public(firm) | {'query': akademik_firm.default_query(firm, _fields(fields)),
+                                                 'fields': {k: len(v) for k, v in firm['field_texts'].items()}}
+
+
+def _firm(firm_id: str):
+    firm = akademik_suggest.firm_by_id(firm_id[:12])
+    if not firm:
+        raise HTTPException(404, 'Firma bulunamadı.')
+    return firm
+
+
+@app.get('/api/firms/{firm_id}/patents')
+def firm_patents(firm_id: str):
+    firm = _firm(firm_id)
+    try:
+        return asyncio.run(akademik_patents.cached_firm_patents(firm['id'], firm['name']))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'EPO okunamadı ({type(exc).__name__}).') from exc
+
+
+@app.get('/api/firms/{firm_id}/universities')
+def firm_universities(firm_id: str, city: str = '', q: str = '', basis: str = '', fields: str = ''):
+    firm = _firm(firm_id)
+    return asyncio.run(akademik_uni.suggest_universities(
+        firm, q[:300] or akademik_firm.default_query(firm, _fields(fields)), city[:50],
+        basis=akademik_suggest.parse_set(basis, {'patent': 1, 'publication': 1}), fields=_fields(fields)))
 
 
 @app.get('/api/firms/{firm_id}/academics')
-def firm_academics(firm_id: str, q: str = ''):
+def firm_academics(firm_id: str, q: str = '', basis: str = '', fields: str = ''):
     firm = akademik_suggest.firm_by_id(firm_id[:12])
     if not firm:
         raise HTTPException(404, 'Firma bulunamadı.')
+    allowed = {'coauthor': 1, 'article': 1, 'proceeding': 1, 'book': 1, 'thesis': 1, 'patent': 1}
     try:
-        return asyncio.run(akademik_firm.suggest(firm, q[:300] or akademik_firm.default_query(firm)))
+        return asyncio.run(akademik_firm.suggest(firm, q[:300] or akademik_firm.default_query(firm, _fields(fields)),
+                                                 basis=akademik_suggest.parse_set(basis, allowed), fields=_fields(fields)))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'OpenAlex okunamadı ({type(exc).__name__}).') from exc
+
+
+# ------------------------------------------------------------------ Üniversite → firma
+@app.get('/api/universities')
+def university_list(q: str = '', city: str = ''):
+    return {'items': akademik_uni.search(q[:120], city[:50])}
+
+
+def _uni(uid: str):
+    u = akademik_uni.by_id(uid[:120])
+    if not u:
+        raise HTTPException(404, 'Üniversite bulunamadı.')
+    return u
+
+
+@app.get('/api/universities/{uid}')
+def university_detail(uid: str):
+    u = _uni(uid)
+    try:
+        pats = asyncio.run(akademik_uni.uni_patents(u))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'EPO okunamadı ({type(exc).__name__}).') from exc
+    return u | {'patents': pats, 'terms': [t for t, _ in akademik_uni.uni_terms(pats).most_common(20)]}
+
+
+@app.get('/api/universities/{uid}/firms')
+def university_firms(uid: str, sources: str = '', city: str = '', q: str = '', fields: str = ''):
+    _uni(uid)
+    try:
+        return asyncio.run(akademik_uni.suggest_firms(uid, _sources(sources), city[:50], q[:300], _fields(fields)))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'EPO okunamadı ({type(exc).__name__}).') from exc
+
+
+# ------------------------------------------------------------------ Patent görüntüleyici (EPO)
+def _numbers(n: list[str]) -> list[str]:
+    numbers = [x for x in n[:12] if re.fullmatch(r"[A-Z]{2}\d{4,14} ?[A-Z]\d?", x)]
+    if not numbers:
+        raise HTTPException(422, 'Geçersiz patent numarası.')
+    if not akademik_patents.enabled():
+        raise HTTPException(503, 'EPO anahtarı tanımlı değil.')
+    return numbers
+
+
+async def _epo(coro):
+    try:
+        return await coro
+    except akademik_patents.PatentError as exc:
+        raise HTTPException(404 if 'bulunamadı' in str(exc) else 503, str(exc)) from None
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, f"EPO'ya ulaşılamadı ({type(exc).__name__}).") from None
+
+
+@app.get('/api/patents/description')
+async def patent_description(n: list[str] = Query(default=[])):
+    """Patent ailesinin açıklama metni (yalnız EP/WO yayınlarında tam metin var)."""
+    return await _epo(akademik_patents.description(_numbers(n)))
+
+
+@app.get('/api/patents/document')
+async def patent_document(n: list[str] = Query(default=[])):
+    """Özgün belgenin taranmış sayfa sayısı; sayfalar /api/patents/page/… ile gelir."""
+    return await _epo(akademik_patents.document(_numbers(n)))
+
+
+@app.get('/api/patents/page/{pub}/{n}.png')
+async def patent_page(pub: str, n: int):
+    if not re.fullmatch(r"[A-Z]{2}\d{4,14}[A-Z]\d?", pub) or not 1 <= n <= 500:
+        raise HTTPException(422, 'Geçersiz sayfa.')
+    if not akademik_patents.enabled():
+        raise HTTPException(503, 'EPO anahtarı tanımlı değil.')
+    png = await _epo(akademik_patents.page(pub, n))
+    return Response(png, media_type='image/png', headers={'Cache-Control': 'public, max-age=604800'})
+
+
+# ------------------------------------------------------------------ Benzerlik (Gemini)
+class Side(BaseModel):
+    kind: str = Field(pattern='^(academic|author|firm|university)$')
+    id: str = Field(min_length=1, max_length=200)
+    name: str = Field(default='', max_length=200)
+    institution: str = Field(default='', max_length=200)
+
+
+class SimilarityRequest(BaseModel):
+    a: Side
+    b: Side
+    refresh: bool = False
+
+
+@app.post('/api/similarity')
+def similarity(body: SimilarityRequest):
+    try:
+        return asyncio.run(akademik_similarity.analyse(body.a.model_dump(), body.b.model_dump(), body.refresh))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'Benzerlik ölçülemedi ({type(exc).__name__}).') from exc
 
 
 @app.get('/')

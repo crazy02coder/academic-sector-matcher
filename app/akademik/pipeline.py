@@ -9,13 +9,13 @@ import re
 import time
 from urllib.parse import urlparse
 
-from . import industry, recipes, trsources, yokdir
+from . import industry, patents, recipes, trsources, yokdir
 from .config import ROOT, redact
 from .consensus import save_run, verify_papers, verify_profile
 from .dedup import resolve
 from .discover import Profile, locate, registrable
 from .sources import crossref_works, openalex_by_doi, openalex_works, orcid_works, scholar_works, yok_works
-from .text import detect_title
+from .text import detect_title, fold
 
 PROFILES = ROOT / "profiles"
 SITE_TIMEOUT = 60
@@ -101,7 +101,11 @@ async def run(job: dict, data: dict) -> None:
         paper_ver = verify_papers(papers, history)
         save_run(fact_key, history, verification, papers)
         prof = profile.to_dict()
-        result = {"id": job["id"], "profile": prof, "publications": papers, "raw_count": stats["raw"],
+        await log("patents", "running", "EPO'da buluş sahibi olduğu patentler aranıyor.")
+        pats = await _patents(prof)
+        await log("patents", "done" if not pats.get("error") else "warning",
+                  pats.get("error") or f"{len(pats['items'])} patent (kurum eşleşmeli), {len(pats.get('possible') or [])} olası.")
+        result = {"patents": pats, "id": job["id"], "profile": prof, "publications": papers, "raw_count": stats["raw"],
                   "unique_count": stats["unique"], "paper_verification": paper_ver,
                   "industry": industry.collaborations(papers, prof), "input": data,
                   "elapsed": round(time.time() - job["started"], 1), "created_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
@@ -114,6 +118,29 @@ async def run(job: dict, data: dict) -> None:
         job["error"] = f"Profil çıkarılamadı: {type(exc).__name__}: {redact(str(exc))[:200]}"
     finally:
         job["done"] = True
+
+
+async def _patents(prof: dict) -> dict:
+    name = prof.get("name") or ""
+    inst = [prof.get("institution") or ""]
+    if not patents.enabled() or not name:
+        return {"items": [], "possible": [], "total": 0, "error": "EPO anahtarı yok; patentler alınmadı."}
+    try:
+        return await asyncio.wait_for(patents.cached_person_patents(recipes.person_key(name) + "-" + fold(inst[0])[:40].replace(" ", "-"),
+                                                                    name, inst), timeout=90)
+    except Exception as exc:  # noqa: BLE001
+        return {"items": [], "possible": [], "total": 0, "error": f"EPO patent araması atlandı ({type(exc).__name__})."}
+
+
+async def ensure_patents(result: dict) -> dict:
+    """Patent alanı olmadan kaydedilmiş eski profiller için patentleri bir kez alıp kaydeder."""
+    if "patents" in result and not (result["patents"] or {}).get("error"):
+        return result
+    result["patents"] = await _patents(result.get("profile") or {})
+    path = PROFILES / f"{result['id']}.json"
+    if path.exists():
+        path.write_text(json.dumps(result, ensure_ascii=False, default=str), encoding="utf-8")
+    return result
 
 
 def load(job_id: str) -> dict | None:
@@ -130,5 +157,6 @@ def saved() -> list[dict]:
             continue
         p = r.get("profile") or {}
         out.append({"id": r.get("id"), "name": p.get("name"), "title": p.get("title"), "institution": p.get("institution"),
-                    "department": p.get("department"), "papers": r.get("unique_count"), "created_at": r.get("created_at")})
+                    "department": p.get("department"), "papers": r.get("unique_count"),
+                    "patents": len((r.get("patents") or {}).get("items") or []), "created_at": r.get("created_at")})
     return out

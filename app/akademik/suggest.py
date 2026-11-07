@@ -14,7 +14,7 @@ import time
 from collections import Counter, defaultdict
 from functools import lru_cache
 
-from . import industry
+from . import industry, patents
 from .config import PROJECT
 from .text import content_tokens, expand_bilingual, fold
 
@@ -67,7 +67,17 @@ SECTOR_TERMS = {
 STOP_EN = {"with", "from", "for", "and", "the", "its", "their", "role", "roles", "case", "study", "studies", "turk", "turkey",
            "turkiye", "turkish", "university", "universit", "universite", "ankara", "istanbul", "izmir", "ostim", "among",
            "between", "towards", "toward", "into", "via", "through", "use", "role", "impact", "effects", "evaluation",
-           "review", "investigation", "policies", "policy", "support", "industry", "factor", "factors", "level", "levels"}
+           "review", "investigation", "policies", "policy", "support", "industry", "factor", "factors", "level", "levels",
+           # patent özetlerinde sık geçen İngilizce dolgu kelimeleri
+           "which", "one", "two", "three", "includes", "include", "including", "comprising", "comprises", "comprise", "under",
+           "such", "high", "low", "fast", "has", "have", "having", "been", "being", "are", "was", "were", "that", "this", "these",
+           "those", "said", "wherein", "thereof", "therein", "can", "may", "also", "more", "less", "least", "each", "other",
+           "first", "second", "third", "least", "provided", "providing", "provide", "method", "methods", "invention", "present",
+           "relates", "related", "device", "devices", "apparatus", "unit", "units", "part", "parts", "used", "using", "uses",
+           "obtained", "obtain", "production", "produced", "producing", "process", "new", "least", "same", "different", "within",
+           "without", "upon", "over", "out", "all", "any", "not", "but", "when", "where", "while", "than", "then", "there",
+           "according", "particular", "particularly", "especially", "type", "form", "forms", "formed", "made", "make", "making",
+           "element", "elements", "body", "end", "side", "surface", "least", "there", "being", "well", "good", "very", "much"}
 GENERIC = {"sanay", "ticaret", "sistem", "system", "teknoloji", "technology", "muhendislik", "engineering", "hizmet",
            "uretim", "tasarim", "design", "gelistirme", "development", "arastirma", "research", "proje", "uygulama",
            "application", "danismanlik", "bilisim", "cozum", "urun", "study", "analysis", "analiz", "method", "yontem",
@@ -87,16 +97,20 @@ def pool() -> tuple[list[dict], dict[str, float]]:
     """Tüm firma kaynakları tek listede; aynı firma birden çok kaynaktaysa birleşir."""
     firms: dict[str, dict] = {}
 
-    def add(name: str, source: str, city: str = "", text: str = "", **extra):
+    def add(name: str, source: str, city: str = "", text: str = "", fields: dict | None = None, **extra):
         if not name or len(fold(name)) < 2:
             return
-        f = firms.setdefault(_key(name), {"name": name, "sources": [], "cities": [], "text": [], "links": {}, "parks": []})
+        f = firms.setdefault(_key(name), {"name": name, "sources": [], "cities": [], "text": [], "links": {}, "parks": [],
+                                          "field_texts": {}})
         if source not in f["sources"]:
             f["sources"].append(source)
         if city and city not in f["cities"]:
             f["cities"].append(city)
         if text:
             f["text"].append(text)
+        for field, value in (fields or {}).items():
+            if value and value.strip():
+                f["field_texts"].setdefault(field, []).append(value)
         for k, v in extra.items():
             if k == "park" and v and v not in f["parks"]:
                 f["parks"].append(v)
@@ -108,16 +122,20 @@ def pool() -> tuple[list[dict], dict[str, float]]:
                 f["links"][k] = v
 
     for c in json.loads((DATA / "arge_merkezleri.json").read_text())["centers"]:
+        sector_text = f"{c.get('sector', '')} {SECTOR_TERMS.get(c.get('sector', ''), '')}"
         add(c["name"], "tasarim" if "Tasarım" in c.get("kind", "") else "arge", c.get("city", ""),
-            f"{c.get('sector', '')} {SECTOR_TERMS.get(c.get('sector', ''), '')}", sector=c.get("sector", ""))
+            sector_text, {"sector": sector_text}, sector=c.get("sector", ""))
     for c in json.loads((DATA / "teknopark_yonetimleri.json").read_text())["parks"]:
         for city in c["cities"]:
-            add(c["name"], "yonetim", city, PARK_ROLE, website=c.get("website"))
+            add(c["name"], "yonetim", city, PARK_ROLE, {"about": PARK_ROLE}, website=c.get("website"))
     for c in json.loads((DATA / "tskgv.json").read_text())["firms"]:
-        add(c["name"], "tskgv", c.get("city", ""), c.get("description", ""), website=c.get("website"))
+        add(c["name"], "tskgv", c.get("city", ""), c.get("description", ""), {"about": c.get("description", "")},
+            website=c.get("website"))
     for c in json.loads((DATA / "teknopark_firma_bilgileri.json").read_text())["firms"]:
         text = " ".join(c.get(k, "") for k in ("area", "project", "description"))
-        add(c["name"], "teknopark", c.get("city", ""), text, park=c.get("park"), website=c.get("website"),
+        add(c["name"], "teknopark", c.get("city", ""), text,
+            {"area": c.get("area", ""), "project": c.get("project", ""), "about": c.get("description", "")},
+            park=c.get("park"), website=c.get("website"),
             directory=c.get("detail_url") or c.get("source_url"))
     out = []
     for key, f in firms.items():
@@ -127,6 +145,7 @@ def pool() -> tuple[list[dict], dict[str, float]]:
         for t in f["text"]:
             words.update(_terms(t))
         f["terms"] = {t for t in words if t not in GENERIC}
+        f["fields"] = {k: {t for v in vs for t in _terms(v) if t not in GENERIC} for k, vs in f["field_texts"].items()}
         f["described"] = bool(f["text"])
         f["summary"] = next((t for t in f["text"] if t and not t.startswith(tuple(SECTOR_TERMS))), "")[:400]
         del f["text"]
@@ -136,77 +155,148 @@ def pool() -> tuple[list[dict], dict[str, float]]:
     return out, idf
 
 
-def academic_terms(result: dict) -> Counter:
-    p = result.get("profile") or {}
+# Kaynak önceliği: önce Ar-Ge ve Tasarım Merkezleri, sonra TSKGV, sonra teknopark firmaları ve yönetimleri
+TIER = {"arge": 0, "tasarim": 0, "tskgv": 1, "teknopark": 2, "yonetim": 3}
+TIER_LABELS = ["Ar-Ge ve Tasarım Merkezleri", "TSKGV şirketleri", "Teknopark ve teknokent firmaları", "Teknopark yönetimleri"]
+
+
+# Öneri temelleri. Firma tarafı: verideki alanlar; akademisyen tarafı: çalışma türleri.
+FIRM_FIELDS = {"sector": "Sektör", "area": "Çalışma alanı", "project": "Projeler", "about": "Hakkımızda / tanım"}
+WORK_BASIS = {"patent": "Patent", "article": "Makale", "proceeding": "Bildiri", "book": "Kitap", "thesis": "Tez",
+              "interest": "İlgi alanları"}
+PUB_TYPE = {"article": "article", "review": "article", "preprint": "article", "journal-article": "article", "letter": "article",
+            "editorial": "article", "conference-paper": "proceeding", "proceedings": "proceeding",
+            "proceedings-article": "proceeding", "book": "book", "book-chapter": "book", "monograph": "book",
+            "dissertation": "thesis", "master thesis": "thesis", "doctoral thesis": "thesis", "thesis": "thesis"}
+
+
+def parse_set(raw: str, allowed: dict) -> set[str] | None:
+    """Virgüllü seçim; boş ya da hepsi seçiliyse None (süzgeç yok)."""
+    picked = {x for x in (raw or "").split(",") if x in allowed}
+    return picked if picked and picked != set(allowed) else None
+
+
+def firm_terms(f: dict, fields: set[str] | None) -> set[str]:
+    if not fields:
+        return f["terms"]
+    return set().union(*(f["fields"].get(k, set()) for k in fields))
+
+
+def pub_kind(x: dict) -> str:
+    return PUB_TYPE.get(fold(x.get("type") or "").replace("_", "-"), "other")
+
+
+def tier_of(sources: list[str]) -> int:
+    return min((TIER.get(s, 3) for s in sources), default=3)
+
+
+def patent_text(p: dict) -> str:
+    return " ".join([p.get("title") or "", p.get("title_en") or "", (p.get("abstract") or "")[:600],
+                     patents.ipc_terms(p.get("ipc") or [])])
+
+
+def weigh(parts: list[tuple[str, float]], drop: str = "") -> Counter:
+    """(metin, ağırlık) listesinden terim ağırlıkları; her metin bir terimi bir kez sayar."""
     weights: Counter = Counter()
-    for interest in p.get("interests") or []:
-        for t in set(_terms(interest)):
-            weights[t] += 3
-    for t in set(_terms(p.get("department") or "")):
-        weights[t] += 1
-    year = int(time.strftime("%Y"))
-    for paper in result.get("publications") or []:
-        recent = 1.5 if (paper.get("year") or 0) >= year - 8 else 1.0
-        for t in set(_terms(paper.get("title") or "") + _terms(" ".join(paper.get("keywords") or []))):
-            weights[t] += recent
-    for t in GENERIC | set(_terms(p.get("institution") or "")):
+    for text, w in parts:
+        for t in set(_terms(text)):
+            weights[t] += w
+    for t in GENERIC | set(_terms(drop)):
         weights.pop(t, None)
     return weights
+
+
+def academic_terms(result: dict, basis: set[str] | None = None) -> Counter:
+    p = result.get("profile") or {}
+    year = int(time.strftime("%Y"))
+    parts = []
+    if not basis or "interest" in basis:
+        parts += [(i, 3) for i in p.get("interests") or []] + [(p.get("department") or "", 1)]
+    parts += [(f"{x.get('title') or ''} {' '.join(x.get('keywords') or [])}", 1.5 if (x.get("year") or 0) >= year - 8 else 1.0)
+              for x in result.get("publications") or [] if not basis or pub_kind(x) in basis]
+    if not basis or "patent" in basis:
+        parts += [(patent_text(x), 2) for x in (result.get("patents") or {}).get("items") or []]
+    return weigh(parts, p.get("institution") or "")
+
+
+def firm_public(f: dict) -> dict:
+    return {"id": f["id"], "name": f["name"], "sources": [SOURCE_LABELS[s] for s in f["sources"]], "source_keys": f["sources"],
+            "tier": tier_of(f["sources"]), "cities": f["cities"], "sectors": f.get("sectors", []), "parks": f["parks"],
+            "summary": f["summary"], "links": f["links"], "website": f["links"].get("website", "")}
 
 
 def firm_by_id(firm_id: str) -> dict | None:
     return next((f for f in pool()[0] if f["id"] == firm_id), None)
 
 
-def find_firms(q: str, limit: int = 30) -> list[dict]:
+def find_firms(q: str, city: str = "", limit: int = 40) -> list[dict]:
     q = fold(q)
-    if len(q) < 2:
+    hits = [f for f in pool()[0] if (not q or q in fold(f["name"])) and (not city or city in f["cities"])]
+    if not q and not city:
         return []
-    hits = [f for f in pool()[0] if q in fold(f["name"])]
-    hits.sort(key=lambda f: (not fold(f["name"]).startswith(q), -len(f["sources"]), len(f["name"])))
-    return [{"id": f["id"], "name": f["name"], "sources": [SOURCE_LABELS[s] for s in f["sources"]], "cities": f["cities"],
-             "sectors": f.get("sectors", []), "parks": f["parks"], "summary": f["summary"], "links": f["links"]}
-            for f in hits[:limit]]
+    hits.sort(key=lambda f: (not fold(f["name"]).startswith(q) if q else 0, len(f["name"]) // 25 if q else 0,
+                             tier_of(f["sources"]), not f["described"], len(f["name"])))
+    return [firm_public(f) for f in hits[:limit]]
 
 
-def score_profile(result: dict, firm: dict) -> tuple[float, list[str]]:
-    """Kayıtlı bir profilin bu firmaya uygunluğu (suggest ile aynı ölçü)."""
+def score_terms(weights: Counter, terms: set[str]) -> tuple[float, list[str]]:
     _, idf = pool()
-    weights = academic_terms(result)
     norm = math.sqrt(sum(w * w for w in weights.values())) or 1
-    shared = sorted(((t, weights[t] * idf.get(t, 0)) for t in firm["terms"] if t in weights), key=lambda x: -x[1])
+    shared = sorted(((t, weights[t] * idf.get(t, 0)) for t in terms if t in weights), key=lambda x: -x[1])
     return sum(s for _, s in shared) / norm, [t for t, _ in shared[:8]]
 
 
-def suggest(result: dict, sources: set[str] | None = None, city: str = "", limit: int = 40) -> dict:
-    firms, idf = pool()
-    weights = academic_terms(result)
-    norm = math.sqrt(sum(w * w for w in weights.values())) or 1
-    coauthor = {_key(e["name"]): e for e in result.get("industry") or []}
+def score_profile(result: dict, firm: dict, basis: set[str] | None = None, fields: set[str] | None = None) -> tuple[float, list[str]]:
+    """Kayıtlı bir profilin bu firmaya uygunluğu (suggest ile aynı ölçü)."""
+    return score_terms(academic_terms(result, basis), firm_terms(firm, fields))
+
+
+def rank_firms(weights: Counter, sources: set[str] | None = None, city: str = "", coauthor: dict | None = None,
+               limit_per_tier: int = 60, fields: set[str] | None = None) -> dict:
+    firms, _ = pool()
+    coauthor = coauthor or {}
     rows = []
     for f in firms:
         if sources and not sources & set(f["sources"]):
             continue
         if city and city not in f["cities"]:
             continue
-        shared = [(t, weights[t] * idf.get(t, 0)) for t in f["terms"] if t in weights]
-        score = sum(s for _, s in shared) / norm
+        terms = firm_terms(f, fields)
+        if not terms:
+            continue
+        score, top = score_terms(weights, terms)
         co = coauthor.get(_key(f["name"]))
         if co:
             score += 10
         if score <= 0.15 and not co:
             continue
-        top = [t for t, _ in sorted(shared, key=lambda x: -x[1])[:8]]
-        rows.append({"name": f["name"], "score": round(score, 2), "sources": [SOURCE_LABELS[s] for s in f["sources"]],
-                     "cities": f["cities"], "parks": f["parks"], "sectors": f.get("sectors", []), "summary": f["summary"],
-                     "links": f["links"], "matched": top, "coauthor": bool(co),
-                     "evidence": [e.get("text") or e.get("pub") or "" for e in (co or {}).get("evidence", [])][:3]})
+        rows.append(firm_public(f) | {"score": round(score, 2), "matched": top, "coauthor": bool(co),
+                                       "evidence": [e.get("text") or e.get("pub") or "" for e in (co or {}).get("evidence", [])][:3]})
     listed = {_key(r["name"]) for r in rows}
     for key, e in coauthor.items():
         if key not in listed and not city:  # ilini bilmediğimiz firma il süzgecinde gösterilmez
-            rows.append({"name": e["name"], "score": 10.0, "sources": ["Yayın ortağı"], "cities": [], "parks": [],
-                         "sectors": [], "summary": "", "links": {}, "matched": [], "coauthor": True,
+            rows.append({"id": "", "name": e["name"], "score": 10.0, "sources": ["Yayın ortağı"], "source_keys": [], "tier": 0,
+                         "cities": [], "parks": [], "sectors": [], "summary": "", "links": {}, "website": "", "matched": [], "coauthor": True,
                          "evidence": [ev.get("text") or ev.get("pub") or "" for ev in e.get("evidence", [])][:3]})
     rows.sort(key=lambda r: -r["score"])
-    top_terms = [t for t, _ in weights.most_common(15)]
-    return {"items": rows[:limit], "total": len(rows), "terms": top_terms, "pool": len(firms)}
+    groups = []
+    for tier, label in enumerate(TIER_LABELS):
+        items = [r for r in rows if r["tier"] == tier]
+        if items:
+            groups.append({"tier": tier, "label": label, "total": len(items), "items": items[:limit_per_tier]})
+    return {"groups": groups, "total": len(rows), "terms": [t for t, _ in weights.most_common(15)], "pool": len(firms)}
+
+
+def query_terms(q: str) -> Counter:
+    """Kullanıcının yazdığı arama anahtarları (virgülle ayrılmış); TR/EN karşılıklarıyla."""
+    return weigh([(part, 1) for part in q.split(",") if part.strip()])
+
+
+def suggest(result: dict, sources: set[str] | None = None, city: str = "", q: str = "",
+            basis: set[str] | None = None, fields: set[str] | None = None) -> dict:
+    coauthor = {_key(e["name"]): e for e in result.get("industry") or []}
+    weights = query_terms(q) if q.strip() else academic_terms(result, basis)
+    if not weights:
+        return {"groups": [], "total": 0, "terms": [], "pool": len(pool()[0]),
+                "note": "Seçilen çalışma türlerinde bu profilde kayıt yok."}
+    return rank_firms(weights, sources, city, coauthor, fields=fields)

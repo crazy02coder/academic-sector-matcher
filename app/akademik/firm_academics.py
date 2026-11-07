@@ -13,9 +13,12 @@ from collections import defaultdict
 
 import httpx
 
-from . import industry, pipeline
+import json
+from collections import Counter
+
+from . import industry, patents, pipeline
 from .config import OPENALEX_PARAMS, USER_AGENT
-from .suggest import score_profile
+from .suggest import firm_terms, patent_text, score_profile, score_terms, weigh
 from .text import TR_EN, fold
 
 OPENALEX = "https://api.openalex.org"
@@ -57,12 +60,14 @@ SECTOR_EN = {
 }
 
 
-def default_query(firm: dict) -> str:
-    """Önerilen arama terimleri: sektörün İngilizce karşılıkları ve açıklamadaki sözlükte bulunan kelimeler."""
+def default_query(firm: dict, fields: set[str] | None = None) -> str:
+    """Önerilen arama terimleri: sektörün İngilizce karşılıkları ve seçilen alanlarda sözlükte bulunan kelimeler."""
     terms = []
-    for sector in firm.get("sectors", []):
-        terms += [t.strip() for t in SECTOR_EN.get(sector, "").split(",") if t.strip()]
-    for text in firm.get("texts", []):
+    if not fields or "sector" in fields:
+        for sector in firm.get("sectors", []):
+            terms += [t.strip() for t in SECTOR_EN.get(sector, "").split(",") if t.strip()]
+    texts = firm.get("texts", []) if not fields else [t for k in fields for t in firm.get("field_texts", {}).get(k, [])]
+    for text in texts:
         for word in fold(text).split():
             if word in TR_EN and TR_EN[word] not in terms and len(TR_EN[word]) > 3:
                 terms.append(TR_EN[word])
@@ -79,20 +84,36 @@ def _add(people: dict, a: dict, uni: dict, work: dict, reason: str, weight: floa
     if not key or not author.get("display_name"):
         return
     p = people.setdefault(key, {"name": author["display_name"], "openalex": author.get("id", ""), "orcid": author.get("orcid") or "",
-                                "institution": uni.get("display_name", ""), "score": 0.0, "coauthor": [], "topic": []})
+                                "institution": uni.get("display_name", ""), "score": 0.0, "coauthor": [], "topic": [], "patent": []})
     bucket = p[reason]
     if len(bucket) < 4 and not any(w["title"] == work["title"] for w in bucket):
         bucket.append(work)
     p["score"] += weight
 
 
-async def from_openalex(firm: dict, query: str) -> tuple[dict, list[str]]:
+OA_TYPES = {"article": "article|review|preprint", "book": "book|book-chapter", "thesis": "dissertation"}
+
+
+def _type_filters(basis: set[str] | None) -> list[str]:
+    """OpenAlex konu araması için ek süzgeçler (her biri ayrı sorgu). Bildiriler: kaynak türü konferans."""
+    if not basis or {"article", "proceeding", "book", "thesis"} <= basis:
+        return [""]
+    out = []
+    types = "|".join(OA_TYPES[k] for k in ("article", "book", "thesis") if k in basis)
+    if types:
+        out.append(f",type:{types}")
+    if "proceeding" in basis:
+        out.append(",primary_location.source.type:conference")
+    return out
+
+
+async def from_openalex(firm: dict, query: str, basis: set[str] | None = None) -> tuple[dict, list[str]]:
     people, notes = {}, []
     brand = " ".join(industry._tokens(firm["name"])[:2])
     year = int(time.strftime("%Y")) - 8
     async with httpx.AsyncClient(timeout=40, headers={"User-Agent": USER_AGENT}) as client:
         # 1) Ortak yayın: tek kısa kelimelik markalar (soyadı/şehir olabilir) atlanır
-        if len(brand) >= 5:
+        if len(brand) >= 5 and (not basis or "coauthor" in basis):
             r = await client.get(f"{OPENALEX}/works", params={
                 "filter": f'raw_affiliation_strings.search:"{brand}",institutions.country_code:TR', "per-page": 100,
                 "select": "id,display_name,publication_year,doi,authorships", **OPENALEX_PARAMS})
@@ -111,14 +132,16 @@ async def from_openalex(firm: dict, query: str) -> tuple[dict, list[str]]:
                 notes.append(f"OpenAlex ortak yayın araması yanıt vermedi (HTTP {r.status_code}).")
         # 2) Konu
         terms = [t.strip() for t in query.split(",") if t.strip()][:8]
-        if terms:
+        filters = _type_filters(basis) if (not basis or basis & {"article", "proceeding", "book", "thesis"}) else []
+        for extra in filters if terms else []:
             r = await client.get(f"{OPENALEX}/works", params={
                 "search": " OR ".join(f'"{t}"' if " " in t else t for t in terms),
-                "filter": f"institutions.country_code:TR,publication_year:>{year - 1}", "per-page": 100,
-                "select": "id,display_name,publication_year,doi,authorships", **OPENALEX_PARAMS})
+                "filter": f"institutions.country_code:TR,publication_year:>{year - 1}{extra}", "per-page": 100,
+                "select": "id,display_name,publication_year,doi,authorships,type", **OPENALEX_PARAMS})
             if r.status_code == 200:
                 for w in r.json().get("results") or []:
-                    work = {"title": w.get("display_name") or "", "year": w.get("publication_year"), "url": w.get("doi") or w["id"]}
+                    work = {"title": w.get("display_name") or "", "year": w.get("publication_year"), "url": w.get("doi") or w["id"],
+                            "type": w.get("type") or ""}
                     for a in w.get("authorships") or []:
                         if (uni := _tr_university(a)):
                             _add(people, a, uni, work, "topic", 1)
@@ -127,15 +150,58 @@ async def from_openalex(firm: dict, query: str) -> tuple[dict, list[str]]:
     return people, notes
 
 
-async def suggest(firm: dict, query: str, limit: int = 40) -> dict:
-    people, notes = await from_openalex(firm, query)
+def from_patents(firm: dict, people: dict, fields: set[str] | None = None) -> int:
+    """Önbellekteki üniversite patentlerinden firmanın konusuna yakın olanların buluş sahipleri (EPO)."""
+    terms, n = firm_terms(firm, fields), 0
+    unis = {u["raw"]: u for u in json.loads((patents.PROJECT / "data" / "universiteler.json").read_text(encoding="utf-8"))["universities"]}
+    for path in patents.CACHE_DIR.glob("uni-*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        uid = path.stem[4:]
+        uni = next((u for u in unis.values() if u["id"] == uid), None)
+        for p in data.get("items") or []:
+            score, matched = score_terms(weigh([(patent_text(p), 1)]), terms)
+            if score < 1.2 or len(matched) < 2:
+                continue
+            n += 1
+            work = {"title": p.get("title") or "", "year": p.get("year"), "url": p.get("url") or "", "matched": matched[:4]}
+            for inv in p.get("inventors") or []:
+                name = _inventor_name(inv)
+                if not name:
+                    continue
+                key = next((k for k, v in people.items() if patents.same_person(v["name"], name)), "pat:" + fold(name))
+                person = people.setdefault(key, {"name": name, "openalex": "", "orcid": "", "institution": uni["name"] if uni else "",
+                                                 "score": 0.0, "coauthor": [], "topic": [], "patent": []})
+                person.setdefault("patent", [])
+                if len(person["patent"]) < 4 and not any(w["title"] == work["title"] for w in person["patent"]):
+                    person["patent"].append(work)
+                    person["score"] += 2 + min(score, 4) / 2
+    return n
+
+
+def _inventor_name(raw: str) -> str:
+    """EPO "SARIKOC, Selcuk" → "Selcuk Sarikoc"."""
+    raw = re.sub(r"\[[A-Z]{2}\]", "", raw).strip(" ,")
+    if "," in raw:
+        last, first = [x.strip() for x in raw.split(",", 1)]
+        raw = f"{first} {last}"
+    return " ".join(w.capitalize() for w in raw.split()) if len(raw.split()) >= 2 else ""
+
+
+async def suggest(firm: dict, query: str, limit: int = 40, basis: set[str] | None = None,
+                  fields: set[str] | None = None) -> dict:
+    people, notes = await from_openalex(firm, query, basis)
+    if (not basis or "patent" in basis) and from_patents(firm, people, fields) == 0:
+        notes.append("Önbellekteki üniversite patentlerinde bu firmanın konusuna yakın patent bulunamadı.")
     rows = sorted(people.values(), key=lambda p: -p["score"])[:limit]
     saved = []
-    for item in pipeline.saved():
+    for item in (pipeline.saved() if not basis or basis - {"coauthor"} else []):
         result = pipeline.load(item["id"])
         if not result:
             continue
-        score, matched = score_profile(result, firm)
+        score, matched = score_profile(result, firm, (basis or set()) & {"patent", "article", "proceeding", "book", "thesis"} or None, fields)
         if score > 0.15:
             saved.append({**item, "score": round(score, 2), "matched": matched})
     saved.sort(key=lambda p: -p["score"])
