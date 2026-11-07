@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Academic Sector Matcher</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/akademik.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/" aria-label="Ana sayfa"><span class="brand-icon">a.</span><span>ACADEMIC SECTOR MATCHER<span class="brand-sub">AKADEMİSYEN ↔ FİRMA</span></span></a>
+    <nav class="mode-nav" aria-label="Bölüm"><button id="mode-academic" class="mode active" type="button">Akademisyen → Firma</button><button id="mode-firm" class="mode" type="button">Firma → Akademisyen</button></nav></header>
+
+  <main id="academic-main">
+    <section class="intro"><div><p class="eyebrow">AKADEMİSYEN → FİRMA</p><h1>Akademisyeni bul.<br><span>Uygun firmaları gör.</span></h1><p class="lead">YÖK'te ara, profili açık kaynaklardan çıkar, sonra Ar-Ge/Tasarım Merkezi, TSKGV ve teknopark firmaları arasından öneri al.</p></div></section>
+    <div class="workspace">
+      <aside class="panel controls">
+        <div class="panel-heading"><span class="step">01</span><h2>Akademisyen ara</h2></div>
+        <form id="ac-form"><label for="ac-q">Ad soyad</label><input id="ac-q" type="search" minlength="3" maxlength="120" placeholder="ör. İsmail Avcıbaş" required>
+          <button class="primary" type="submit">YÖK'te ara <span>↗</span></button></form>
+        <div id="ac-people" class="ac-people"></div>
+        <div class="separator"></div>
+        <div class="panel-heading"><span class="step">02</span><h2>Çıkarılan profiller</h2></div>
+        <div id="ac-saved" class="ac-people"><p class="muted">Henüz profil yok.</p></div>
+      </aside>
+      <section class="panel content-panel">
+        <div id="ac-error" class="error" role="alert" hidden></div>
+        <div id="ac-empty" class="empty"><span class="empty-icon">⌕</span><h3>Bir akademisyen seç.</h3><p>Profil YÖK, OpenAlex, Crossref, ORCID, Scholar, TR Dizin,<br>OpenAIRE ve Tez Merkezi'nden toplanır.</p></div>
+        <div id="ac-progress" class="progress-box" hidden><div class="progress-heading"><strong id="ac-progress-msg" aria-live="polite"></strong></div><progress></progress><ul id="ac-log" class="ac-log"></ul></div>
+        <div id="ac-profile" hidden></div>
+        <div id="ac-suggest" hidden></div>
+      </section>
+    </div>
+  </main>
+
+  <main id="firm-main" hidden>
+    <section class="intro"><div><p class="eyebrow">FİRMA → AKADEMİSYEN</p><h1>Firmayı bul.<br><span>Uygun akademisyenleri gör.</span></h1><p class="lead">Firmanın alanıyla Türkiye'de yayın yapan, firmayla ortak yayını olan ve burada profili çıkarılmış akademisyenler.</p></div><div class="stats"><div><strong id="fm-total">—</strong><span>firma</span></div></div></section>
+    <div class="workspace">
+      <aside class="panel controls">
+        <div class="panel-heading"><span class="step">01</span><h2>Firma ara</h2></div>
+        <form id="fm-form"><label for="fm-q">Firma adı</label><input id="fm-q" type="search" minlength="2" maxlength="120" placeholder="ör. Aselsan, Havelsan" required>
+          <button class="primary" type="submit">Ara <span>↗</span></button></form>
+        <div id="fm-firms" class="ac-people"></div>
+      </aside>
+      <section class="panel content-panel">
+        <div id="fm-error" class="error" role="alert" hidden></div>
+        <div id="fm-empty" class="empty"><span class="empty-icon">⌕</span><h3>Bir firma seç.</h3><p>Ar-Ge/Tasarım Merkezi, TSKGV ve teknopark firmaları arasında ara.</p></div>
+        <div id="fm-detail" hidden></div>
+        <div id="fm-result" hidden></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

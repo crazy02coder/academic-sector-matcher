@@ -1,0 +1,812 @@
+{
+ "source": "Sanayi ve Teknoloji Bakanlığı TGB listesi (teknopark.sanayi.gov.tr/Home/TgbListesi)",
+ "parks": [
+  {
+   "name": "Abdullah Gül Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kayseri"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Adıyaman Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Adıyaman"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Adnan Menderes Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Aydın"
+   ],
+   "website": "https://www.aduteknokent.com/pages/firmalarimiz/firmalarimiz.php"
+  },
+  {
+   "name": "Afyon Uşak Zafer Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Afyonkarahisar"
+   ],
+   "website": "https://www.zaferteknopark.com.tr/firmalar/"
+  },
+  {
+   "name": "Aksaray Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Aksaray"
+   ],
+   "website": ""
+  },
+  {
+   "name": "ALANYA TEKNOLOJİ GELİŞTİRME BÖLGESİ",
+   "cities": [
+    "Antalya"
+   ],
+   "website": "https://alanyatgb.com/firmalar/"
+  },
+  {
+   "name": "Altınbaş Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Amasya Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Amasya"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Ankara Bilim Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Ankara"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Bilkent CYBERPARK",
+   "cities": [
+    "Ankara"
+   ],
+   "website": "https://www.cyberpark.com.tr/firma-arsiv"
+  },
+  {
+   "name": "Teknopark Ankara",
+   "cities": [
+    "Ankara"
+   ],
+   "website": "https://www.teknoparkankara.com.tr/firmalar/"
+  },
+  {
+   "name": "Ankara Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Ankara"
+   ],
+   "website": "https://ankarateknokent.com/firmalar/"
+  },
+  {
+   "name": "Ankara Yıldırım Beyazıt Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Ankara"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Antalya Organize Sanayi Bölgesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Antalya"
+   ],
+   "website": "https://www.antalyaosbteknopark.com/tr/firmalar"
+  },
+  {
+   "name": "ASBÜ Sosyal İnovasyon ve Girişimcilik Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Ankara"
+   ],
+   "website": "https://www.asbu.edu.tr/tr/node/4152"
+  },
+  {
+   "name": "ASO Teknopark Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Ankara"
+   ],
+   "website": "https://asoteknopark.com.tr/?page_id=1606"
+  },
+  {
+   "name": "Balıkesir Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Balıkesir"
+   ],
+   "website": "https://www.bauntek.com.tr/bauntek/firmalar"
+  },
+  {
+   "name": "Bandırma Onyedi Eylül Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Balıkesir"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Bartın Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Bartın"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Batı Akdeniz Teknokenti Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Antalya"
+   ],
+   "website": "https://www.antalyateknokent.com.tr/tr/ar-ge-1-binasi"
+  },
+  {
+   "name": "Batman Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Batman"
+   ],
+   "website": "https://www.batman.edu.tr/haberler/akademik-girisimcilik-semineri-duzenledi/8283"
+  },
+  {
+   "name": "Bilişim Vadisi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul",
+    "İzmir",
+    "Kocaeli"
+   ],
+   "website": "https://bilisimvadisi.com.tr/hakkimizda/firmalar/kocaeli/"
+  },
+  {
+   "name": "Bingöl Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Bingöl"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Biruni Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://biruniteknopark.com/tr/Firm/Firms"
+  },
+  {
+   "name": "Boğaziçi Üniversitesi Kandilli Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://bogazici.edu.tr/tr/announcements/yatirim-tabanli-girisimcilik-destek-programi/1509"
+  },
+  {
+   "name": "Boğaziçi Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://bogazici.edu.tr/tr/announcements/yatirim-tabanli-girisimcilik-destek-programi/1509"
+  },
+  {
+   "name": "Bolu Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Bolu"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Bozok Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Yozgat"
+   ],
+   "website": "https://bozoktgb.com.tr/firmalarimiz/"
+  },
+  {
+   "name": "Bursa Teknik Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Bursa"
+   ],
+   "website": "https://bursateknopark.com/firmalar/"
+  },
+  {
+   "name": "Celal Bayar Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Manisa"
+   ],
+   "website": "https://manisateknokent.com.tr/firmalar"
+  },
+  {
+   "name": "Cumhuriyet Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Sivas"
+   ],
+   "website": "https://cumhuriyetteknokent.com/firmalar"
+  },
+  {
+   "name": "Çanakkale Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Çanakkale"
+   ],
+   "website": "https://www.canakkaleteknopark.com.tr/firmalar"
+  },
+  {
+   "name": "Çankırı Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Çankırı"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Çorum Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Çorum"
+   ],
+   "website": "https://corumteknokent.org/Firmalar.aspx"
+  },
+  {
+   "name": "Çukurova Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Adana"
+   ],
+   "website": "https://cukurovateknokent.com/?page_id=2077"
+  },
+  {
+   "name": "Denizli OSB Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Denizli"
+   ],
+   "website": "https://www.denizliosbteknopark.com/firmalar"
+  },
+  {
+   "name": "Dicle Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Diyarbakır"
+   ],
+   "website": "https://dicleteknokent.com.tr/html/girisimcilik-2"
+  },
+  {
+   "name": "Dokuz Eylül Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İzmir"
+   ],
+   "website": "https://www.depark.com/firmalarimiz/"
+  },
+  {
+   "name": "Dudullu OSB Boğaziçi Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://budotek.com.tr/girisimci-firmalarimiz/"
+  },
+  {
+   "name": "Düzce Teknopark Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Düzce"
+   ],
+   "website": "https://www.duzceteknopark.com/firmalar/"
+  },
+  {
+   "name": "Ege Teknopark",
+   "cities": [
+    "İzmir"
+   ],
+   "website": "https://egeteknopark.com.tr/tr/firmalar"
+  },
+  {
+   "name": "Erciyes Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kayseri"
+   ],
+   "website": "https://erciyesteknopark.com/firmalarimiz/"
+  },
+  {
+   "name": "Erzurum Ata Teknokent Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Erzurum"
+   ],
+   "website": "https://atateknokent.com.tr/tr/firmalar"
+  },
+  {
+   "name": "Esenler Akıllı Şehir Odaklı İhtisas Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://teknoparkesenler.com.tr/teknopark-esenler-girisimci-kabulune-basladi"
+  },
+  {
+   "name": "Eskişehir Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Eskişehir"
+   ],
+   "website": "https://atap.com.tr/portal/firmalar"
+  },
+  {
+   "name": "Fırat Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Elazığ"
+   ],
+   "website": "https://firatteknokent.com.tr/firmalar/"
+  },
+  {
+   "name": "Gazi Teknopark Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Ankara"
+   ],
+   "website": "https://api.gaziteknopark.com.tr/Unit/GetUnitByPaginationAll"
+  },
+  {
+   "name": "Gaziantep OSB Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Gaziantep"
+   ],
+   "website": "https://osbteknokent.com.tr/firmalar/"
+  },
+  {
+   "name": "Gaziantep Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Gaziantep"
+   ],
+   "website": "https://gaziantepteknopark.com.tr/ekosistem/firma-rehberi"
+  },
+  {
+   "name": "Gebze Teknik Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kocaeli"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Giresun Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Giresun"
+   ],
+   "website": ""
+  },
+  {
+   "name": "GOSB Teknopark Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kocaeli"
+   ],
+   "website": "https://gosbteknopark.com/firmalar"
+  },
+  {
+   "name": "Göller Bölgesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Isparta"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Hacettepe Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Ankara"
+   ],
+   "website": "https://hacettepeteknokent.com.tr/tr/firma_rehberi"
+  },
+  {
+   "name": "Harran Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Şanlıurfa"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Hatay Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Hatay"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Iğdır Üniversitesi Serhat Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Iğdır"
+   ],
+   "website": "https://serhatteknopark.com/tr/firmalarimiz/serhat-teknopark/"
+  },
+  {
+   "name": "İskenderun Teknik Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Hatay"
+   ],
+   "website": "https://teknoparkiste.com/?page=firmalar"
+  },
+  {
+   "name": "İstanbul Finans ve Teknoloji Üssü Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://fintech.zone/wp/ekosistem/"
+  },
+  {
+   "name": "İstanbul Medeniyet Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": ""
+  },
+  {
+   "name": "İstanbul Sabahattin Zaim Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": ""
+  },
+  {
+   "name": "İTÜ ARI Teknokent",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://firmalar.ariteknokent.com.tr/"
+  },
+  {
+   "name": "Teknopark İstanbul",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://www.teknoparkistanbul.com.tr/firmalar"
+  },
+  {
+   "name": "İstanbul Üniversitesi ve İstanbul Üniversitesi-Cerrahpaşa Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://entertech.com.tr/firmalarimiz/"
+  },
+  {
+   "name": "İTÜ Teknopark Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://1773ituteknopark.com/girisimci-mentorlugu/"
+  },
+  {
+   "name": "İzmir Bilim ve Teknoloji Parkı Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İzmir"
+   ],
+   "website": "https://izmirbilimpark.com.tr/aktif-firmalar/"
+  },
+  {
+   "name": "İzmir Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İzmir"
+   ],
+   "website": "https://www.teknoparkizmir.com.tr/tr/firmalar"
+  },
+  {
+   "name": "Kadir Has Üniversitesi Silivri Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://khasteknopark.com.tr/firmalar/"
+  },
+  {
+   "name": "Kahramanmaraş Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kahramanmaraş"
+   ],
+   "website": "https://teknokentmaras.com/tr/Companies"
+  },
+  {
+   "name": "Kapadokya Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Nevşehir"
+   ],
+   "website": "https://kapadokyateknopark.com.tr/firmalar/"
+  },
+  {
+   "name": "Karabük Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Karabük"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Karaman Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Karaman"
+   ],
+   "website": "https://karamanteknopark.com.tr/girisimcilerimiz"
+  },
+  {
+   "name": "Kastamonu Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kastamonu"
+   ],
+   "website": "https://kastamonuteknokent.com.tr/firmalar/"
+  },
+  {
+   "name": "Kırıkkale Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kırıkkale"
+   ],
+   "website": "https://kirikkaleteknopark.com/girisimci-genc-programi/"
+  },
+  {
+   "name": "Kırklareli Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kırklareli"
+   ],
+   "website": "http://www.kirklareliteknokent.com.tr/firmalar.php"
+  },
+  {
+   "name": "Kırşehir Ahi Evran Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kırşehir"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Kocaeli Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kocaeli"
+   ],
+   "website": "https://www.kouteknopark.com/firmalarimiz"
+  },
+  {
+   "name": "Konya Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Konya"
+   ],
+   "website": "https://innopark.com.tr/girisimcilik-merkezi"
+  },
+  {
+   "name": "Kuzey İzmir Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İzmir"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Kütahya Dumlupınar Tasarım Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kütahya"
+   ],
+   "website": "https://dumlupinarteknokent.com/tr/girisimler"
+  },
+  {
+   "name": "Malatya Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Malatya"
+   ],
+   "website": "https://malatyateknokent.com.tr/olanaklarimiz/girisimcilere"
+  },
+  {
+   "name": "Marmara Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://marmaratek.com.tr/firmalar"
+  },
+  {
+   "name": "Mehmet Akif Ersoy Üniversitesi MAKÜ BAKA Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Burdur"
+   ],
+   "website": "https://teknokent.mehmetakif.edu.tr/tr/content/17970/1/firmalarimiz"
+  },
+  {
+   "name": "Mersin Tarım ve Gıda İhtisas Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Mersin"
+   ],
+   "website": "https://www.mersinagropark.com/companies/our-companies/"
+  },
+  {
+   "name": "Mersin Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Mersin"
+   ],
+   "website": "https://www.technoscope.com.tr/menu/bilisim/"
+  },
+  {
+   "name": "Milli Savunma Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Muğla Sıtkı Koçman Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Muğla"
+   ],
+   "website": "https://muglateknopark.com.tr/firmalar"
+  },
+  {
+   "name": "Namık Kemal Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Tekirdağ"
+   ],
+   "website": "https://nkuteknopark.com.tr/firmalar/"
+  },
+  {
+   "name": "Niğde Ömer Halisdemir Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Niğde"
+   ],
+   "website": "https://www.nigdeteknopark.com/firmalar/"
+  },
+  {
+   "name": "ODTÜ Teknokent",
+   "cities": [
+    "Ankara"
+   ],
+   "website": "https://www.odtuteknokent.com.tr/tr/firmalar/tum-firmalar.php"
+  },
+  {
+   "name": "ODTÜ Uzay Teknolojileri Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Ankara"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Osmaniye Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Osmaniye"
+   ],
+   "website": "http://www.oosb.org.tr/firmalar"
+  },
+  {
+   "name": "OSTİM Teknopark",
+   "cities": [
+    "Ankara"
+   ],
+   "website": "https://ostimteknopark.com.tr/tr/firmalar-119"
+  },
+  {
+   "name": "Pamukkale Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Denizli"
+   ],
+   "website": ""
+  },
+  {
+   "name": "POLSAN Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Recep Tayyip Erdoğan Üniversitesi ve Türk-Alman Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Rize"
+   ],
+   "website": "https://dijitalparkteknokent.com.tr/en/firmalar"
+  },
+  {
+   "name": "Sağlık Bilimleri Üniversitesi Teknoloji Geliştirme Bölgesi Sağlık Teknokenti",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://teknopolistanbul.com/firmalarimiz/"
+  },
+  {
+   "name": "Sakarya Uygulamalı Bilimler Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Sakarya"
+   ],
+   "website": "https://nehirteknokent.com/bilgi/firmalar"
+  },
+  {
+   "name": "Sakarya Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Sakarya"
+   ],
+   "website": "https://sakaryateknokent.com/firmalar"
+  },
+  {
+   "name": "Samsun Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Samsun"
+   ],
+   "website": "https://www.samsunteknopark.com/atakum-yerleskesi/arge-firmalarimiz"
+  },
+  {
+   "name": "Selçuk Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Konya"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Sinop Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Sinop"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Sivas Bilim ve Teknoloji Üniversitesi Teknopark Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Sivas"
+   ],
+   "website": ""
+  },
+  {
+   "name": "TEKNOGÜ Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Eskişehir"
+   ],
+   "website": ""
+  },
+  {
+   "name": "TeknoHAB Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Ankara"
+   ],
+   "website": ""
+  },
+  {
+   "name": "TOBB Ekonomi ve Teknoloji Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Ankara"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Tokat Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Tokat"
+   ],
+   "website": "https://www.tokatteknopark.com/firmalar/"
+  },
+  {
+   "name": "Trabzon Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Trabzon"
+   ],
+   "website": "https://www.trabzonteknokent.com.tr/trabzon-teknokent-sektorler"
+  },
+  {
+   "name": "Trakya Üniversitesi Edirne Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Edirne"
+   ],
+   "website": "https://websitecms.trakyateknopark.com.tr/items/company?limit=100&page=1&sort=name&meta=total_count"
+  },
+  {
+   "name": "Tübitak-Marmara Araştırma Merkezi Teknopark Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Kocaeli"
+   ],
+   "website": "https://marmarateknokent.com.tr/firmalar/"
+  },
+  {
+   "name": "Ulutek Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Bursa"
+   ],
+   "website": "https://ulutek.com.tr/teknopark-firmalari-icin-devlet-destekleri"
+  },
+  {
+   "name": "Yalova Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Yalova"
+   ],
+   "website": ""
+  },
+  {
+   "name": "Yıldız Teknopark",
+   "cities": [
+    "İstanbul"
+   ],
+   "website": "https://www.yildizteknopark.com.tr/firmalarimiz"
+  },
+  {
+   "name": "Yüzüncü Yıl Üniversitesi Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Van"
+   ],
+   "website": "https://vanteknokent.com/firmalarimiz"
+  },
+  {
+   "name": "Zonguldak Teknoloji Geliştirme Bölgesi",
+   "cities": [
+    "Zonguldak"
+   ],
+   "website": "https://www.zonguldakteknopark.com/firmalar"
+  }
+ ]
+}

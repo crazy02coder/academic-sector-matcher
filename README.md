@@ -1,0 +1,180 @@
+# Academic Sector Matcher
+
+**Akademisyen ↔ sektör eşleştirici. Akademisyene uygun firmaları, firmaya uygun akademisyenleri bulan, yapay zekâ kullanmayan eşleştirme aracı.**
+
+İki yönde çalışır. Akademisyenin adını yazarsın, YÖK'te bulunanlardan doğru kişiyi seçersin; sistem profilini açık
+kaynaklardan çıkarır ve Ar-Ge/Tasarım Merkezleri, TSKGV şirketleri ve teknopark firmaları arasından öneri verir. Ya da
+bir firma seçersin; firmayla ortak yayını olan ya da firmanın alanında yayın yapan akademisyenleri görürsün.
+
+Her öneri gerekçesiyle gelir: eşleşen terimler, ortak yayınlar, kaynak bağlantıları. Dil modeli kullanılmaz; aynı
+girdi her seferinde aynı sonucu verir. Tarama ve veri toplama senin bilgisayarında çalışır.
+
+```
+Scrapling · REA
+YÖK Akademik · YÖK Tez Merkezi · TR Dizin · OpenAIRE (DergiPark, üniversite arşivleri)
+OpenAlex · Crossref · ORCID · Google Scholar
+Bakanlık Ar-Ge / Tasarım Merkezi listesi · TSKGV · Teknopark firma dizinleri · Bakanlık TGB listesi
+```
+
+---
+
+## Hızlı başlangıç
+
+```bash
+bash run.sh
+```
+
+Ardından **http://127.0.0.1:8765** adresini aç.
+
+`run.sh` ilk çalıştırmada her şeyi kurar: Python ortamı, Scrapling tarayıcıları, REA (npm). Sonraki çalıştırmalarda
+yalnızca sunucuyu başlatır.
+
+**Anahtar gerekmez.** İsteğe bağlı olarak proje kökünde `.env` dosyasına `OPENALEX_API_KEY=...` yazılırsa OpenAlex
+kişisel kotayla çalışır (ücretsiz: https://openalex.org). Yazılmazsa ortak kota kullanılır.
+
+Port değiştirmek için: `PORT=9000 bash run.sh`
+
+---
+
+## Arayüz
+
+Üstteki menüde iki bölüm var.
+
+| Bölüm | Ne yapar |
+|---|---|
+| **Akademisyen → Firma** | YÖK'te ad araması → kişiyi seç → profil çıkar → **Firma öner** (kaynak ve il süzgeciyle). Çıkarılan profiller solda listelenir. |
+| **Firma → Akademisyen** | Firma ara → seç → önerilen İngilizce arama terimlerini düzenle → **Akademisyen öner**. Önerilen kişiyi tek tıkla YÖK'te arayıp profilini çıkarabilirsin. |
+
+---
+
+## Nasıl çalışır
+
+### Profil çıkarma
+
+Akademik İz'in profil çıkarıcısının yapay zekâsız kopyasıdır (`app/akademik/`). Sayfa okuma, eksik alan tamamlama ve
+TR/EN başlık hakemliği kapalıdır; yerlerine kural tabanlı yollar çalışır.
+
+```
+YÖK ad araması (tarayıcısız, REA'nın öğrendiği form isteği)
+        │  kişi seçilir
+        ▼
+Kurum sitesi (Scrapling + REA, en çok 60 sn) ──┐
+        │                                      │ aynı anda: Scholar, Tez Merkezi,
+        ▼                                      │ TR Dizin ve OpenAIRE sayfaları
+YÖK Akademik profili ve yayınları (ORCID)      │
+        │                                      │
+        ▼                                      ▼
+OpenAlex · Crossref · ORCID  ──►  kişiyle eşleştirme (ad + ORCID)
+        │
+        ▼
+OpenAlex DOI tamamlama → tekrar ayıklama (DOI, başlık, bulanık eşleşme) → doğrulama
+        │
+        ▼
+Yayınlardaki firma ortaklıkları (ortak yazar adresleri, TÜBİTAK projeleri)
+```
+
+YÖK'ü beklemesi gerekmeyen kaynaklar YÖK'le aynı anda başlar; TR Dizin ve OpenAIRE sayfaları önceden çeker, kişiyle
+eşleştirmeyi YÖK'ün netleştirdiği ad ve ORCID gelince yapar. YÖK sekmeleri sırayla okunur: YÖK bazı sayfaları oturumda
+en son açılan profile göre üretir.
+
+### Akademisyene firma önerisi
+
+1. Akademisyenin terimleri: ilgi alanları (×3), yayın başlıkları ve anahtar kelimeleri (son 8 yıl ×1,5), bölüm (×1).
+   Türkçe kökler TR↔EN sözlükle genişletilir; "with", "turkey", "university" gibi bilgi taşımayan kelimeler ve
+   akademisyenin kendi kurumunun adı çıkarılır.
+2. Firmanın terimleri: adı, sektörü, alanı, proje ve açıklama metni. Sektör adları akademik terimlere açılır
+   (ör. "Savunma Sanayi" → radar, guidance, electronic warfare…).
+3. Puan: ortak terimlerin akademisyendeki ağırlığı × firmalar arasındaki nadirliği (IDF).
+4. Yayınlarında ortak yazar/adres olarak geçen firma en üste çıkar ("Ortak yayın var"); havuzda olmasa bile
+   "Yayın ortağı" olarak gösterilir.
+
+### Firmaya akademisyen önerisi (OpenAlex)
+
+| Grup | Nasıl bulunur |
+|---|---|
+| Firmayla ortak yayın | Ham yazar adresinde firma adı geçen (üniversite adresi olmayan) yayınlardaki Türkiye'deki üniversite akademisyenleri. Tek kısa kelimelik markalar (soyadı/şehir olabilir) aranmaz. |
+| Konu | Arama terimleriyle son 8 yılda Türkiye'den yayın yapan üniversite akademisyenleri. |
+| Çıkarılmış profiller | Burada profili çıkarılan akademisyenlerin firma önerisindeki ölçüyle puanı. |
+
+---
+
+## Firma havuzu
+
+Aynı firma birden çok listedeyse tek kayıtta birleşir (adın ilk iki ayırt edici kelimesi).
+
+| Dosya | İçerik | Kaynak |
+|---|---|---|
+| `data/arge_merkezleri.json` | 1.709 Ar-Ge ve Tasarım Merkezi (sektör, il) | Sanayi ve Teknoloji Bakanlığı |
+| `data/tskgv.json` | 14 TSKGV şirketi (6 bağlı ortaklık, 8 iştirak) | tskgv.org.tr |
+| `data/teknopark_firma_bilgileri.json` | 7.556 teknopark firması; 3.790'ında alan/proje/açıklama | Teknopark firma dizinleri (2026-11-05 taraması) |
+| `data/teknopark_yonetimleri.json` | 115 teknoloji geliştirme bölgesi (yönetici şirket olarak önerilir) | Bakanlık TGB listesi |
+
+Açıklaması olmayan firma yalnızca adı ve sektörüyle değerlendirilir; önerilerde zayıf kalır. Bazı teknoparkların firma
+listesi yok ya da açıklamasız (ör. ODTÜ Teknokent, Teknopark İstanbul, İTÜ ARI Teknokent).
+
+---
+
+## Proje yapısı
+
+```
+run.sh                       kurulum + sunucu
+requirements.txt             Python bağımlılıkları
+package.json                 REA (rea-agents) ve proje içi Node
+app/
+  main.py                    FastAPI: YÖK araması, profil işleri, öneri uç noktaları
+  akademik/
+    pipeline.py              profil akışı (yapay zekâsız)
+    suggest.py               firma havuzu + akademisyene firma önerisi
+    firm_academics.py        firmaya akademisyen önerisi (OpenAlex)
+    yokdir.py                YÖK ad araması
+    discover.py navigator.py spider.py websearch.py google_search.py search_worker.py
+                             kurum sitesinde kişiyi bulma (Scrapling, REA, arama motorları)
+    sources.py trsources.py  YÖK, OpenAlex, Crossref, ORCID, Scholar, TR Dizin, OpenAIRE, Tez Merkezi
+    dedup.py consensus.py    tekrar ayıklama, kaynaklar arası doğrulama
+    industry.py              yayınlardaki firma ortaklıkları
+    net.py rea.py recipes.py ağ, REA köprüsü, öğrenilmiş site tarifleri
+    config.py text.py        ayarlar, metin yardımcıları
+static/
+  index.html style.css akademik.js
+data/                        firma havuzu (yukarıda)
+.runtime/akademik/           çalışma verisi: profiles/, site tarifleri, YÖK arama önbelleği (git'e girmez)
+```
+
+---
+
+## API
+
+| Uç nokta | Açıklama |
+|---|---|
+| `GET /api/session` | Oturum anahtarı ve firma sayısı |
+| `GET /api/academics/search?q=` | YÖK'te ad araması |
+| `POST /api/academics/jobs` | Profil çıkarmayı başlatır: `{"name", "yok_url", "university", "department", "email"}` |
+| `GET /api/academics/jobs/{id}` | İlerleme kayıtları ve bitince profil |
+| `GET /api/academics` | Çıkarılmış profiller |
+| `GET /api/academics/{id}/suggest?sources=arge,tasarim,tskgv,teknopark,yonetim&city=` | Akademisyene firma önerisi |
+| `GET /api/firms/search?q=` | Firma araması |
+| `GET /api/firms/{id}` | Firma ve önerilen arama terimleri |
+| `GET /api/firms/{id}/academics?q=` | Firmaya akademisyen önerisi |
+
+POST istekleri `X-Session-Token` başlığı ister (sayfa açılışta alır).
+
+---
+
+## Ayarlar
+
+| Değişken | Varsayılan | Açıklama |
+|---|---|---|
+| `PORT` | `8765` | Sunucu portu (`run.sh`) |
+| `OPENALEX_API_KEY` | — | İsteğe bağlı OpenAlex anahtarı (`.env`) |
+| `PAYLASIM_ALANLARI` | `.trycloudflare.com` | Yerel dışında kabul edilen alan adları (ör. Cloudflare Tunnel ile paylaşım) |
+| `CRAWL_MAX_PAGES` | `90` | Kurum sitesinde en çok sayfa |
+| `CRAWL_CONCURRENCY` | `8` | Eşzamanlı sayfa |
+
+---
+
+## Bilinen sınırlar
+
+- Öneriler kelime ve yayın eşleşmesine dayanır; anlam benzerliği aramaz. Açıklaması olmayan firmalar zayıf eşleşir.
+- Firma → Akademisyen konu araması terimlere bağlıdır; otomatik terimler genel kalırsa elle düzenlenmelidir.
+- Aynı ada sahip farklı akademisyenler OpenAlex'te karışabilir; profil çıkarmadan önce YÖK'te doğrulanmalıdır.
+- Firma adı eşleştirmesi ilk iki ayırt edici kelimeye dayanır; aynı kelimelerle başlayan farklı firmalar birleşebilir.

@@ -1,0 +1,17 @@
+{"source": "https://www.tskgv.org.tr/ortakliklar ve https://www.tskgv.org.tr/istirakler (2026-11-05)",
+ "firms": [
+  {"name": "ASELSAN A.Ş.", "kind": "Bağlı ortaklık", "city": "Ankara", "website": "https://aselsan.com", "description": "Savunma ve sivil alanlarda haberleşme, elektronik harp, radar, güdüm, elektro-optik ve aviyonik sistemler tasarlayıp üretir."},
+  {"name": "TUSAŞ A.Ş.", "kind": "Bağlı ortaklık", "city": "Ankara", "website": "https://tusas.com", "description": "Havacılık ve uzay sistemleri: sabit ve döner kanat platformları, uydu ve insansız hava araçları tasarlayıp üretir."},
+  {"name": "ROKETSAN A.Ş.", "kind": "Bağlı ortaklık", "city": "Ankara", "website": "https://roketsan.com.tr", "description": "Roket, füze, hassas güdümlü mühimmat, uydu fırlatma ve itki sistemleri tasarlayıp üretir."},
+  {"name": "HAVELSAN A.Ş.", "kind": "Bağlı ortaklık", "city": "Ankara", "website": "https://havelsan.com.tr", "description": "Komuta kontrol, simülatör ve eğitim sistemleri, siber güvenlik, yazılım ve yönetim bilgi sistemleri geliştirir."},
+  {"name": "İŞBİR Elektrik A.Ş.", "kind": "Bağlı ortaklık", "city": "Balıkesir", "website": "https://www.isbirelektrik.com.tr", "description": "Alternatör, jeneratör, konvertör ve elektrik panoları tasarlar, üretir ve test eder."},
+  {"name": "ASPİLSAN Enerji A.Ş.", "kind": "Bağlı ortaklık", "city": "Kayseri", "website": "https://aspilsan.com", "description": "Taşınabilir ve endüstriyel piller, batarya blokları, akü, şarj cihazları ve batarya test sistemleri."},
+  {"name": "TRTEST Test ve Değerlendirme A.Ş.", "kind": "İştirak", "city": "", "website": "https://tr-test.com.tr", "description": "Kamu ve özel sektör için test altyapısı; yurt içinde yapılamayan test ve değerlendirmeler."},
+  {"name": "DİTAŞ Deniz İşletmeciliği ve Tankerciliği A.Ş.", "kind": "İştirak", "city": "", "website": "https://ditasdeniz.com.tr", "description": "Ham petrol ve petrol ürünlerinin deniz nakliyatı, tanker işletmeciliği."},
+  {"name": "NETAŞ Telekomünikasyon A.Ş.", "kind": "İştirak", "city": "", "website": "https://netas.com.tr", "description": "Telekomünikasyon ve bilişimde uçtan uca çözüm, sistem entegrasyonu ve teknoloji hizmetleri."},
+  {"name": "TUSAŞ Motor Sanayi A.Ş. (TEI)", "kind": "İştirak", "city": "Eskişehir", "website": "https://tei.com.tr", "description": "Hava aracı motorları ve gaz türbinli motorların Ar-Ge, tasarım, üretim, bakım ve modernizasyonu."},
+  {"name": "TURKTIPSAN A.Ş.", "kind": "İştirak", "city": "", "website": "https://turktipsan.com.tr", "description": "Parenteral ve diğer tıbbi solüsyonların üretimi."},
+  {"name": "Mercedes-Benz Türk A.Ş.", "kind": "İştirak", "city": "İstanbul", "website": "https://www.mercedesbenzturk.com.tr", "description": "Otobüs ve kamyon üretimi."},
+  {"name": "Mercedes-Benz Otomotiv Ticaret ve Hizmetleri A.Ş.", "kind": "İştirak", "city": "", "website": "https://www.mercedes-benz.com.tr", "description": "Hafif ticari araç ve otomobil ithalatı ve satışı."},
+  {"name": "Havaalanı İşletme ve Havacılık Endüstrileri A.Ş. (HEAŞ)", "kind": "İştirak", "city": "İstanbul", "website": "https://www.sgairport.com", "description": "Sabiha Gökçen Havaalanı işletmeciliği."}
+ ]}
