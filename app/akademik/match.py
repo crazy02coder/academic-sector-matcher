@@ -20,7 +20,7 @@ FILLER = set("""istiyoruz istiyor istek amac hedef kapsam cagri basvuru destek d
 yuksek dusuk artirmak artir azaltmak azalt saglamak sagla olusum olusumunu yapmak etmek olmak ilgili yonelik alan konu sorun problem firma sirket
 kurum ulusal uluslararasi bunun ayrica ancak tum bazi kadar gore beklenen beklenmektedir edilecek edilmesi yapilacak want need aim aims improve
 increase reduce reducing call proposal project projects will our they
-cagr cagri cagrisi cagrilar acil sure suresi tarih tarihi imza duyuru duyurusu dayali baslangic destekleme yil yili uzatildi program programi donem donemi acildi sonuc sonuclar
+cagr cagri cagrisi cagrilar acil tubitak oner oneri onerilerinin onerilerinde sekretarya sekretaryasina kullanil kullanilmasi avrupa ortaklik ortakligi turkiye arastirmaci kurulus sure suresi tarih tarihi imza duyuru duyurusu dayali baslangic destekleme yil yili uzatildi program programi donem donemi acildi sonuc sonuclar
 ocak subat mart nisan mayis haziran temmuz agustos eylul ekim kasim aralik pazartesi sali carsamba persembe cuma saat kadar itibaren kobi
 basvurular basvurusu kabul degerlendirme bilgi detayli ulasmak tiklayiniz sayfa
 grant grants proof concept principal main whose investigator investigators funded funding proposals after before holder holders applicant applicants
@@ -52,7 +52,33 @@ GLOSSARY = {
     "omur": "lifetime", "omru": "lifetime", "omrun": "lifetime", "sicaklik": "temperature", "basinc": "pressure", "titresim": "vibration",
     "akis": "flow", "sogutma": "cooling", "kimyasal": "chemical", "lazer": "laser", "optik": "optical", "haberlesme": "communication",
     "anten": "antenna", "uydu": "satellite", "parca": "component",
+    "tedavi": "treatment", "hucre": "cell", "hasta": "patient", "klinik": "clinical", "kanser": "cancer", "tumor": "tumor", "bagisiklik": "immune",
+    "enfeksiyon": "infection", "bakteri": "bacteria", "virus": "virus", "protein": "protein", "molekul": "molecule", "biyoteknoloji": "biotechnology",
+    "kisisellestirilmis": "personalized", "tip": "medicine", "saglik": "health", "cihaz": "device", "goruntuleme": "imaging", "teshis": "diagnosis",
+    "yapay": "artificial", "zeka": "intelligence", "ogrenme": "learning", "veri": "data", "robot": "robot", "otonom": "autonomous", "enerji": "energy",
 }
+
+
+REVERSE = {v: k for k, v in {**TR_EN, **GLOSSARY}.items()}
+
+
+def _gloss(token: str, stem: str = "") -> str | None:
+    """Türkçe kelimenin İngilizce karşılığı: tam eşleşme, yoksa kök ile sözlük girdisi arasında önek eşleşmesi."""
+    for key in (token, stem):
+        if key and (key in GLOSSARY or key in TR_EN):
+            return GLOSSARY.get(key) or TR_EN[key]
+    base = stem or token
+    if len(base) < 4:
+        return None
+    best = max((k for k in GLOSSARY if len(k) >= 5 and (k.startswith(base) or base.startswith(k))), key=len, default=None)
+    return GLOSSARY[best] if best else None
+
+
+def canon(term: str) -> str:
+    """Akademisyen (çoğu İngilizce) ile firma (çoğu Türkçe kök) terimlerini aynı anahtara indirir."""
+    token = fold(term)
+    stems = content_tokens(token)
+    return _gloss(token, stems[0] if stems else "") or token
 
 
 def extract_terms(text: str, limit: int = 10) -> list[str]:
@@ -67,7 +93,7 @@ def extract_terms(text: str, limit: int = 10) -> list[str]:
         if not stems:
             continue
         stem, token = stems[0], fold(word)
-        term = GLOSSARY.get(token) or GLOSSARY.get(stem) or TR_EN.get(stem) or TR_EN.get(token)
+        term = _gloss(token, stem)
         if len(stem) <= 3 or (term and len(term) <= 3) or {stem, token, term} & (STOP_EN | GENERIC | FILLER):
             continue
         key = term or stem
@@ -99,8 +125,13 @@ async def match(terms: list[str], mode: str = "problem", sources: set[str] | Non
     rows = sorted(people.values(), key=lambda p: -p["score"])[:40]
     for p in rows:
         titles = " ".join(fold(w["title"]) for w in p["topic"])
-        p["matched"] = [t for t, f in folded if f and f in titles]
-    firms = rank_firms(query_terms(", ".join(terms)), sources, city, fields=fields)
+        p["matched"] = [t for t, f in folded if f and (f in titles or (REVERSE.get(f) and REVERSE[f] in titles))]
+        p["keys"] = list(dict.fromkeys(canon(t) for t in p["matched"]))
+    # Firma metinleri Türkçe: İngilizce terimlerin Türkçe karşılıkları da sorguya girer
+    firms = rank_firms(query_terms(", ".join(terms + [REVERSE[fold(t)] for t in terms if fold(t) in REVERSE])), sources, city, fields=fields)
+    for group in firms.get("groups", []):
+        for f in group["items"]:
+            f["keys"] = list(dict.fromkeys(canon(t) for t in f.get("matched") or []))
     firm_keys = {_key(f["name"]): f["name"] for g in (firms or {}).get("groups", []) for f in g["items"]}
     wanted = set(_terms(", ".join(terms)))
     saved = []
@@ -111,7 +142,7 @@ async def match(terms: list[str], mode: str = "problem", sources: set[str] | Non
         score, matched = score_terms(academic_terms(result), wanted)
         if score > 0.15:
             shared = next((firm_keys[_key(e["name"])] for e in result.get("industry") or [] if e.get("name") and _key(e["name"]) in firm_keys), "")
-            saved.append({**item, "score": round(score, 2), "matched": matched, "note": f"{shared} ile ortak yayını var" if shared else ""})
+            saved.append({**item, "score": round(score, 2), "matched": matched, "keys": list(dict.fromkeys(canon(t) for t in matched)), "note": f"{shared} ile ortak yayını var" if shared else ""})
     saved.sort(key=lambda p: -p["score"])
     return {"terms": terms, "mode": mode, "people": rows, "saved": saved[:20], "firms": firms, "notes": notes, "points": _points(rows, firms)}
 

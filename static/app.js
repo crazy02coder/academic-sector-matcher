@@ -716,16 +716,21 @@
     const people = [...(d.saved || []).map(p => ({...p, saved: true})), ...(d.people || [])];
     const firms = (d.firms?.groups || []).flatMap(g => g.items).slice(0, 120);
     const map = new Map();
-    people.forEach(p => { const n = p.institution || ''; if (!n) return; const u = map.get(n) || {name: n, people: [], matched: []}; u.people.push(p); low(p.matched).forEach(t => u.matched.includes(t) || u.matched.push(t)); map.set(n, u); });
-    const unis = [...map.values()].sort((a, b) => b.matched.length - a.matched.length || b.people.length - a.people.length);
+    people.forEach(p => { const n = p.institution || ''; if (!n) return; const u = map.get(n) || {name: n, people: [], matched: [], keys: []}; u.people.push(p); low(p.matched).forEach(t => u.matched.includes(t) || u.matched.push(t)); low(p.keys || p.matched).forEach(t => u.keys.includes(t) || u.keys.push(t)); map.set(n, u); });
+    const unis = [...map.values()].sort((a, b) => b.keys.length - a.keys.length || b.people.length - a.people.length);
     // Ortak terimi olanlar önce. Ortak terim yoksa aynı ildekiler, o da yoksa sırayla dağıtılmış farklı kayıtlar (herkese aynı üçlü gösterilmez).
     const fold = t => String(t || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
     const sameCity = (a, b) => { const [f, o] = a.cities ? [a, b] : [b, a]; const name = fold(o.institution || o.name); return (f.cities || []).some(c => fold(c).length > 3 && name.includes(fold(c))); };
-    const pair = (A, B) => A.map((a, n) => { const hit = B.map(b => ({b, sh: shared(a.matched, b.matched)})).filter(x => x.sh.length).sort((x, y) => y.sh.length - x.sh.length).slice(0, 5);
-      if (hit.length) return {a, direct: true, items: hit};
-      const local = B.filter(b => sameCity(a, b)).slice(0, 3).map(b => ({b, sh: [], why: 'aynı il'}));
-      const rest = B.length ? [0, 1, 2].map(k => B[(n * 3 + k) % B.length]).filter((b, k, arr) => arr.indexOf(b) === k && !local.some(x => x.b === b)).map(b => ({b, sh: [], why: 'aynı metin'})) : [];
-      return {a, direct: false, items: [...local, ...rest].slice(0, 3)}; }).filter(r => r.items.length).sort((x, y) => y.direct - x.direct).slice(0, 60);
+    // Uyum oranı: ortak terimlerin iki tarafın terimlerine oranı (yarı) + iki tarafın metindeki terimleri karşılama oranı (yarı).
+    const T = Math.max(1, new Set(low(d.terms).map(t => t)).size), keysOf = x => x.keys || x.matched || [];
+    const cov = x => Math.min(1, keysOf(x).length / T);
+    const rate = (a, b, sh, why) => Math.round(100 * (sh.length ? .5 * sh.length / Math.max(1, Math.min(keysOf(a).length, keysOf(b).length)) + .5 * (cov(a) + cov(b)) / 2 : (why === 'aynı il' ? .1 : 0) + .4 * (cov(a) + cov(b)) / 2));
+    const pair = (A, B) => A.map((a, n) => { const hit = B.map(b => { const sh = shared(keysOf(a), keysOf(b)); return {b, sh, pct: rate(a, b, sh)}; }).filter(x => x.sh.length).sort((x, y) => y.pct - x.pct).slice(0, 5);
+      if (hit.length) return {a, direct: true, items: hit, best: hit[0].pct};
+      const local = B.filter(b => sameCity(a, b)).slice(0, 3).map(b => ({b, sh: [], why: 'aynı il', pct: rate(a, b, [], 'aynı il')}));
+      const rest = B.length ? [0, 1, 2].map(k => B[(n * 3 + k) % B.length]).filter((b, k, arr) => arr.indexOf(b) === k && !local.some(x => x.b === b)).map(b => ({b, sh: [], why: 'aynı metin', pct: rate(a, b, [], '')})) : [];
+      const items = [...local, ...rest].slice(0, 3).sort((x, y) => y.pct - x.pct);
+      return {a, direct: false, items, best: items[0]?.pct || 0}; }).filter(r => r.items.length).sort((x, y) => y.direct - x.direct || y.best - x.best).slice(0, 60);
     return {people, firms, unis, fu: pair(firms, unis), uf: pair(unis, firms), af: pair(people, firms), fa: pair(firms, people)};
   }
   async function runMatch() {
@@ -757,9 +762,9 @@
         : kind === 'uni' ? [logo('university', x, size), x.name, `${x.people.length} akademisyen: ${x.people.slice(0, 2).map(p => p.name).join(', ')}${x.people.length > 2 ? '…' : ''}`]
         : [logo('person', x, size), x.name, [x.title, x.institution].filter(Boolean).join(' · ')];
       const row = (r, ka, kb, n) => { const [lg, name, meta] = ent(r.a, ka, 'md');
-        return `<article class="mx-rel" style="--d:${Math.min(n, 12) * 40}ms"><div class="mx-rel-main">${lg}<div><h4>${esc(name)}</h4><p class="meta">${esc(meta)}</p><div class="chips">${chips((r.a.matched || []).slice(0, 5), 'hit')}</div>${ka === 'person' && r.a.topic?.[0] ? `<p class="evidence">${esc(r.a.topic[0].title)}</p>` : ''}</div></div>
-          <div class="mx-rel-arm ${r.direct ? '' : 'weak'}"><i></i><span>${r.items.length}</span><i></i></div>
-          <div class="mx-rel-list">${r.items.map(x => { const [l2, n2, m2] = ent(x.b, kb, 'sm'); return `<div class="mx-rel-item">${l2}<span><strong>${esc(n2)}</strong><small class="muted">${esc(m2)}</small></span><span class="mx-rel-sh">${x.sh.length ? chips(x.sh.slice(0, 2), 'ghost') : `<span class="chip ${x.why === 'aynı il' ? 'hit' : 'ghost'}">${x.why || 'aynı metin'}</span>`}</span></div>`; }).join('')}</div></article>`; };
+        return `<article class="mx-rel" style="--d:${Math.min(n, 12) * 40}ms"><div class="mx-rel-main">${lg}<div><h4>${esc(name)}</h4><p class="meta">${esc(meta)}</p><div class="chips">${chips((r.a.keys || r.a.matched || []).slice(0, 5), 'hit')}</div>${ka === 'person' && r.a.topic?.[0] ? `<p class="evidence">${esc(r.a.topic[0].title)}</p>` : ''}</div></div>
+          <div class="mx-rel-arm ${r.direct ? '' : 'weak'}"><i></i><span title="En yüksek uyum">%${r.best}</span><i></i></div>
+          <div class="mx-rel-list">${r.items.map(x => { const [l2, n2, m2] = ent(x.b, kb, 'sm'); return `<div class="mx-rel-item">${l2}<span><strong>${esc(n2)}</strong><small class="muted">${esc(m2)}</small></span><b class="mx-pct ${x.sh.length ? '' : 'weak'}" title="Uyum oranı">%${x.pct}</b><span class="mx-rel-sh">${x.sh.length ? chips(x.sh.slice(0, 2), 'ghost') : `<span class="chip ${x.why === 'aynı il' ? 'hit' : 'ghost'}">${x.why || 'aynı metin'}</span>`}</span></div>`; }).join('')}</div></article>`; };
       const TABS = [['fu', 'Firma → Üniversite', 'firm', 'uni'], ['uf', 'Üniversite → Firma', 'uni', 'firm'], ['af', 'Akademisyen → Firma', 'person', 'firm'], ['fa', 'Firma → Akademisyen', 'firm', 'person']];
       content(`<div class="mx-subject"><span class="mx-subject-ic">${d.mode === 'call' ? '◎' : '?'}</span><div><p class="eyebrow">${d.mode === 'call' ? `ÇAĞRI${MX.call ? ' · ' + esc(MX.call.source) : ''}` : 'FİRMA SORUNU'}</p><h2>${esc(subjectTitle)}</h2>
           <p class="muted">Bu ${d.mode === 'call' ? 'çağrıya' : 'soruna'} uygun <b>${R.people.length}</b> akademisyen, <b>${R.unis.length}</b> üniversite ve <b>${firmTotal}</b> firma bulundu. ${MX.call ? link(MX.call.url, 'Çağrı duyurusu') : ''}</p>
@@ -769,7 +774,7 @@
       const show = k => {
         const [, label, ka, kb] = TABS.find(t => t[0] === k);
         $$('.mx-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === k));
-        $('#mx-tab-body').innerHTML = R[k].length ? `<p class="hint" style="margin:0 0 12px">${label}: soldaki her kayıt için ortak terimi en çok olanlar sağda; ortak terim yoksa aynı metinle bulunan en uygun kayıtlar gösterilir.</p>${R[k].map((r, n) => row(r, ka, kb, n)).join('')}` : empty('∅', 'Eşleşme yok', 'Bu yönde ortak terimi olan kayıt bulunamadı; terimleri genelleştirin.');
+        $('#mx-tab-body').innerHTML = R[k].length ? `<p class="hint" style="margin:0 0 12px">${label}: uyum oranına göre sıralı. Soldaki her kayıt için en uyumlu eşleşmeler sağda; ortak terim yoksa aynı metinle bulunan en uygun kayıtlar gösterilir.</p>${R[k].map((r, n) => row(r, ka, kb, n)).join('')}` : empty('∅', 'Eşleşme yok', 'Bu yönde ortak terimi olan kayıt bulunamadı; terimleri genelleştirin.');
       };
       $$('.mx-tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
       show('fu');
