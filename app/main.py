@@ -23,6 +23,8 @@ from .akademik import firm_academics as akademik_firm, pipeline as akademik_pipe
 from .akademik import ai as akademik_ai, patents as akademik_patents, similarity as akademik_similarity
 from .akademik import universities as akademik_uni, yokdir as akademik_yok
 from .akademik.text import fold as akademik_fold
+from .akademik import match as akademik_match
+from typing import Annotated, Literal
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN = secrets.token_urlsafe(32)
@@ -289,6 +291,40 @@ def similarity(body: SimilarityRequest):
         raise HTTPException(404, str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'Benzerlik ölçülemedi ({type(exc).__name__}).') from exc
+
+
+# ------------------------------------------------------------------ Eşleştir (metinden terim, terimden akademisyen ve firma)
+class MatchText(BaseModel):
+    text: str = Field(min_length=20, max_length=20000)
+
+
+class MatchRequest(BaseModel):
+    terms: list[Annotated[str, Field(min_length=1, max_length=60)]] = Field(min_length=1, max_length=10)
+    mode: Literal['problem', 'call'] = 'problem'
+    sources: str = Field(default='', max_length=80)
+    city: str = Field(default='', max_length=50)
+    fields: str = Field(default='', max_length=80)
+
+
+@app.get('/api/match/calls')
+def match_calls():
+    try:
+        return {'items': asyncio.run(akademik_match.calls())}
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'TÜBİTAK duyuruları okunamadı ({type(exc).__name__}).') from exc
+
+
+@app.post('/api/match/terms')
+def match_terms(body: MatchText):
+    return {'terms': akademik_match.extract_terms(body.text)}
+
+
+@app.post('/api/match')
+def match_run(body: MatchRequest):
+    try:
+        return asyncio.run(akademik_match.match(body.terms, body.mode, _sources(body.sources), body.city, _fields(body.fields)))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'OpenAlex okunamadı ({type(exc).__name__}).') from exc
 
 
 @app.get('/')

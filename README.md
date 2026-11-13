@@ -135,7 +135,7 @@ app/
     net.py rea.py recipes.py ağ, REA köprüsü, öğrenilmiş site tarifleri
     config.py text.py        ayarlar, metin yardımcıları
 static/
-  index.html style.css akademik.js
+  index.html style.css app.js
 data/                        firma havuzu (yukarıda)
 .runtime/akademik/           çalışma verisi: profiles/, site tarifleri, YÖK arama önbelleği (git'e girmez)
 ```
@@ -159,6 +159,15 @@ data/                        firma havuzu (yukarıda)
 POST istekleri `X-Session-Token` başlığı ister (sayfa açılışta alır).
 
 ---
+
+## Eşleştir
+
+Menüdeki **Eşleştir** bölümüne bir firma sorunu ya da proje çağrısı metni yapıştırılır. Sistem metinden arama terimlerini çıkarır
+(dil modeli kullanmaz), terimler düzenlenir, sonra uygun akademisyenler (Sorun modu) ve ayrıca firmalar (Çağrı modu) eşleşen terimler
+ve kanıt yayınlarla listelenir. Puanlama diğer ekranlarla aynıdır.
+
+- `POST /api/match/terms` gövde `{"text": "..."}` (20–20.000 karakter) → `{"terms": [...]}`
+- `POST /api/match` gövde `{"terms": [...], "mode": "problem"|"call", "sources": "", "city": "", "fields": ""}`
 
 ## Ayarlar
 

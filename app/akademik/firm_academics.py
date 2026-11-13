@@ -107,6 +107,26 @@ def _type_filters(basis: set[str] | None) -> list[str]:
     return out
 
 
+async def topic_search(client, terms: list[str], basis: set[str] | None, people: dict, notes: list[str]) -> None:
+    """OpenAlex konu araması: terimlerle son yıllarda yayın yapan Türkiye üniversitelerindeki yazarlar (firma gerektirmez)."""
+    year = int(time.strftime("%Y")) - 8
+    filters = _type_filters(basis) if (not basis or basis & {"article", "proceeding", "book", "thesis"}) else []
+    for extra in filters if terms else []:
+        r = await client.get(f"{OPENALEX}/works", params={
+            "search": " OR ".join(f'"{t}"' if " " in t else t for t in terms),
+            "filter": f"institutions.country_code:TR,publication_year:>{year - 1}{extra}", "per-page": 100,
+            "select": "id,display_name,publication_year,doi,authorships,type", **OPENALEX_PARAMS})
+        if r.status_code == 200:
+            for w in r.json().get("results") or []:
+                work = {"title": w.get("display_name") or "", "year": w.get("publication_year"), "url": w.get("doi") or w["id"],
+                        "type": w.get("type") or ""}
+                for a in w.get("authorships") or []:
+                    if (uni := _tr_university(a)):
+                        _add(people, a, uni, work, "topic", 1)
+        else:
+            notes.append(f"OpenAlex konu araması yanıt vermedi (HTTP {r.status_code}).")
+
+
 async def from_openalex(firm: dict, query: str, basis: set[str] | None = None) -> tuple[dict, list[str]]:
     people, notes = {}, []
     brand = " ".join(industry._tokens(firm["name"])[:2])
@@ -131,22 +151,7 @@ async def from_openalex(firm: dict, query: str, basis: set[str] | None = None) -
             else:
                 notes.append(f"OpenAlex ortak yayın araması yanıt vermedi (HTTP {r.status_code}).")
         # 2) Konu
-        terms = [t.strip() for t in query.split(",") if t.strip()][:8]
-        filters = _type_filters(basis) if (not basis or basis & {"article", "proceeding", "book", "thesis"}) else []
-        for extra in filters if terms else []:
-            r = await client.get(f"{OPENALEX}/works", params={
-                "search": " OR ".join(f'"{t}"' if " " in t else t for t in terms),
-                "filter": f"institutions.country_code:TR,publication_year:>{year - 1}{extra}", "per-page": 100,
-                "select": "id,display_name,publication_year,doi,authorships,type", **OPENALEX_PARAMS})
-            if r.status_code == 200:
-                for w in r.json().get("results") or []:
-                    work = {"title": w.get("display_name") or "", "year": w.get("publication_year"), "url": w.get("doi") or w["id"],
-                            "type": w.get("type") or ""}
-                    for a in w.get("authorships") or []:
-                        if (uni := _tr_university(a)):
-                            _add(people, a, uni, work, "topic", 1)
-            else:
-                notes.append(f"OpenAlex konu araması yanıt vermedi (HTTP {r.status_code}).")
+        await topic_search(client, [t.strip() for t in query.split(",") if t.strip()][:8], basis, people, notes)
     return people, notes
 
 

@@ -150,6 +150,8 @@
       lead: 'Firmanın alanında yayın yapan, firmayla ortak yayını olan ve konuyla ilgili patentin buluş sahibi akademisyenler.'},
     firmuni: {eyebrow: 'FİRMA → ÜNİVERSİTE', title: 'Firmayı seç.<span> Uygun üniversiteleri bul.</span>',
       lead: 'Firmanın çalışma alanı üniversitelerin EPO patentleri ve Türkiye\'deki yayın hacmiyle karşılaştırılır.'},
+    match: {eyebrow: 'METİN → AKADEMİSYEN · FİRMA', title: 'Sorunu ya da çağrıyı yapıştır.<span> Doğru kişileri ve firmaları bul.</span>',
+      lead: 'Metinden arama terimleri çıkarılır; terimleri düzenleyin, uygun akademisyenler ve firmalar eşleşen terimler ve kanıt yayınlarla gelsin.'},
     unifirm: {eyebrow: 'ÜNİVERSİTE → FİRMA', title: 'Üniversiteyi seç.<span> Patentlerine uyan firmaları gör.</span>',
       lead: 'Üniversitenin patentlerinin konu başlıkları ve IPC sınıfları firma havuzunda puanlanır; her öneri eşleşen patentlerle gelir.'},
   };
@@ -162,7 +164,7 @@
     $('#hero-eyebrow').textContent = M.eyebrow; $('#hero-title').innerHTML = M.title; $('#hero-lead').textContent = M.lead;
     $('#hero-stats').innerHTML = `<div><strong>${S.firms.toLocaleString('tr')}</strong><span>firma</span></div><div><strong>${S.universities}</strong><span>üniversite</span></div><div><strong>${S.cities.length}</strong><span>il</span></div>`;
     document.body.dataset.mode = m;
-    ({academic: academicSide, firm: firmSide, firmuni: firmSide, unifirm: uniSide})[m](opts);
+    ({academic: academicSide, firm: firmSide, firmuni: firmSide, unifirm: uniSide, match: matchSide})[m](opts);
   }
   function moveInk() {
     const b = $('.modes button.active'), ink = $('.modes-ink');
@@ -529,6 +531,251 @@
       $$('#sim-body [data-k]').forEach(o => o.classList.toggle('on', o.dataset.k === btn.dataset.k));
     });
     $('#an-again').onclick = again;
+  }
+
+  /* ============================================================ EŞLEŞTİR (metin → akademisyen · firma) */
+  const GX_LAND = (() => {
+    const E = [[48, -100, 22, 32], [18, -95, 8, 10], [63, -150, 7, 14], [72, -40, 9, 14], [-8, -58, 14, 16], [-35, -65, 18, 8], [52, 15, 10, 22], [64, 18, 7, 10],
+      [20, 10, 12, 26], [-12, 25, 22, 13], [48, 90, 20, 55], [20, 78, 10, 8], [12, 105, 10, 10], [24, 45, 8, 10], [39, 35, 3, 9], [-25, 134, 10, 18]];
+    const out = [];
+    for (let lat = -80; lat <= 80; lat += 4) for (let lon = -180; lon < 180; lon += 4)
+      if (lat < -72 || E.some(([a, o, ra, ro]) => ((lat - a) / ra) ** 2 + ((lon - o) / ro) ** 2 <= 1)) out.push([lat, lon]);
+    return out;
+  })();
+  const GX_TR = [[26, 40.7], [27.5, 42], [29, 41.2], [31.5, 41.3], [33.5, 42], [35.2, 42], [36.8, 41.3], [38.5, 40.9], [40.5, 41], [41.5, 41.5], [42.8, 41.5], [43.6, 41.1], [44.8, 39.7], [44.2, 39], [44.5, 37.8], [44.8, 37.2],
+    [42.4, 37.2], [40.8, 37.1], [38.8, 36.7], [37, 36.7], [36.2, 35.9], [36, 36.6], [35, 36.6], [33.9, 36.2], [32.6, 36.1], [30.6, 36.6], [29.6, 36.2], [28.2, 36.7], [27.3, 37], [27.3, 38.4], [26.3, 38.5], [26.8, 39.4], [26.1, 39.5], [26, 40.7]];
+  /** Tarama sahnesi: saydam dünya hızla döner; sonuç gelince Türkiye'ye kilitlenir ve eşleşen iller işaretlenir. */
+  function gxStart(stage, terms) {
+    stage.innerHTML = `<canvas></canvas><div class="gx-hud gx-tl"><b>EŞLEŞTİRME TARAMASI</b><span>OPENALEX · KAYITLI PROFİLLER · FİRMA HAVUZU</span></div>
+      <div class="gx-hud gx-tr"><span data-gx-clock>00.0 sn</span></div><div class="gx-hud gx-bl"><span data-gx-term></span><span data-gx-state>YAYINLAR TARANIYOR</span></div>
+      <div class="gx-hud gx-br" data-gx-sum></div><i class="gx-corner a"></i><i class="gx-corner b"></i><i class="gx-corner c"></i><i class="gx-corner d"></i>`;
+    const canvas = $('canvas', stage), ctx = canvas.getContext('2d'), D = Math.PI / 180, t0 = performance.now();
+    let W = 0, H = 0, last = t0, yaw = 0, tilt = .32, zoom = .36, lockAt = 0, points = [], alive = true;
+    const size = () => { const r = stage.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+    size(); const ro = new ResizeObserver(size); ro.observe(stage);
+    const proj = (lat, lon, R, cx, cy) => {
+      const p = lat * D, l = lon * D + yaw, x = Math.cos(p) * Math.sin(l), y = Math.sin(p), z = Math.cos(p) * Math.cos(l);
+      return [cx + R * x, cy - R * (y * Math.cos(tilt) - z * Math.sin(tilt)), y * Math.sin(tilt) + z * Math.cos(tilt)];
+    };
+    const frame = now => {
+      if (!alive || !stage.isConnected) { ro.disconnect(); return; }
+      now = Math.max(now, last); const dt = Math.min(.05, (now - last) / 1000), t = Math.max(0, (now - t0) / 1000); last = now;
+      const k = lockAt ? Math.min(1, (now - lockAt) / 1600) : 0, e = 1 - (1 - k) ** 3;
+      if (lockAt) { const target = -35 * D, d = Math.atan2(Math.sin(target - yaw), Math.cos(target - yaw)); yaw += d * Math.min(1, dt * 3); tilt += (39 * D - tilt) * Math.min(1, dt * 2.5); zoom += (2.2 - zoom) * Math.min(1, dt * 1.8); }
+      else yaw += dt * 2.4;
+      const R = Math.min(W, H) * zoom, cx = W / 2, cy = H / 2;
+      ctx.clearRect(0, 0, W, H);
+      const glow = ctx.createRadialGradient(cx, cy, R * .2, cx, cy, R * 1.25); glow.addColorStop(0, 'rgba(56,189,248,.16)'); glow.addColorStop(1, 'rgba(56,189,248,0)');
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H); ctx.lineWidth = 1;
+      const line = pts => { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; ctx.strokeStyle = `rgba(125,211,252,${(a[2] + b[2]) / 2 > 0 ? .34 : .08})`; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } };
+      for (let lon = -180; lon < 180; lon += 20) { const pts = []; for (let lat = -90; lat <= 90; lat += 6) pts.push(proj(lat, lon, R, cx, cy)); line(pts); }
+      for (let lat = -60; lat <= 60; lat += 20) { const pts = []; for (let lon = -180; lon <= 180; lon += 6) pts.push(proj(lat, lon, R, cx, cy)); line(pts); }
+      for (const [lat, lon] of GX_LAND) { const p = proj(lat, lon, R, cx, cy), s = p[2] > 0 ? 1.5 + zoom : 1; ctx.fillStyle = p[2] > 0 ? 'rgba(186,230,253,.85)' : 'rgba(125,211,252,.13)'; ctx.fillRect(p[0] - s / 2, p[1] - s / 2, s, s); }
+      ctx.strokeStyle = 'rgba(125,211,252,.55)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+      if (!lockAt || k < 1) {
+        const a = t * 3.2; ctx.save(); ctx.globalAlpha = 1 - e; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R * 1.18, a - .7, a); ctx.closePath();
+        const sw = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.18); sw.addColorStop(0, 'rgba(34,211,238,0)'); sw.addColorStop(1, 'rgba(34,211,238,.28)'); ctx.fillStyle = sw; ctx.fill();
+        ctx.strokeStyle = 'rgba(103,232,249,.9)'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R * 1.18, cy + Math.sin(a) * R * 1.18); ctx.stroke();
+        const sy = cy + Math.sin(t * 2.1) * R, half = Math.sqrt(Math.max(0, R * R - (sy - cy) ** 2)); ctx.strokeStyle = 'rgba(165,243,252,.8)'; ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.moveTo(cx - half, sy); ctx.lineTo(cx + half, sy); ctx.stroke(); ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(125,211,252,.35)'; ctx.setLineDash([2, 9]); ctx.beginPath(); ctx.arc(cx, cy, R * 1.32, -t * .8, -t * .8 + 6.283); ctx.stroke();
+        ctx.setLineDash([26, 14]); ctx.beginPath(); ctx.arc(cx, cy, R * 1.22, t * .5, t * .5 + 6.283); ctx.stroke(); ctx.setLineDash([]);
+        ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.textAlign = 'center';
+        terms.forEach((term, i) => { const ang = t * .45 + i * 6.283 / terms.length; ctx.fillStyle = `rgba(186,230,253,${.55 + .4 * Math.sin(t * 3 + i)})`; ctx.fillText(term.toUpperCase(), cx + Math.cos(ang) * R * 1.52, cy + Math.sin(ang) * R * 1.12); });
+        ctx.restore();
+      }
+      if (lockAt) {
+        ctx.save(); ctx.globalAlpha = e; ctx.strokeStyle = 'rgba(103,232,249,.95)'; ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 10; ctx.lineWidth = 1.6; ctx.beginPath();
+        GX_TR.forEach(([lon, lat], i) => { const p = proj(lat, lon, R, cx, cy); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.stroke(); ctx.shadowBlur = 0;
+        ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.textAlign = 'left';
+        points.forEach((pt, i) => {
+          const q = Math.max(0, Math.min(1, (now - lockAt - 900 - i * 260) / 520)); if (!q) return;
+          const p = proj(pt.lat, pt.lon, R, cx, cy), s = 34 - 22 * (1 - (1 - q) ** 3), c = s * .38;
+          ctx.strokeStyle = `rgba(251,191,36,${q})`; ctx.lineWidth = 1.6; ctx.beginPath();
+          for (const [sx, sy2] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.moveTo(p[0] + sx * s / 2, p[1] + sy2 * (s / 2 - c)); ctx.lineTo(p[0] + sx * s / 2, p[1] + sy2 * s / 2); ctx.lineTo(p[0] + sx * (s / 2 - c), p[1] + sy2 * s / 2); }
+          ctx.stroke(); ctx.fillStyle = `rgba(251,191,36,${q})`; ctx.beginPath(); ctx.arc(p[0], p[1], 2.4, 0, 7); ctx.fill();
+          if (q === 1) { const left = i % 2 === 1, up = i % 4 < 2; ctx.textAlign = left ? 'right' : 'left'; ctx.fillStyle = 'rgba(254,243,199,.95)'; ctx.fillText(`${pt.city.toLocaleUpperCase('tr')} · ${pt.count}`, p[0] + (left ? -16 : 16), p[1] + (up ? -12 : 20)); }
+        });
+        ctx.restore();
+      }
+      const clock = $('[data-gx-clock]', stage); if (clock) clock.textContent = `${t.toFixed(1).padStart(4, '0')} sn`;
+      const term = $('[data-gx-term]', stage); if (term && !lockAt && terms.length) { const i = Math.floor(t * 2.5) % terms.length; term.textContent = `TERİM ${String(i + 1).padStart(2, '0')}/${String(terms.length).padStart(2, '0')} · ${terms[i].toUpperCase()}`; }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    return {
+      lock(pts, summary, insights = []) {
+        const panel = document.createElement('div'); panel.className = 'gx-insights'; stage.appendChild(panel);
+        insights.forEach((line, i) => setTimeout(() => { if (!stage.isConnected) return; const el = document.createElement('div'); el.className = 'gx-line'; el.innerHTML = line; panel.appendChild(el); }, 1500 + i * 850));
+        const hint = document.createElement('div'); hint.className = 'gx-skip'; hint.textContent = 'SONUÇLARA GEÇMEK İÇİN TIKLAYIN'; stage.appendChild(hint);
+        points = pts || []; lockAt = performance.now(); stage.classList.add('locked');
+        $('[data-gx-state]', stage).textContent = 'HEDEF KİLİTLENDİ'; $('[data-gx-term]', stage).textContent = 'TÜRKİYE · 39°K 35°D'; $('[data-gx-sum]', stage).innerHTML = summary;
+        return new Promise(res => { const t = setTimeout(res, 4200 + insights.length * 850 + points.length * 130); stage.onclick = () => { clearTimeout(t); res(); }; });
+      },
+      stop() { alive = false; },
+    };
+  }
+  const MX = {mode: 'problem', terms: [], text: '', call: null};
+  function matchSide() {
+    $('#side').innerHTML = `<div class="side-head"><span class="step">01</span><h2>Metni yapıştır</h2></div>
+      <div class="mx-mode"><button type="button" data-mx="problem">Sorun</button><button type="button" data-mx="call">Çağrı</button></div>
+      <div id="mx-calls-box" hidden><p class="hint" style="margin:0 0 6px">Güncel çağrılar — birini seçin ya da kendi metninizi yapıştırın:</p><div class="mx-mode mx-src"><button type="button" data-src="" class="on">Tümü</button><button type="button" data-src="TÜBİTAK">TÜBİTAK</button><button type="button" data-src="Horizon Europe">Horizon</button></div><div id="mx-calls" class="list mx-calls">${skeleton(2)}</div></div>
+      <textarea id="mx-text" class="mx-text" maxlength="20000" rows="9"></textarea>
+      <div class="mx-row"><small class="muted" id="mx-count"></small><button type="button" class="primary" id="mx-extract">Terimleri çıkar</button></div>
+      <div class="side-head"><span class="step">02</span><h2>Terimler</h2></div>
+      <div class="mx-terms" id="mx-terms"></div>
+      <div id="mx-firm-filters" hidden><p class="hint">Firma tarafı için kaynak ve il:</p>${sourceChips('mx-sources')}<div class="search" style="margin-top:8px">${citySelect('mx-city')}</div></div>
+      <button type="button" class="primary mx-go" id="mx-run">Eşleştir</button>`;
+    content(empty('◎', 'Metni yapıştırın', 'Firma sorununu ya da çağrı metnini soldaki kutuya yapıştırın, terimleri çıkarın ve eşleştirin.'));
+    const text = $('#mx-text'); text.value = MX.text;
+    const drawMode = () => {
+      $$('.mx-mode button').forEach(b => b.classList.toggle('on', b.dataset.mx === MX.mode));
+      text.placeholder = MX.mode === 'call' ? 'Çağrı metnini yapıştırın: kapsam, öncelikli alanlar, beklenen çıktılar…' : 'Sorunu yazın — ör. Alüminyum enjeksiyon dökümde gözenek oluşumunu azaltmak ve parça ömrünü artırmak istiyoruz.';
+      $('#mx-firm-filters').hidden = false;
+      $('#mx-calls-box').hidden = MX.mode !== 'call';
+      if (MX.mode === 'call' && !$('#mx-calls').dataset.loaded) loadCalls();
+    };
+    const extract = async () => {
+      if (text.value.trim().length < 20) { toast('warn', 'Metin kısa', 'En az 20 karakterlik bir metin yazın.'); return; }
+      const btn = $('#mx-extract'); btn.disabled = true;
+      try { MX.terms = (await api('/api/match/terms', {text: text.value})).terms || []; drawTerms(); MX.terms.length ? toast('success', 'Terimler çıkarıldı', `${MX.terms.length} terim; silebilir ya da ekleyebilirsiniz.`) : toast('warn', 'Terim çıkmadı', 'Terimleri elle ekleyebilirsiniz.'); }
+      catch (err) { toast('error', 'Terimler', err.message); } finally { btn.disabled = false; }
+    };
+    async function loadCalls() {
+      const box = $('#mx-calls'); box.dataset.loaded = '1';
+      try {
+        const d = await api('/api/match/calls');
+        if (!box.isConnected) return;
+        box.innerHTML = d.items.length ? d.items.map((c, i) => `<button type="button" class="row ${MX.call?.id === c.id ? 'sel' : ''}" data-i="${i}" data-source="${esc(c.source)}"><span class="mx-call-ic ${c.source === 'Horizon Europe' ? 'eu' : ''}">${c.source === 'Horizon Europe' ? '★' : '◎'}</span><span><strong>${esc(c.title)}</strong><small class="muted">${esc([c.source, c.code, c.date].filter(Boolean).join(' · '))}</small></span></button>`).join('') : '<p class="muted pad">Şu an akışta çağrı duyurusu yok.</p>';
+        $$('.mx-src button').forEach(b => b.onclick = () => { $$('.mx-src button').forEach(x => x.classList.toggle('on', x === b)); $$('.row', box).forEach(r => { r.hidden = !!b.dataset.src && r.dataset.source !== b.dataset.src; }); });
+        $$('.row', box).forEach(b => b.onclick = () => {
+          const c = d.items[b.dataset.i]; MX.call = {id: c.id, title: c.title, url: c.url, source: c.source};
+          $$('.row', box).forEach(x => x.classList.toggle('sel', x === b));
+          text.value = MX.text = c.text; drawCount(); extract();
+        });
+      } catch (err) { delete box.dataset.loaded; box.innerHTML = `<p class="muted pad">${esc(err.message)}</p>`; }
+    }
+    const drawCount = () => { $('#mx-count').textContent = `${text.value.length.toLocaleString('tr')} / 20.000`; };
+    const drawTerms = () => {
+      $('#mx-terms').innerHTML = MX.terms.map((t, i) => `<span class="mx-term">${esc(t)}<button type="button" data-del="${i}" aria-label="${esc(t)} terimini sil">×</button></span>`).join('')
+        + (MX.terms.length < 10 ? '<input id="mx-add" maxlength="60" placeholder="+ terim ekle (Enter)" aria-label="Terim ekle">' : '');
+      $$('#mx-terms [data-del]').forEach(b => b.onclick = () => { MX.terms.splice(+b.dataset.del, 1); drawTerms(); });
+      const add = $('#mx-add');
+      if (add) add.onkeydown = e => { if (e.key !== 'Enter' && e.key !== ',') return; e.preventDefault(); const v = add.value.trim(); if (v && !MX.terms.includes(v)) { MX.terms.push(v); drawTerms(); $('#mx-add')?.focus(); } };
+      $('#mx-run').disabled = !MX.terms.length;
+    };
+    $$('.mx-mode button').forEach(b => b.onclick = () => { MX.mode = b.dataset.mx; drawMode(); });
+    text.oninput = () => { MX.text = text.value; MX.call = null; $$('#mx-calls .row').forEach(x => x.classList.remove('sel')); drawCount(); };
+    $('#mx-extract').onclick = extract;
+    $('#mx-run').onclick = () => runMatch();
+    drawMode(); drawCount(); drawTerms();
+  }
+  /** İki sütun arasında kollar: aynı terimde buluşan akademisyen ve firma kartlarını eğriyle bağlar; kartın üzerine gelince yalnız onun bağları kalır. */
+  function linkColumns(cols, peopleList, firmList) {
+    if (!cols) return;
+    const low = a => (a || []).map(x => String(x).toLocaleLowerCase('tr'));
+    const same = (a, b) => a === b || (a.length > 4 && b.length > 4 && (a.startsWith(b.slice(0, 5)) || b.startsWith(a.slice(0, 5))));
+    const links = [];
+    firmList.forEach((f, fi) => { const ft = low(f.matched); peopleList.forEach((p, pi) => { const shared = low(p.matched).filter(t => ft.some(x => same(x, t))); if (shared.length) links.push({fi, pi, shared}); }); });
+    if (!links.length) return;
+    links.sort((a, b) => b.shared.length - a.shared.length || a.fi + a.pi - b.fi - b.pi);
+    const usedF = new Set(), usedP = new Set(), main = [];
+    for (const l of links) { if (usedF.has(l.fi) || usedP.has(l.pi)) continue; usedF.add(l.fi); usedP.add(l.pi); main.push(l); if (main.length >= 8) break; }
+    cols.insertAdjacentHTML('afterbegin', '<svg class="mx-arms" aria-hidden="true"></svg>');
+    const svg = $('.mx-arms', cols);
+    const cardP = i => $(`[data-mxp="${i}"]`, cols), cardF = i => $(`[data-mxf="${i}"]`, cols);
+    const draw = (list, strong) => {
+      const box = cols.getBoundingClientRect();
+      svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`); svg.style.height = box.height + 'px';
+      svg.innerHTML = list.map((l, n) => {
+        const a = cardP(l.pi), b = cardF(l.fi); if (!a || !b || a.hidden || b.hidden) return '';
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        if (rb.left < ra.right) return '';  // dar ekranda sütunlar alt alta: kol çizilmez
+        const x1 = ra.right - box.left, y1 = ra.top + Math.min(ra.height / 2, 60) - box.top, x2 = rb.left - box.left, y2 = rb.top + Math.min(rb.height / 2, 60) - box.top, mx = (x1 + x2) / 2;
+        return `<path class="${strong ? 'on' : ''}" style="--n:${n}" d="M${x1} ${y1} C${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}"/><circle cx="${x1}" cy="${y1}" r="4"/><circle cx="${x2}" cy="${y2}" r="4"/>`
+          + (strong || Math.abs(y2 - y1) < 400 ? `<text x="${mx}" y="${(y1 + y2) / 2 - 6}" text-anchor="middle">${esc(l.shared.slice(0, 2).join(' · '))}</text>` : '');
+      }).join('');
+    };
+    const mark = set => $$('.card', cols).forEach(c => c.classList.toggle('mx-dim', !!set && !set.has(c)));
+    const idle = () => { mark(null); draw(main, false); main.forEach(l => { cardP(l.pi)?.classList.add('mx-linked'); cardF(l.fi)?.classList.add('mx-linked'); }); };
+    $$('.card', cols).forEach(c => {
+      c.onmouseenter = () => {
+        const mine = links.filter(l => c.dataset.mxp !== undefined ? l.pi == c.dataset.mxp : l.fi == c.dataset.mxf).slice(0, 6);
+        if (!mine.length) return;
+        mark(new Set([c, ...mine.map(l => c.dataset.mxp !== undefined ? cardF(l.fi) : cardP(l.pi))])); draw(mine, true);
+      };
+      c.onmouseleave = idle;
+    });
+    const ro = new ResizeObserver(() => { if (!cols.isConnected) { ro.disconnect(); return; } idle(); }); ro.observe(cols);
+    idle();
+  }
+  /** Sonuçtan dört yönlü ilişkiler: ortak terimi olan akademisyen, üniversite ve firmalar. */
+  function mxRelations(d) {
+    const low = a => (a || []).map(x => String(x).toLocaleLowerCase('tr'));
+    const same = (a, b) => a === b || (a.length > 4 && b.length > 4 && (a.startsWith(b.slice(0, 5)) || b.startsWith(a.slice(0, 5))));
+    const shared = (a, b) => { const lb = low(b); return low(a).filter(t => lb.some(x => same(x, t))); };
+    const people = [...(d.saved || []).map(p => ({...p, saved: true})), ...(d.people || [])];
+    const firms = (d.firms?.groups || []).flatMap(g => g.items).slice(0, 120);
+    const map = new Map();
+    people.forEach(p => { const n = p.institution || ''; if (!n) return; const u = map.get(n) || {name: n, people: [], matched: []}; u.people.push(p); low(p.matched).forEach(t => u.matched.includes(t) || u.matched.push(t)); map.set(n, u); });
+    const unis = [...map.values()].sort((a, b) => b.matched.length - a.matched.length || b.people.length - a.people.length);
+    // Ortak terimi olanlar önce. Ortak terim yoksa aynı ildekiler, o da yoksa sırayla dağıtılmış farklı kayıtlar (herkese aynı üçlü gösterilmez).
+    const fold = t => String(t || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+    const sameCity = (a, b) => { const [f, o] = a.cities ? [a, b] : [b, a]; const name = fold(o.institution || o.name); return (f.cities || []).some(c => fold(c).length > 3 && name.includes(fold(c))); };
+    const pair = (A, B) => A.map((a, n) => { const hit = B.map(b => ({b, sh: shared(a.matched, b.matched)})).filter(x => x.sh.length).sort((x, y) => y.sh.length - x.sh.length).slice(0, 5);
+      if (hit.length) return {a, direct: true, items: hit};
+      const local = B.filter(b => sameCity(a, b)).slice(0, 3).map(b => ({b, sh: [], why: 'aynı il'}));
+      const rest = B.length ? [0, 1, 2].map(k => B[(n * 3 + k) % B.length]).filter((b, k, arr) => arr.indexOf(b) === k && !local.some(x => x.b === b)).map(b => ({b, sh: [], why: 'aynı metin'})) : [];
+      return {a, direct: false, items: [...local, ...rest].slice(0, 3)}; }).filter(r => r.items.length).sort((x, y) => y.direct - x.direct).slice(0, 60);
+    return {people, firms, unis, fu: pair(firms, unis), uf: pair(unis, firms), af: pair(people, firms), fa: pair(firms, people)};
+  }
+  async function runMatch() {
+    if (!MX.terms.length) return;
+    const my = ++seq, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, btn = $('#mx-run');
+    btn.disabled = true;
+    let gx = null, ov = null;
+    content(skeleton(5));
+    if (!calm) { ov = document.createElement('div'); ov.className = 'gx full'; document.body.appendChild(ov); document.body.classList.add('noscroll'); gx = gxStart(ov, MX.terms); }
+    const closeStage = async () => { if (!ov) return; gx.stop(); await ov.animate([{opacity: 1}, {opacity: 0}], {duration: 500, fill: 'forwards'}).finished.catch(() => {}); ov.remove(); ov = null; document.body.classList.remove('noscroll'); };
+    try {
+      const [d] = await Promise.all([api('/api/match', {terms: MX.terms, mode: MX.mode, sources: pickedSources('mx-sources'), city: $('#mx-city').value, fields: ''}), sleep(calm ? 0 : 4200)]);
+      if (my !== seq) { await closeStage(); return; }
+      const R = mxRelations(d), firmTotal = d.firms?.total || 0;
+      if (gx) {
+        const top = R.fa[0], topU = R.uf[0];
+        const insights = [
+          `<small>TARANAN</small><b>${R.people.length}</b> akademisyen · <b>${R.unis.length}</b> üniversite · <b>${firmTotal}</b> firma`,
+          top ? `<small>EN GÜÇLÜ FİRMA–AKADEMİSYEN</small><b>${esc(top.a.name)}</b> ↔ <b>${esc(top.items[0].b.name)}</b><em>${esc(top.items[0].sh.slice(0, 3).join(' · '))}</em>` : '',
+          topU ? `<small>EN UYGUN ÜNİVERSİTE</small><b>${esc(topU.a.name)}</b> · ${topU.a.people.length} akademisyen, ${topU.items.length} firma ile ortak terim` : '',
+          d.points?.[0] ? `<small>YOĞUNLUK</small><b>${esc(d.points[0].city)}</b> · ${d.points.slice(0, 3).map(x => `${esc(x.city)} ${x.count}`).join(' · ')}` : '',
+        ].filter(Boolean);
+        await gx.lock(d.points, `<b>${R.people.length}</b> AKADEMİSYEN · <b>${R.unis.length}</b> ÜNİVERSİTE · <b>${firmTotal}</b> FİRMA`, insights);
+        await closeStage(); if (my !== seq) return;
+      }
+      (d.notes || []).forEach(n => toast('warn', 'Not', n, 6000));
+      const subjectTitle = MX.call?.title || MX.text.trim().slice(0, 140) + (MX.text.trim().length > 140 ? '…' : '');
+      const ent = (x, kind, size) => kind === 'firm' ? [logo('firm', x, size), x.name, (x.cities || []).slice(0, 2).join(', ') || (x.sources || []).join(' · ')]
+        : kind === 'uni' ? [logo('university', x, size), x.name, `${x.people.length} akademisyen: ${x.people.slice(0, 2).map(p => p.name).join(', ')}${x.people.length > 2 ? '…' : ''}`]
+        : [logo('person', x, size), x.name, [x.title, x.institution].filter(Boolean).join(' · ')];
+      const row = (r, ka, kb, n) => { const [lg, name, meta] = ent(r.a, ka, 'md');
+        return `<article class="mx-rel" style="--d:${Math.min(n, 12) * 40}ms"><div class="mx-rel-main">${lg}<div><h4>${esc(name)}</h4><p class="meta">${esc(meta)}</p><div class="chips">${chips((r.a.matched || []).slice(0, 5), 'hit')}</div>${ka === 'person' && r.a.topic?.[0] ? `<p class="evidence">${esc(r.a.topic[0].title)}</p>` : ''}</div></div>
+          <div class="mx-rel-arm ${r.direct ? '' : 'weak'}"><i></i><span>${r.items.length}</span><i></i></div>
+          <div class="mx-rel-list">${r.items.map(x => { const [l2, n2, m2] = ent(x.b, kb, 'sm'); return `<div class="mx-rel-item">${l2}<span><strong>${esc(n2)}</strong><small class="muted">${esc(m2)}</small></span><span class="mx-rel-sh">${x.sh.length ? chips(x.sh.slice(0, 2), 'ghost') : `<span class="chip ${x.why === 'aynı il' ? 'hit' : 'ghost'}">${x.why || 'aynı metin'}</span>`}</span></div>`; }).join('')}</div></article>`; };
+      const TABS = [['fu', 'Firma → Üniversite', 'firm', 'uni'], ['uf', 'Üniversite → Firma', 'uni', 'firm'], ['af', 'Akademisyen → Firma', 'person', 'firm'], ['fa', 'Firma → Akademisyen', 'firm', 'person']];
+      content(`<div class="mx-subject"><span class="mx-subject-ic">${d.mode === 'call' ? '◎' : '?'}</span><div><p class="eyebrow">${d.mode === 'call' ? `ÇAĞRI${MX.call ? ' · ' + esc(MX.call.source) : ''}` : 'FİRMA SORUNU'}</p><h2>${esc(subjectTitle)}</h2>
+          <p class="muted">Bu ${d.mode === 'call' ? 'çağrıya' : 'soruna'} uygun <b>${R.people.length}</b> akademisyen, <b>${R.unis.length}</b> üniversite ve <b>${firmTotal}</b> firma bulundu. ${MX.call ? link(MX.call.url, 'Çağrı duyurusu') : ''}</p>
+          <div class="chips">${chips(d.terms, 'ghost')}</div></div></div>
+        <div class="mx-tabs" role="tablist">${TABS.map(([k, l], i) => `<button type="button" role="tab" data-tab="${k}" class="${i ? '' : 'on'}">${l}<span>${R[k].length}</span></button>`).join('')}</div>
+        <div id="mx-tab-body"></div>`);
+      const show = k => {
+        const [, label, ka, kb] = TABS.find(t => t[0] === k);
+        $$('.mx-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === k));
+        $('#mx-tab-body').innerHTML = R[k].length ? `<p class="hint" style="margin:0 0 12px">${label}: soldaki her kayıt için ortak terimi en çok olanlar sağda; ortak terim yoksa aynı metinle bulunan en uygun kayıtlar gösterilir.</p>${R[k].map((r, n) => row(r, ka, kb, n)).join('')}` : empty('∅', 'Eşleşme yok', 'Bu yönde ortak terimi olan kayıt bulunamadı; terimleri genelleştirin.');
+      };
+      $$('.mx-tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
+      show('fu');
+      toast('success', 'Eşleştirme hazır', `${R.people.length} akademisyen, ${R.unis.length} üniversite, ${firmTotal} firma.`);
+    } catch (err) { await closeStage(); if (my === seq) content(empty('!', 'Eşleştirilemedi', esc(err.message))); toast('error', 'Eşleştir', err.message); }
+    finally { if ($('#mx-run')) $('#mx-run').disabled = !MX.terms.length; }
   }
 
   /* ------------------------------------------------------------ başlangıç */
