@@ -24,6 +24,7 @@ from .akademik import ai as akademik_ai, patents as akademik_patents, similarity
 from .akademik import universities as akademik_uni, yokdir as akademik_yok
 from .akademik.text import fold as akademik_fold
 from .akademik import match as akademik_match
+from .akademik import opportunities as akademik_opps
 from typing import Annotated, Literal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -194,6 +195,26 @@ def firm_academics(firm_id: str, q: str = '', basis: str = '', fields: str = '')
                                                  basis=akademik_suggest.parse_set(basis, allowed), fields=_fields(fields)))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'OpenAlex okunamadı ({type(exc).__name__}).') from exc
+
+
+# ------------------------------------------------------------------ Fırsatlar (yalnız data/ dosyaları okunur)
+@app.get('/api/opportunities/map')
+def opportunities_map():
+    return akademik_opps.arge_map()
+
+
+@app.get('/api/opportunities/map/{city}')
+def opportunities_city(city: str):
+    return akademik_opps.city_firms(city[:50])
+
+
+OPPORTUNITY = {'complement': akademik_opps.complementary, 'consortium': akademik_opps.consortium,
+               'regulation': akademik_opps.regulations}
+
+
+@app.get('/api/firms/{firm_id}/opportunities/{kind}')
+def firm_opportunities(firm_id: str, kind: Literal['complement', 'consortium', 'regulation']):
+    return OPPORTUNITY[kind](_firm(firm_id))
 
 
 # ------------------------------------------------------------------ Üniversite → firma

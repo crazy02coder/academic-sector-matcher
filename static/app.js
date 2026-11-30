@@ -325,7 +325,8 @@
       <div class="filters">${mode === 'firm'
         ? `<div class="filters-title"><span class="step">02</span><h3>Akademisyen önerisi</h3></div><label class="grow"><span>Konu terimleri (İngilizce, virgülle)</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fa-basis', 'Akademisyenlerin hangi çalışmalarına göre', [['patent', 'Patent'], ['article', 'Makale'], ['proceeding', 'Bildiri'], ['book', 'Kitap'], ['thesis', 'Tez'], ['coauthor', 'Firmayla ortak yayın']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Akademisyen öner</button>`
         : `<div class="filters-title"><span class="step">02</span><h3>Üniversite önerisi</h3></div>${citySelect('fu-city', f.cities[0] || '')}<label class="grow"><span>Konu terimleri</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fu-basis', 'Üniversitelerin', [['patent', 'Patentleri'], ['publication', 'Yayın hacmi']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Üniversite öner</button>`}</div>
-      <div id="f-results"></div>`);
+      <div id="f-results"></div><section class="opps" id="opps" aria-labelledby="opps-h"></section>`);
+    opportunities(f, my);
     $('#fp-btn').onclick = async () => {
       toast('info', 'EPO', 'Patentler alınıyor…', 2000);
       try { showPatents(f.name, await api(`/api/firms/${f.id}/patents`)); } catch (err) { toast('error', 'EPO', err.message); }
@@ -781,6 +782,273 @@
       toast('success', 'Eşleştirme hazır', `${R.people.length} akademisyen, ${R.unis.length} üniversite, ${firmTotal} firma.`);
     } catch (err) { await closeStage(); if (my === seq) content(empty('!', 'Eşleştirilemedi', esc(err.message))); toast('error', 'Eşleştir', err.message); }
     finally { if ($('#mx-run')) $('#mx-run').disabled = !MX.terms.length; }
+  }
+
+  /* ============================================================ FIRSATLAR (firma sonuç ekranı) */
+  /* Hareket kuralları: yalnız transform/opacity, 150–400 ms, en çok 40 ms kademe, aynı anda en çok 12 öğe.
+     Veri hareketi beklemeden yerine yazılır; hareket yalnız süslemedir. prefers-reduced-motion'da hiç oynatılmaz. */
+  const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const OEASE = 'cubic-bezier(.2,.8,.2,1)';
+  const MQ = [];  // planlanmış hareketlerin [başlangıç, bitiş] aralıkları; aynı anda 12'den fazlası çakışmaz
+  function play(els, frames, {dur = 300, step = 32, delay = 0, easing = OEASE} = {}) {
+    if (calmMotion()) return;
+    dur = Math.min(400, Math.max(150, dur)); step = Math.min(40, Math.max(0, step));
+    const now = performance.now();
+    for (let k = MQ.length - 1; k >= 0; k--) if (MQ[k][1] <= now) MQ.splice(k, 1);
+    els.filter(Boolean).forEach((el, i) => {
+      let at = now + delay + i * step;
+      for (;;) { const over = MQ.filter(([a, b]) => a < at + dur && b > at); if (over.length < 12) break; at = Math.min(...over.map(o => o[1])); }
+      MQ.push([at, at + dur]);
+      el.animate(typeof frames === 'function' ? frames(el, i) : frames, {duration: dur, delay: at - now, easing, fill: 'backwards'});
+    });
+  }
+  const trDate = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; };
+  const srcLine = items => `<p class="op-src"><span>Kaynak:</span> ${items.filter(Boolean).map(s => `${s.url ? link(s.url, s.label) : esc(s.label)}${s.date ? ` · alınma ${esc(trDate(s.date))}` : ' · alınma tarihi kayıtlı değil'}`).join(' &nbsp;·&nbsp; ')}</p>`;
+
+  /* ------------------------------------------------------------ Ar-Ge haritası (3B sütunlu il haritası, SVG) */
+  // İl merkezleri [enlem, boylam]; Türkiye sınırı Eşleştir sahnesindeki GX_TR ile aynıdır.
+  const TR_XY = {'Adana': [37.0, 35.32], 'Adıyaman': [37.76, 38.28], 'Afyonkarahisar': [38.76, 30.54], 'Ağrı': [39.72, 43.05], 'Aksaray': [38.37, 34.03],
+    'Amasya': [40.65, 35.83], 'Ankara': [39.93, 32.86], 'Antalya': [36.89, 30.71], 'Ardahan': [41.11, 42.7], 'Artvin': [41.18, 41.82], 'Aydın': [37.85, 27.85],
+    'Balıkesir': [39.65, 27.89], 'Bartın': [41.64, 32.34], 'Batman': [37.88, 41.13], 'Bayburt': [40.26, 40.23], 'Bilecik': [40.14, 29.98], 'Bingöl': [38.88, 40.5],
+    'Bitlis': [38.4, 42.11], 'Bolu': [40.74, 31.61], 'Burdur': [37.72, 30.29], 'Bursa': [40.19, 29.06], 'Çanakkale': [40.15, 26.41], 'Çankırı': [40.6, 33.62],
+    'Çorum': [40.55, 34.95], 'Denizli': [37.78, 29.09], 'Diyarbakır': [37.91, 40.23], 'Düzce': [40.84, 31.16], 'Edirne': [41.68, 26.56], 'Elazığ': [38.67, 39.22],
+    'Erzincan': [39.75, 39.49], 'Erzurum': [39.9, 41.27], 'Eskişehir': [39.78, 30.52], 'Gaziantep': [37.07, 37.38], 'Giresun': [40.91, 38.39], 'Gümüşhane': [40.46, 39.48],
+    'Hakkari': [37.58, 43.74], 'Hatay': [36.4, 36.2], 'Iğdır': [39.92, 44.04], 'Isparta': [37.76, 30.55], 'İstanbul': [41.01, 28.98], 'İzmir': [38.42, 27.14],
+    'Kahramanmaraş': [37.58, 36.94], 'Karabük': [41.2, 32.62], 'Karaman': [37.18, 33.22], 'Kars': [40.6, 43.1], 'Kastamonu': [41.38, 33.78], 'Kayseri': [38.72, 35.49],
+    'Kırıkkale': [39.85, 33.51], 'Kırklareli': [41.73, 27.22], 'Kırşehir': [39.15, 34.16], 'Kilis': [36.72, 37.12], 'Kocaeli': [40.77, 29.94], 'Konya': [37.87, 32.48],
+    'Kütahya': [39.42, 29.98], 'Malatya': [38.35, 38.31], 'Manisa': [38.61, 27.43], 'Mardin': [37.31, 40.74], 'Mersin': [36.81, 34.64], 'Muğla': [37.22, 28.36],
+    'Muş': [38.74, 41.49], 'Nevşehir': [38.62, 34.71], 'Niğde': [37.97, 34.68], 'Ordu': [40.98, 37.88], 'Osmaniye': [37.07, 36.25], 'Rize': [41.02, 40.52],
+    'Sakarya': [40.77, 30.4], 'Samsun': [41.29, 36.33], 'Siirt': [37.93, 41.94], 'Sinop': [41.95, 35.1], 'Sivas': [39.75, 37.02], 'Şanlıurfa': [37.16, 38.79],
+    'Şırnak': [37.52, 42.46], 'Tekirdağ': [40.98, 27.51], 'Tokat': [40.31, 36.55], 'Trabzon': [41.0, 39.72], 'Tunceli': [39.11, 39.55], 'Uşak': [38.68, 29.41],
+    'Van': [38.49, 43.38], 'Yalova': [40.65, 29.27], 'Yozgat': [39.82, 34.81], 'Zonguldak': [41.45, 31.79]};
+  const foldTr = t => String(t || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+  const PROV = Object.keys(TR_XY).map(k => [foldTr(k), k]).sort((a, b) => b[0].length - a[0].length);
+  /** CORDIS/YÖK il yazımı ("Cankaya Ankara", "ISTANBUL") → il adı. */
+  const province = raw => { const f = foldTr(raw); return (PROV.find(([k]) => new RegExp(`(^|[^a-z])${k}([^a-z]|$)`).test(f)) || [])[1] || ''; };
+  const MAP = {W: 760, top: 196, kx: 36.6, ky: 19.5, lon0: 25.7, lat0: 42.2, depth: 14};
+  const mapXY = (lat, lon) => [20 + (lon - MAP.lon0) * MAP.kx, MAP.top + (MAP.lat0 - lat) * MAP.ky];
+  let ARGE = null;  // harita verisi (sayfa başına bir kez)
+
+  function argeMapHTML(d) {
+    const max = d.cities[0]?.count || 1, rank = Object.fromEntries(d.cities.map((c, i) => [c.city, i]));
+    const outline = GX_TR.map(([lon, lat]) => mapXY(lat, lon).map(v => v.toFixed(1)).join(',')).join(' ');
+    const side = GX_TR.map(([lon, lat]) => { const [x, y] = mapXY(lat, lon); return `${x.toFixed(1)},${(y + MAP.depth).toFixed(1)}`; }).join(' ');
+    const cols = Object.entries(TR_XY).map(([city, [lat, lon]]) => ({city, x: mapXY(lat, lon)[0], y: mapXY(lat, lon)[1], n: (d.cities.find(c => c.city === city) || {}).count || 0}))
+      .sort((a, b) => a.y - b.y);
+    const col = c => {
+      if (!c.n) return `<ellipse class="am-dot" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" rx="2.6" ry="1.4"><title>${esc(c.city)}: Ar-Ge/tasarım merkezi yok</title></ellipse>`;
+      const h = 5 + 168 * c.n / max, r = 5.4, ry = 2.5, k = rank[c.city], tone = k === 0 ? 'top1' : k < 5 ? 'top' : 'base';
+      return `<g class="am-col ${tone}" data-city="${esc(c.city)}" tabindex="0" role="button" aria-label="${esc(c.city)}: ${c.n} firma. Firmalarını aç.">
+        <title>${esc(c.city)} · ${c.n} firma</title>
+        <g class="am-body" style="transform-origin:${c.x.toFixed(1)}px ${c.y.toFixed(1)}px">
+          <ellipse class="am-shadow" cx="${(c.x + 3).toFixed(1)}" cy="${(c.y + 1).toFixed(1)}" rx="${r + 2}" ry="${ry + 1}"/>
+          <rect class="am-side" x="${(c.x - r).toFixed(1)}" y="${(c.y - h).toFixed(1)}" width="${2 * r}" height="${h.toFixed(1)}"/>
+          <ellipse class="am-side" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" rx="${r}" ry="${ry}"/>
+          <ellipse class="am-cap" cx="${c.x.toFixed(1)}" cy="${(c.y - h).toFixed(1)}" rx="${r}" ry="${ry}"/></g></g>`;
+    };
+    const tags = d.cities.slice(0, 5).map(c => { const [lat, lon] = TR_XY[c.city] || []; if (lat === undefined) return ''; const [x, y] = mapXY(lat, lon), h = 5 + 168 * c.count / max, w = c.city.length * 6.6 + 18;
+      return `<g class="am-tag" style="transform-origin:${x.toFixed(1)}px ${(y - h - 12).toFixed(1)}px"><rect x="${(x - w / 2).toFixed(1)}" y="${(y - h - 30).toFixed(1)}" width="${w.toFixed(1)}" height="19" rx="9.5"/><text x="${x.toFixed(1)}" y="${(y - h - 17).toFixed(1)}">${esc(c.city)}</text></g>`; }).join('');
+    const list = (rows, cls = '') => rows.map(c => `<li class="${cls}"><button type="button" data-city="${esc(c.city)}"><span>${esc(c.city)}</span><b>${c.count.toLocaleString('tr')}</b><i style="--w:${(c.count / max).toFixed(3)}"></i></button></li>`).join('');
+    return `<div class="am-info"><h4>Ar-Ge'nin haritası</h4>
+        <p class="am-lead"><b>${d.total.toLocaleString('tr')}</b> firma, ${d.cities.length} ilde Ar-Ge ya da tasarım merkezi işletiyor.</p>
+        <ol class="am-list">${list(d.cities.slice(0, 7))}${list(d.cities.slice(7), 'more')}</ol>
+        ${d.cities.length > 7 ? `<button type="button" class="link-btn am-more" aria-expanded="false">Tüm iller (${d.cities.length}) ›</button>` : ''}
+        <p class="am-note">${esc(d.note)} Bir ile tıkla, firmalarını aç.</p>
+        ${srcLine([{label: d.source, date: d.date}])}</div>
+      <div class="am-stage"><svg viewBox="0 0 ${MAP.W} 360" role="group" aria-label="Türkiye: il başına Ar-Ge ve tasarım merkezi işleten firma sayısı">
+        <defs><linearGradient id="amTeal" x1="0" x2="1"><stop offset="0" stop-color="#2fb7a6"/><stop offset=".45" stop-color="#5fd0c0"/><stop offset="1" stop-color="#14897b"/></linearGradient>
+          <linearGradient id="amBlue" x1="0" x2="1"><stop offset="0" stop-color="#2f74b8"/><stop offset=".45" stop-color="#5f9fd8"/><stop offset="1" stop-color="#245d98"/></linearGradient>
+          <linearGradient id="amIndigo" x1="0" x2="1"><stop offset="0" stop-color="#2a2fc9"/><stop offset=".45" stop-color="#5157f0"/><stop offset="1" stop-color="#1e22a0"/></linearGradient>
+          <radialGradient id="amGlow"><stop offset="0" stop-color="#dfe6f5"/><stop offset="1" stop-color="#dfe6f5" stop-opacity="0"/></radialGradient></defs>
+        <ellipse cx="380" cy="${MAP.top + 70}" rx="380" ry="120" fill="url(#amGlow)"/>
+        <polygon class="am-slab-side" points="${side}"/><polygon class="am-slab" points="${outline}"/>
+        <g class="am-cols">${cols.map(col).join('')}</g><g class="am-rings"></g><g class="am-tags">${tags}</g></svg></div>`;
+  }
+  async function argeMap(box) {
+    try { ARGE = ARGE || await api('/api/opportunities/map'); } catch (err) { box.innerHTML = `<p class="muted pad">Harita okunamadı: ${esc(err.message)}</p>`; return; }
+    if (!box.isConnected) return;
+    box.innerHTML = argeMapHTML(ARGE);
+    const open = c => openCity(c);
+    $$('[data-city]', box).forEach(el => {
+      el.addEventListener('click', () => open(el.dataset.city));
+      el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && el.tagName !== 'BUTTON') { e.preventDefault(); open(el.dataset.city); } });
+    });
+    const more = $('.am-more', box);
+    if (more) more.onclick = () => { const on = box.classList.toggle('all'); more.setAttribute('aria-expanded', on); more.textContent = on ? 'Daha az ›' : `Tüm iller (${ARGE.cities.length}) ›`; };
+    // Sütunlar tabandan büyür (büyükten küçüğe), çubuklar soldan dolar, etiketler en son belirir
+    const bodies = $$('.am-col', box).sort((a, b) => (ARGE.cities.findIndex(c => c.city === a.dataset.city)) - (ARGE.cities.findIndex(c => c.city === b.dataset.city))).map(g => $('.am-body', g));
+    play(bodies, [{transform: 'scaleY(0)', opacity: 0}, {transform: 'scaleY(1)', opacity: 1}], {dur: 360, step: 30});
+    play($$('.am-list li:not(.more) i', box), el => [{transform: 'scaleX(0)'}, {transform: `scaleX(${el.style.getPropertyValue('--w')})`}], {dur: 400, step: 40, delay: 80});
+    play($$('.am-tag', box), [{transform: 'translateY(6px) scale(.9)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 260, step: 40, delay: 520});
+  }
+  /** Haritada illeri yakar (konsorsiyum düğümü, tamamlayıcı üniversite). */
+  function mapHot(cities) {
+    const g = $('#argemap .am-rings'); if (!g) return;
+    $$('#argemap .am-col.hot').forEach(c => c.classList.remove('hot'));
+    const list = [...new Set((cities || []).map(province).filter(Boolean))];
+    g.innerHTML = list.map(c => { const [x, y] = mapXY(...TR_XY[c]); return `<g class="am-ring" style="transform-origin:${x.toFixed(1)}px ${y.toFixed(1)}px"><ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="13" ry="6"/></g>`; }).join('');
+    list.forEach(c => $(`#argemap .am-col[data-city="${CSS.escape(c)}"]`)?.classList.add('hot'));
+    play($$('.am-ring', g), [{transform: 'scale(.4)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 300, step: 40});
+    const live = $('#opps-live'); if (live) live.textContent = list.length ? `Haritada vurgulanan il: ${list.join(', ')}` : '';
+  }
+  async function openCity(city) {
+    openDrawer(city, 'AR-GE / TASARIM MERKEZİ OLAN FİRMALAR', skeleton(5));
+    let d; try { d = await api('/api/opportunities/map/' + encodeURIComponent(city)); } catch (err) { $('#drawer .drawer-body').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+    const body = $('#drawer .drawer-body'); if (!body) return;
+    body.innerHTML = `${srcLine([{label: d.source, date: d.date}])}<div class="list">${d.items.map((f, i) => `<button type="button" class="row" data-i="${i}">${logo('firm', f, 'sm')}<span><strong>${esc(f.name)}</strong><small>${esc(f.sources.join(' · '))}</small><small class="muted">${esc(f.sectors.join(', '))}</small></span></button>`).join('') || '<p class="muted">Bulunamadı.</p>'}</div>`;
+    $$('.row', body).forEach(b => b.onclick = () => { closeDrawer(); openFirm(d.items[b.dataset.i].id); window.scrollTo({top: 0, behavior: calmMotion() ? 'auto' : 'smooth'}); });
+    play($$('.row', body).slice(0, 12), [{transform: 'translateX(14px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 240, step: 30});
+  }
+
+  /* ------------------------------------------------------------ bölüm iskeleti ve segmentli seçici */
+  const OPP_TABS = [['consortium', 'Konsorsiyum'], ['complement', 'Tamamlayıcı firma'], ['lab', 'Akredite laboratuvar'], ['regulation', 'Regülasyon']];
+  function opportunities(f, my) {
+    const box = $('#opps'); if (!box) return;
+    const cache = {};
+    box.innerHTML = `<div class="opps-head"><span class="step">03</span><h3 id="opps-h">Fırsatlar</h3><span class="muted small">Kural ve terim ağırlığıyla; yalnız indirilmiş açık veri dosyalarından.</span></div>
+      <div class="argemap" id="argemap">${skeleton(2)}</div>
+      <div class="seg" role="tablist" aria-label="Fırsat türü">${OPP_TABS.map(([k, l], i) => `<button type="button" role="tab" id="seg-${k}" data-k="${k}" aria-selected="${!i}" aria-controls="opp-body" tabindex="${i ? -1 : 0}">${l}</button>`).join('')}<i class="seg-ink" aria-hidden="true"></i></div>
+      <div id="opp-body" class="opp-body" role="tabpanel" aria-labelledby="seg-consortium" tabindex="-1"></div><p class="sr-only" id="opps-live" aria-live="polite"></p>`;
+    argeMap($('#argemap'));
+    const tabs = $$('.seg [role=tab]', box), ink = $('.seg-ink', box);
+    let shown = 0;
+    const moveInk = b => { ink.style.height = b.offsetHeight + 'px'; ink.style.transform = `translate(${b.offsetLeft}px, ${b.offsetTop}px) scaleX(${b.offsetWidth / 100})`; };
+    const show = async (k, focus = false) => {
+      const b = tabs.find(t => t.dataset.k === k);
+      tabs.forEach(t => { const on = t === b; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
+      if (focus) b.focus();
+      moveInk(b);
+      const body = $('#opp-body'); body.setAttribute('aria-labelledby', b.id);
+      if (shown++) MQ.length = 0;  // önceki sekmenin planlı hareketleri yenilerini bekletmesin
+      mapHot([]);
+      if (k === 'lab') { body.innerHTML = labHTML(); return; }
+      if (!cache[k]) {
+        body.innerHTML = skeleton(4);
+        try { cache[k] = await api(`/api/firms/${f.id}/opportunities/${k}`); }
+        catch (err) { if (b.getAttribute('aria-selected') === 'true') body.innerHTML = empty('!', 'Okunamadı', esc(err.message)); return; }
+      }
+      if (my !== seq || b.getAttribute('aria-selected') !== 'true') return;
+      ({consortium: renderConsortium, complement: renderComplement, regulation: renderRegulation})[k](body, cache[k], f);
+    };
+    tabs.forEach((t, i) => {
+      t.onclick = () => show(t.dataset.k);
+      t.onkeydown = e => {
+        const j = {ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1}[e.key];
+        if (j === undefined) return;
+        e.preventDefault(); show(tabs[(j + tabs.length) % tabs.length].dataset.k, true);
+      };
+    });
+    requestAnimationFrame(() => { moveInk(tabs[0]); ink.classList.add('ready'); });
+    show('consortium');
+  }
+  const labHTML = () => `<div class="op-empty"><span class="empty-icon">⚗</span><h4>Akredite laboratuvar listesi doğrulanamadı</h4>
+    <p>TÜRKAK'ın akredite kuruluş listesi yalnız ASİST arama ekranından, belgelenmemiş bir arka uç üzerinden sunuluyor; açık veri ya da indirilebilir liste olarak yayımlanmadığı için bu bölüm veri göstermiyor.</p>
+    <p class="muted small">Elle arama: ${link('https://asist.turkak.org.tr/tr/accreditation/accreditationagencysearch', 'TÜRKAK kuruluş arama')}</p></div>`;
+
+  /* ------------------------------------------------------------ A2 Konsorsiyum (CORDIS) */
+  function renderConsortium(body, d, f) {
+    if (!d.projects.length) { body.innerHTML = `<div class="op-empty"><h4>Bulunamadı</h4><p>${esc(d.note)}</p></div>`; return; }
+    const W = 640, H = 500, cx = W / 2, cy = H / 2, R = 178;
+    const P = Object.fromEntries(d.projects.map(p => [p.id, p]));
+    const nodes = d.nodes.map(n => ({...n, px: cx + n.x * R, py: cy + n.y * R}));
+    const short = (s, n = 24) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+    const edge = n => { const len = Math.ceil(Math.hypot(n.px - cx, n.py - cy)); return `<line class="cs-edge ${n.kind}" x1="${cx}" y1="${cy}" x2="${n.px.toFixed(1)}" y2="${n.py.toFixed(1)}" data-len="${len}" style="stroke-dasharray:${len}px"/>`; };
+    const node = (n, i) => { const r = 7 + Math.min(n.projects.length, 6) * 1.6, right = n.x >= 0, lx = n.px + (right ? 1 : -1) * (r + 6);
+      return `<g class="cs-node ${n.kind}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(n.name)}, ${n.kind === 'tr' ? esc(n.city || 'Türkiye') : esc(n.country)}: ${n.projects.length} proje. Projeleri aç." style="transform-origin:${n.px.toFixed(1)}px ${n.py.toFixed(1)}px">
+        <title>${esc(n.name)} · ${n.projects.length} proje</title><circle cx="${n.px.toFixed(1)}" cy="${n.py.toFixed(1)}" r="${r.toFixed(1)}"/>
+        <text x="${lx.toFixed(1)}" y="${(n.py + 4).toFixed(1)}" text-anchor="${right ? 'start' : 'end'}">${esc(short(n.name))}${n.kind === 'eu' ? ` · ${esc(n.country)}` : ''}</text></g>`; };
+    const projCard = (p, i) => `<article class="cs-proj" style="--i:${i}"><header><b>${esc(p.acronym || p.id)}</b><span class="badge">${p.programme === 'HORIZON' ? 'Horizon Europe' : 'H2020'}</span><span class="muted small">${esc((p.start || '').slice(0, 4))}–${esc((p.end || '').slice(0, 4))}</span>${p.firm_in ? '<span class="badge gold">Bu firma yer aldı</span>' : ''}</header>
+      <p>${esc(p.title)}</p>${p.matched.length ? `<div class="chips">${chips(p.matched, 'hit')}</div>` : ''}
+      <p class="muted small">${p.tr.length ? `${esc(p.tr.slice(0, 3).join(', '))}${p.partners.length ? ` ve ${esc(p.partners.slice(0, 3).join(', '))}` : ''} benzer projelerde birlikte çalışmış.` : ''}</p>
+      ${srcLine([{label: 'CORDIS', url: p.url, date: d.source.date}])}</article>`;
+    body.innerHTML = `${d.own.length ? `<p class="op-flag">Bu firma ${esc(d.own.slice(0, 3).join(', '))} projesinde yer aldı.</p>` : ''}
+      <div class="cs-grid"><div class="cs-stage"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Firma ortada; benzer AB projelerindeki Türk üniversiteleri ve Avrupalı ortaklar halkada">
+          <circle class="cs-orbit" cx="${cx}" cy="${cy}" r="${R}"/>${nodes.map(edge).join('')}
+          <g class="cs-core" style="transform-origin:${cx}px ${cy}px"><circle cx="${cx}" cy="${cy}" r="34"/><text x="${cx}" y="${cy + 4}">${esc(short(f.name, 14))}</text></g>
+          ${nodes.map(node).join('')}</svg>
+          <p class="cs-legend"><span class="tr"></span>Türk üniversitesi <span class="eu"></span>Avrupalı ortak <span class="muted">· düğüm büyüklüğü = eşleşen proje sayısı</span></p></div>
+        <aside class="cs-side" aria-live="polite"><h4>Firma terimleriyle eşleşen projeler <span class="count">${d.projects.length}</span></h4><div class="cs-list">${d.projects.map(projCard).join('')}</div></aside></div>
+      <p class="op-src muted">Açık çağrı önerilmez; geçmiş ve süren H2020 / Horizon Europe projeleri gösterilir. ${srcLine([{label: d.source.label, url: 'https://cordis.europa.eu/projects', date: d.source.date}, d.source.license?.url ? {label: 'Lisans: ' + d.source.license.name, url: d.source.license.url, date: d.source.date} : null])}</p>`;
+    const side = $('.cs-side', body), svg = $('svg', body);
+    const select = i => {
+      const n = nodes[i];
+      $$('.cs-node', svg).forEach(g => g.classList.toggle('on', +g.dataset.i === i));
+      const shared = new Set(nodes.filter((m, j) => j !== i && m.projects.some(p => n.projects.includes(p))).map(m => m.name));
+      $$('.cs-node', svg).forEach(g => g.classList.toggle('dim', +g.dataset.i !== i && !shared.has(nodes[+g.dataset.i].name)));
+      side.innerHTML = `<button type="button" class="link-btn cs-back">‹ Tüm projeler</button><h4>${esc(n.name)} <span class="count">${n.projects.length}</span></h4>
+        <p class="muted small">${n.kind === 'tr' ? esc(n.city || 'Türkiye') : esc(n.city ? `${n.city}, ${n.country}` : n.country)}${shared.size ? ` · Birlikte çalıştıkları: ${esc([...shared].slice(0, 5).join(', '))}` : ''}</p>
+        <div class="cs-list">${n.projects.map(id => P[id]).filter(Boolean).map(projCard).join('')}</div>`;
+      $('.cs-back', side).onclick = () => { renderConsortium(body, d, f); };
+      play([side], [{transform: 'translateX(24px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 280});
+      if (n.kind === 'tr') mapHot([n.city]); else mapHot([]);
+    };
+    $$('.cs-node', svg).forEach(g => {
+      g.addEventListener('click', () => select(+g.dataset.i));
+      g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(+g.dataset.i); } });
+    });
+    // Firma ortada belirir; kenarlar merkezden düğümlere çizilir (stroke-dashoffset). Düğümler ve liste beklemeden görünür.
+    play([$('.cs-core', svg)], [{transform: 'scale(.6)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 240});
+    play($$('.cs-edge', svg), el => [{strokeDashoffset: `${el.dataset.len}px`}, {strokeDashoffset: '0px'}], {dur: 380, step: 32, delay: 120});
+    mapHot(nodes.filter(n => n.kind === 'tr').map(n => n.city));
+  }
+
+  /* ------------------------------------------------------------ A1 Tamamlayıcı firma */
+  function renderComplement(body, d, f) {
+    if (!d.items.length) { body.innerHTML = `<div class="op-empty"><h4>Bulunamadı</h4><p>${esc(d.note)}</p></div>`; return; }
+    const ev = x => { const e = x.evidence; return `${e.teacher ? `<p class="tr-teacher"><span>Buluş sahibi</span> ${esc(e.teacher)}</p>` : ''}
+      ${e.patent ? `<p class="small"><span class="pat-year">${esc(e.patent.year || '')}</span>${link(e.patent.url, e.patent.title || 'Patent')}</p>` : ''}
+      ${e.projects.map(p => `<p class="small">${link(p.url, p.acronym || 'CORDIS')} <span class="muted">${esc(p.title)}</span></p>`).join('')}`; };
+    body.innerHTML = `<p class="hint op-hint">Farklı sektörden, aynı üniversite profiline uyan firmalar: A (bu firma) — üniversite — B. Aynı ildekiler önce; puan ortak terimlerin ağırlığıyla.</p>
+      <div class="trios">${d.items.map((x, i) => `<article class="trio" data-i="${i}">
+        <div class="trio-end trio-a">${logo('firm', d.a, 'sm')}<div><strong>${esc(d.a.name)}</strong><small>${esc(d.a.sectors.join(', ') || d.a.sources.join(' · '))}</small><div class="chips">${chips(x.a_terms.slice(0, 3), 'hit')}</div></div></div>
+        <button type="button" class="trio-mid" aria-label="${esc(x.university.name)}: haritada göster">${logo('university', x.university, 'sm')}<div><strong>${esc(x.university.name)}</strong><small>${esc(x.university.city)}</small>${ev(x)}</div></button>
+        <div class="trio-end trio-b">${logo('firm', x.b, 'sm')}<div><strong>${esc(x.b.name)}</strong><small>${esc([x.b.sectors.join(', '), x.b.cities.slice(0, 2).join(', ')].filter(Boolean).join(' · '))}</small><div class="chips">${chips(x.b_terms.slice(0, 3), 'hit')}${x.same_city ? '<span class="badge teal">Aynı il</span>' : ''}</div></div></div>
+        <footer><span>Gerekçe:</span> ${x.shared.length ? `ortak terimler ${chips(x.shared, 'ghost')}` : `A ↔ üniversite: ${esc(x.a_terms.slice(0, 3).join(', '))} · B ↔ üniversite: ${esc(x.b_terms.slice(0, 3).join(', '))}`}
+          ${srcLine([...x.b.sources_info, ...x.evidence.sources])}</footer></article>`).join('')}</div>`;
+    $$('.trio', body).forEach(t => { const x = d.items[t.dataset.i]; $('.trio-mid', t).onclick = () => { mapHot([x.university.city, ...x.b.cities.slice(0, 1)]); $$('.trio', body).forEach(o => o.classList.toggle('on', o === t)); }; });
+    // A ve B kartları üniversiteye doğru kayarak bağlanır
+    const trios = $$('.trio', body).slice(0, 12);
+    play(trios.map(t => $('.trio-a', t)), [{transform: 'translateX(-28px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 340, step: 40});
+    play(trios.map(t => $('.trio-b', t)), [{transform: 'translateX(28px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 340, step: 40});
+  }
+
+  /* ------------------------------------------------------------ A4 Regülasyon radarı */
+  function renderRegulation(body, d) {
+    const day = 864e5, today = new Date(new Date().toISOString().slice(0, 10)).getTime();
+    const t = s => new Date(s + 'T00:00:00Z').getTime();
+    const dated = d.items.flatMap(r => r.milestones.filter(m => m.date).map(m => t(m.date)));
+    const lo = Math.min(today, ...dated) - 90 * day, hi = Math.max(today, ...dated) + 120 * day, pos = v => ((v - lo) / (hi - lo) * 100).toFixed(2);
+    const years = []; for (let y = new Date(lo).getUTCFullYear() + 1; y <= new Date(hi).getUTCFullYear(); y++) years.push(y);
+    const row = (r, i) => {
+      const ms = r.milestones.filter(m => m.date).map(m => ({...m, v: t(m.date)})).sort((a, b) => a.v - b.v);
+      const next = ms.find(m => m.v >= today), prev = [...ms].reverse().find(m => m.v < today);
+      const from = prev ? prev.v : next ? next.v - 730 * day : 0, frac = next ? Math.min(1, Math.max(0, (today - from) / (next.v - from))) : 1;
+      const undated = r.milestones.filter(m => !m.date);
+      return `<article class="reg ${r.match ? 'hit' : 'dim'}" style="--i:${i}">
+        <header><b class="reg-short">${esc(r.short)}</b><div><h4>${esc(r.title)}</h4><p class="muted small">${link(r.url, r.act)}</p></div>
+          <div class="reg-why">${r.matched_sectors.map(s => `<span class="badge teal">Sektör: ${esc(s)}</span>`).join('')}${chips(r.matched_terms.slice(0, 4), 'hit')}</div></header>
+        <p class="small reg-sum">${esc(r.summary)}</p>
+        <div class="reg-track" aria-hidden="true"><i class="reg-line"></i><i class="reg-today" style="left:${pos(today)}%"></i>${ms.map(m => `<span class="reg-dot ${m.v < today ? 'past' : ''}" style="left:${pos(m.v)}%"></span>`).join('')}</div>
+        <ol class="reg-ms">${ms.map(m => `<li class="${m.v < today ? 'past' : ''}"><time datetime="${esc(m.date)}">${esc(trDate(m.date))}</time> ${esc(m.label)}</li>`).join('')}
+          ${undated.map(m => `<li class="nodate">${m.text ? `<time>${esc(m.text)}</time>` : '<em>tarih doğrulanamadı</em>'} ${esc(m.label)}</li>`).join('')}</ol>
+        ${next ? `<div class="reg-next"><span>Yaklaşan: <b>${esc(next.label)}</b> · ${esc(trDate(next.date))} · ${Math.ceil((next.v - today) / day).toLocaleString('tr')} gün</span><i><b style="--f:${frac.toFixed(3)}"></b></i></div>` : ''}
+        <footer>${srcLine([{label: 'Resmî kaynak', url: r.source, date: d.checked}])}<button type="button" class="link-btn reg-go" data-i="${i}">Terimleri ${mode === 'firm' ? 'akademisyen' : 'üniversite'} aramasına aktar ›</button></footer></article>`;
+    };
+    body.innerHTML = `<p class="op-legal" role="note">${esc(d.disclaimer)}</p>${d.note ? `<p class="hint op-hint">${esc(d.note)}</p>` : ''}
+      <div class="reg-years" aria-hidden="true">${years.map(y => `<span style="left:${pos(Date.UTC(y, 0, 1))}%">${y}</span>`).join('')}<i class="reg-today" style="left:${pos(today)}%"><em>bugün</em></i></div>
+      <div class="regs">${d.items.map(row).join('')}</div>`;
+    $$('.reg-go', body).forEach(b => b.onclick = () => {
+      const r = d.items[b.dataset.i], q = $('#fq');
+      if (!q) return;
+      q.value = r.terms; $('#go')?.click();
+      $('#f-results')?.scrollIntoView({behavior: calmMotion() ? 'auto' : 'smooth', block: 'start'});
+      toast('info', r.short, 'Terimler aramaya aktarıldı.', 2400);
+    });
+    // Zaman çizgisi soldan sağa açılır; yaklaşan tarihin ilerleme çubuğu dolar
+    const regs = $$('.reg', body).slice(0, 12);
+    play(regs, [{transform: 'translateX(-16px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 300, step: 35});
+    play(regs.map(r => $('.reg-line', r)), [{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}], {dur: 400, step: 35, delay: 60});
+    play($$('.reg-next b', body).slice(0, 12), el => [{transform: 'scaleX(0)'}, {transform: `scaleX(${el.style.getPropertyValue('--f')})`}], {dur: 400, step: 35, delay: 200});
   }
 
   /* ------------------------------------------------------------ başlangıç */

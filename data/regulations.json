@@ -1,0 +1,150 @@
+{
+  "checked": "2026-11-30",
+  "disclaimer": "Hukuki tavsiye değildir; firmanıza uygulanıp uygulanmadığını resmî kaynaktan doğrulayın.",
+  "note": "Elle hazırlanır. Tarihler yalnız resmî kaynakta (EUR-Lex ya da Avrupa Komisyonu sayfası) okunduysa yazılır; okunamayan tarih null bırakılır ve ekranda 'tarih doğrulanamadı' görünür. 'text' alanı gün içermeyen resmî ifadedir (ör. mali yıl).",
+  "items": [
+    {
+      "id": "cbam", "short": "CBAM", "title": "Sınırda Karbon Düzenleme Mekanizması",
+      "act": "Tüzük (AB) 2023/956", "url": "https://eur-lex.europa.eu/EN/legal-content/summary/carbon-border-adjustment-mechanism.html",
+      "source": "https://taxation-customs.ec.europa.eu/carbon-border-adjustment-mechanism_en",
+      "summary": "AB'ye çelik, alüminyum, çimento, gübre, hidrojen ve elektrik ithalatında gömülü emisyon beyanı ve sertifika yükümlülüğü.",
+      "milestones": [
+        {"date": "2023-10-01", "label": "Geçiş dönemi başladı (üç aylık raporlama)"},
+        {"date": "2026-01-01", "label": "Kesin dönem başladı"}
+      ],
+      "sectors": ["Demir ve Demir Dışı Metaller", "Dökümcülük", "Kimya", "Enerji", "İnşaat"],
+      "triggers": "çelik steel alüminyum aluminium çimento cement gübre fertilizer hidrojen hydrogen demir iron",
+      "terms": "carbon footprint, life cycle assessment, embodied emissions, decarbonization, green steel"
+    },
+    {
+      "id": "mdr", "short": "MDR", "title": "Tıbbi Cihaz Tüzüğü",
+      "act": "Tüzük (AB) 2017/745 — 2023/607 ile değişik", "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32023R0607",
+      "source": "https://health.ec.europa.eu/document/download/592008f6-3456-4afb-a13a-733a87da1b00_en?filename=mdr_proposal_extension-q-n-a_1.pdf",
+      "summary": "Tıbbi cihazların AB pazarına girişi; MDD sertifikalı cihazlar için uzatılmış geçiş süreleri.",
+      "milestones": [
+        {"date": "2027-12-31", "label": "Geçiş sonu: sınıf III ve implante edilebilir sınıf IIb"},
+        {"date": "2028-12-31", "label": "Geçiş sonu: diğer sınıflar"}
+      ],
+      "sectors": ["Medikal", "Sağlık"],
+      "triggers": "medikal medical tıbbi cihaz device implant protez prosthesis",
+      "terms": "medical device, clinical evaluation, biocompatibility, post-market surveillance, risk management"
+    },
+    {
+      "id": "ivdr", "short": "IVDR", "title": "İn Vitro Tanı Cihazları Tüzüğü",
+      "act": "Tüzük (AB) 2017/746 — 2024/1860 ile değişik", "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202401860",
+      "source": "https://health.ec.europa.eu/document/download/dfd7a1c6-f319-4682-9bac-77bef1165818_en?filename=mdr_qna-ext-ivdr.pdf",
+      "summary": "İn vitro tanı cihazları; risk sınıfına göre kademeli geçiş süreleri.",
+      "milestones": [
+        {"date": "2027-12-31", "label": "Geçiş sonu: sınıf D"},
+        {"date": "2028-12-31", "label": "Geçiş sonu: sınıf C"},
+        {"date": "2029-12-31", "label": "Geçiş sonu: sınıf B ve steril sınıf A"}
+      ],
+      "sectors": ["Medikal", "Sağlık", "İlaç"],
+      "triggers": "tanı diagnostic in vitro test kit laboratuvar laboratory biyobelirteç biomarker",
+      "terms": "in vitro diagnostics, clinical performance, biomarker, assay validation"
+    },
+    {
+      "id": "machinery", "short": "Makine", "title": "Makine Tüzüğü (CE)",
+      "act": "Tüzük (AB) 2023/1230", "url": "https://eur-lex.europa.eu/eli/reg/2023/1230/oj/eng",
+      "source": "https://eur-lex.europa.eu/EN/legal-content/summary/machinery-safety-requirements.html",
+      "summary": "Makine Direktifinin yerini alır; CE işaretlemesi, yapay zekâlı ve bağlı makinelerde güvenlik şartları.",
+      "milestones": [
+        {"date": "2027-01-20", "label": "Tüzük uygulanmaya başlar"}
+      ],
+      "sectors": ["Makine ve Teçhizat İmalatı", "Dayanıklı Tüketim Malları", "İklimlendirme", "Otomotiv Yan Sanayi"],
+      "triggers": "makine machine machinery robot otomasyon automation tezgah",
+      "terms": "machine safety, functional safety, risk assessment, human-robot collaboration, industrial cybersecurity"
+    },
+    {
+      "id": "battery", "short": "Pil", "title": "Piller ve Atık Piller Tüzüğü",
+      "act": "Tüzük (AB) 2023/1542", "url": "https://eur-lex.europa.eu/eli/reg/2023/1542/oj/eng",
+      "source": "https://environment.ec.europa.eu/topics/waste-and-recycling/batteries_en",
+      "summary": "Karbon ayak izi, geri dönüştürülmüş içerik, etiketleme ve dijital pil pasaportu.",
+      "milestones": [
+        {"date": "2024-02-18", "label": "Tüzük uygulanmaya başladı"},
+        {"date": "2027-02-18", "label": "Pil pasaportu (LMT, 2 kWh üstü endüstriyel, EV pilleri)"}
+      ],
+      "sectors": ["Enerji", "Otomotiv", "Elektronik"],
+      "triggers": "batarya battery pil lityum lithium enerji depolama storage",
+      "terms": "lithium-ion battery, battery recycling, battery management system, state of health, carbon footprint"
+    },
+    {
+      "id": "aiact", "short": "AI Act", "title": "Yapay Zekâ Tüzüğü",
+      "act": "Tüzük (AB) 2024/1689 — AI Omnibus ile değişik", "url": "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai",
+      "source": "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai",
+      "summary": "Risk temelli yapay zekâ kuralları; yasak uygulamalar, genel amaçlı modeller ve yüksek riskli sistemler.",
+      "milestones": [
+        {"date": "2025-02-02", "label": "Yasak uygulamalar ve YZ okuryazarlığı"},
+        {"date": "2025-08-02", "label": "Genel amaçlı YZ modelleri ve yönetişim"},
+        {"date": "2026-08-02", "label": "Genel uygulama tarihi"},
+        {"date": "2027-12-02", "label": "Yüksek riskli sistemler (Ek III)"},
+        {"date": "2028-08-02", "label": "Ürünlere gömülü yüksek riskli YZ (Ek I)"}
+      ],
+      "sectors": ["Yazılım", "Bilgisayar ve İletişim Teknolojileri", "Bankacılık ve Finans"],
+      "triggers": "yapay zeka artificial intelligence makine öğrenmesi machine learning görüntü işleme computer vision biyometrik biometric",
+      "terms": "trustworthy AI, explainable AI, algorithmic bias, robustness, data governance"
+    },
+    {
+      "id": "nis2", "short": "NIS2", "title": "Ağ ve Bilgi Sistemleri Güvenliği Direktifi",
+      "act": "Direktif (AB) 2022/2555", "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32022L2555",
+      "source": "https://eur-lex.europa.eu/EN/legal-content/summary/cybersecurity-of-network-and-information-systems.html",
+      "summary": "Temel ve önemli kuruluşlar için siber güvenlik risk yönetimi ve olay bildirimi; tedarik zinciri güvenliği.",
+      "milestones": [
+        {"date": "2024-10-18", "label": "Üye devletlerde uygulanmaya başladı"}
+      ],
+      "sectors": ["Bilgisayar ve İletişim Teknolojileri", "Telekomünikasyon", "Yazılım", "Enerji", "Ulaştırma ve Lojistik", "Bankacılık ve Finans", "Sağlık"],
+      "triggers": "siber cyber güvenlik security ağ network bulut cloud veri merkezi",
+      "terms": "cybersecurity, incident response, network security, supply chain security, risk management"
+    },
+    {
+      "id": "csrd", "short": "CSRD", "title": "Kurumsal Sürdürülebilirlik Raporlaması Direktifi",
+      "act": "Direktif (AB) 2022/2464", "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32022L2464",
+      "source": "https://finance.ec.europa.eu/financial-markets/company-reporting-and-auditing/company-reporting/corporate-sustainability-reporting_en",
+      "summary": "Büyük şirketler için sürdürülebilirlik raporlaması; AB müşterilerinin değer zinciri verisi talepleri.",
+      "milestones": [
+        {"date": null, "text": "2024 mali yılı", "label": "İlk şirket grubu (2025'te yayımlanan raporlar)"},
+        {"date": null, "label": "Sonraki şirket grupları (Omnibus / stop-the-clock sonrası)"}
+      ],
+      "sectors": [],
+      "triggers": "sürdürülebilirlik sustainability karbon carbon emisyon emission esg",
+      "terms": "sustainability reporting, carbon accounting, life cycle assessment, ESG"
+    },
+    {
+      "id": "espr", "short": "ESPR", "title": "Sürdürülebilir Ürünler için Ekotasarım Tüzüğü",
+      "act": "Tüzük (AB) 2024/1781", "url": "https://eur-lex.europa.eu/eli/reg/2024/1781/oj/eng",
+      "source": "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202401781",
+      "summary": "Ekotasarım şartları, dijital ürün pasaportu, satılmamış tüketici ürünlerinin imha yasağı.",
+      "milestones": [
+        {"date": "2026-07-19", "label": "Satılmamış giyim ve ayakkabı imha yasağı; DÜP kayıt sistemi"}
+      ],
+      "sectors": ["Tekstil", "Dayanıklı Tüketim Malları", "Elektronik"],
+      "triggers": "tekstil textile giyim apparel ayakkabı footwear kumaş fabric mobilya furniture",
+      "terms": "ecodesign, circular economy, digital product passport, recyclability, product durability"
+    },
+    {
+      "id": "gpsr", "short": "GPSR", "title": "Genel Ürün Güvenliği Tüzüğü",
+      "act": "Tüzük (AB) 2023/988", "url": "https://eur-lex.europa.eu/eli/reg/2023/988/oj/eng",
+      "source": "https://eur-lex.europa.eu/EN/legal-content/summary/general-product-safety-regulation-2023.html",
+      "summary": "Tüketiciye sunulan ürünlerde güvenlik, izlenebilirlik ve çevrim içi satış yükümlülükleri.",
+      "milestones": [
+        {"date": "2024-12-13", "label": "Tüzük uygulanmaya başladı"}
+      ],
+      "sectors": ["Dayanıklı Tüketim Malları", "Elektronik", "Tekstil"],
+      "triggers": "tüketici consumer oyuncak toy ev aletleri appliance",
+      "terms": "product safety, risk assessment, traceability, market surveillance"
+    },
+    {
+      "id": "eudr", "short": "EUDR", "title": "Ormansızlaşma Tüzüğü",
+      "act": "Tüzük (AB) 2023/1115", "url": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj/eng",
+      "source": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
+      "summary": "Sığır, kakao, kahve, palm yağı, kauçuk, soya ve ahşap ürünlerinde ormansızlaşmasız tedarik ve coğrafi konum beyanı.",
+      "milestones": [
+        {"date": "2026-12-30", "label": "Büyük ve orta ölçekli işletmeler"},
+        {"date": "2027-06-30", "label": "Diğer mikro ve küçük işletmeler"}
+      ],
+      "sectors": ["Tarım", "Gıda Sanayi", "Lastik-Plastik-Kauçuk"],
+      "triggers": "kakao cocoa kahve coffee soya soy palm kauçuk rubber ahşap wood kereste timber sığır cattle deri leather kağıt paper",
+      "terms": "deforestation, supply chain traceability, remote sensing, satellite monitoring, geolocation"
+    }
+  ]
+}
