@@ -21,14 +21,15 @@ from functools import lru_cache
 
 from . import patents
 from .firm_academics import _inventor_name
-from .suggest import DATA, SOURCE_LABELS, _key, firm_public, firm_terms, patent_text, pool, score_terms, weigh
+from .concepts import _table as concept_table, bigrams, canon, concepts, label, useful
+from .suggest import DATA, SOURCE_LABELS, _key, _terms, firm_public, firm_terms, patent_text, pool, weigh
 from .text import fold
 from .universities import all_universities
 
 CORDIS_FILE = DATA / "cordis_tr.json"
 REG_FILE = DATA / "regulations.json"
 SOURCE_FILES = {"arge": "arge_merkezleri.json", "tasarim": "arge_merkezleri.json", "tskgv": "tskgv.json",
-                "teknopark": "teknopark_firma_bilgileri.json", "yonetim": "teknopark_yonetimleri.json"}
+                "teknopark": "teknopark_firma_bilgileri.json", "yonetim": "teknopark_yonetimleri.json", "cordis": "cordis_tr.json"}
 CORDIS_URL = "https://cordis.europa.eu/project/id/{}"
 
 
@@ -47,15 +48,16 @@ def source_info() -> dict[str, dict]:
     out = {}
     for key, name in SOURCE_FILES.items():
         d = json.loads((DATA / name).read_text(encoding="utf-8"))
-        src = d.get("source", "")
-        out[key] = {"label": SOURCE_LABELS[key], "source": src, "date": d.get("imported") or _date_in(src)}
+        src = d.get("source", "") or ("CORDIS açık verisi (Avrupa Komisyonu)" if key == "cordis" else "")
+        out[key] = {"label": SOURCE_LABELS[key], "source": src, "date": d.get("imported") or d.get("fetched") or _date_in(src)}
     return out
 
 
 def firm_sources(f: dict) -> list[dict]:
     info = source_info()
     link = f["links"].get("directory") or ""
-    return [info[s] | ({"url": link} if s == "teknopark" and link else {}) for s in f["sources"] if s in info]
+    urls = {"teknopark": link, "cordis": f["links"].get("cordis") or ""}
+    return [info[s] | ({"url": urls[s]} if urls.get(s) else {}) for s in f["sources"] if s in info]
 
 
 # ------------------------------------------------------------------ Ar-Ge haritası
@@ -112,13 +114,17 @@ def cordis() -> dict | None:
         projects = {}
         for p in raw.get("projects") or []:
             p["terms"] = set(weigh([(p["title"], 2), (p.get("objective") or "", 1), (" ".join(p.get("scivoc") or []), 2)]))
+            p["concepts"] = concepts(p["terms"])
+            p["bigrams"] = bigrams(f'{p["title"]}. {p.get("objective") or ""}. {". ".join(p.get("scivoc") or [])}')
             p["url"] = CORDIS_URL.format(p["id"])
             for o in p["orgs"]:
                 if o["country"] == "TR":
                     by_key[_key(o["name"])].append(p["id"])
             projects[p["id"]] = p
         data = {"fetched": raw.get("fetched", ""), "license": raw.get("license") or {}, "sources": raw.get("sources") or [],
-                "projects": projects, "by_key": by_key}
+                "projects": projects, "by_key": by_key, "n": max(len(projects), 1),
+                "cdf": Counter(c for p in projects.values() for c in p["concepts"]),
+                "bdf": Counter(b for p in projects.values() for b in p["bigrams"])}
         _CORDIS.update(sig=sig, data=data)
         return data
 
@@ -147,6 +153,58 @@ def match_university(org_name: str) -> dict | None:
             if best is None or gap < best[0]:
                 best = (gap, u)
     return best[1] if best else None
+
+
+# ------------------------------------------------------------------ Kavram tabanlı eşleşme
+def firm_profile(firm: dict) -> dict:
+    """Firma → {kavram grubu: ağırlık} ve kavram çiftleri. Dolgu ("sağlayan", "kullanıcı") ve marka adı
+    (havuzda 3'ten az firmada geçen ad kelimesi) atılır; Türkçe terim İngilizce kavrama çevrilir."""
+    weights = weigh([(t, 1) for t in firm.get("texts") or []] + [(firm["name"], .5)])
+    in_text = set(weigh([(t, 1) for t in firm.get("texts") or []]))
+    # Yalnız adda geçen kelime ("Eti", "İşletmeleri", "Havelsan") kavram değilse atılır; "Tekstil", "Maden" kalır
+    table = concept_table()
+    name_only = {t for t in _terms(firm["name"]) if t not in in_text and t not in table}  # "Hastavuk" ≠ hasta
+    ta = {t for t in firm_terms(firm, None) if useful(t) and t not in name_only}
+    by_head: dict[str, tuple] = {}
+    raw: dict[str, float] = {}
+    for t, w in weights.items():
+        if t in ta:
+            g = canon(t)
+            by_head[g[0]] = tuple(dict.fromkeys(by_head.get(g[0], ()) + g))  # "maden" ve "madencilik" tek kavram
+            raw[g[0]] = max(raw.get(g[0], 0.0), w)
+    groups = {by_head[h]: w for h, w in raw.items()}
+    if not groups:
+        groups = {canon(t): 1.0 for t in ta}
+    return {"groups": groups, "bigrams": bigrams(" . ".join(firm.get("texts") or []))}
+
+
+def _gdf(g: tuple, df: Counter) -> int:
+    return max(df.get(c, 0) for c in g)
+
+
+def match_terms(prof: dict, have: set[str], bis: set[str], df: Counter, bdf: Counter, n: int,
+                min_groups: int = 2) -> tuple[float, list[str], set[str]]:
+    """Kavram örtüşmesi: en az iki ayrı kavram ya da bir kavram çifti ("komuta kontrol") gerekir.
+    Her kavram, karşı tarafta ne kadar seyrekse o kadar ağır sayılır (genel kelimeler hafif kalır)."""
+    idf = lambda g: math.log(n / (1 + _gdf(g, df)))
+    vocab = (cordis() or {}).get("cdf") or {}
+    # Sözlükte ya da proje dilinde (en az iki CORDIS projesinde) geçmeyen kelime ("yürüttüğü", "ayıran") zayıf sayılır
+    strong = lambda g: canon(g[0]) != (g[0],) or len(g) > 1 or vocab.get(g[0], 0) >= 2
+    hit = [(g, w * idf(g) * (1 if strong(g) else .3)) for g, w in prof["groups"].items() if have & set(g)]
+    bh = {x for x in prof["bigrams"] & bis if bdf.get(x, 0) >= 2}  # tek projeye/kuruma özgü başlık çiftleri sayılmaz
+    if sum(1 for g, _ in hit if strong(g)) < min_groups and not bh:
+        return 0.0, [], set()
+    norm = math.sqrt(sum((w * idf(g)) ** 2 for g, w in prof["groups"].items())) or 1
+    parts = [(b.replace("+", " "), 2 * math.log(n / (1 + bdf.get(b, 0)))) for b in bh] + [(g[0], v) for g, v in hit]
+    parts.sort(key=lambda x: -x[1])
+    out, seen = [], set()
+    for name, _ in parts:
+        shown = label(name)
+        if shown not in seen:
+            seen.add(shown)
+            out.append(shown)
+    keys = {w for name, _ in parts for w in name.split()}  # karşılaştırma için kökler; gösterim için out
+    return sum(v for _, v in parts) / norm, out, keys
 
 
 # ------------------------------------------------------------------ Üniversite profilleri (patent + CORDIS)
@@ -198,8 +256,22 @@ def _build_profiles() -> list[dict]:
         for p in projs:
             weights.update({t: 1.0 for t in p["terms"]})
         if weights:
-            out.append({"uni": u, "weights": weights, "top": {t for t, _ in weights.most_common(300)},
-                        "patents": pats, "patent_date": pat_date, "projects": projs})
+            cw: Counter = Counter()
+            for t, w in weights.items():
+                if useful(t):
+                    for cc in canon(t):
+                        cw[cc] = max(cw[cc], w)
+            bis = set()
+            for p in projs:
+                bis |= p["bigrams"]
+            for p in (pats or {}).get("items") or []:
+                bis |= bigrams(f'{p.get("title") or ""}. {p.get("title_en") or ""}')
+            out.append({"uni": u, "weights": weights, "cw": cw, "have": set(cw), "top": {t for t, _ in cw.most_common(300)},
+                        "bigrams": bis, "patents": pats, "patent_date": pat_date, "projects": projs})
+    df = Counter(cc for prof in out for cc in prof["have"])
+    bdf = (c or {}).get("bdf") or Counter()  # kavram çifti en az iki ayrı projede geçmeli (tek proje başlığı sayılmaz)
+    for prof in out:
+        prof["df"], prof["bdf"], prof["n"] = df, bdf, len(out)
     return out
 
 
@@ -209,66 +281,106 @@ def _uni_public(u: dict) -> dict:
 
 def _uni_evidence(prof: dict, terms: set[str], c: dict | None) -> dict:
     """Üniversitenin bu terimlere en yakın patenti (buluş sahibiyle) ve CORDIS projeleri."""
-    ev = {"patent": None, "teacher": "", "projects": [], "sources": []}
-    best = (0, None)
-    for p in (prof["patents"] or {}).get("items") or []:
-        hit = len(terms & set(weigh([(patent_text(p), 1)])))
-        if hit > best[0]:
-            best = (hit, p)
-    if best[1]:
-        p = best[1]
-        ev["patent"] = {k: p.get(k) for k in ("title", "year", "url", "numbers")}
-        ev["teacher"] = next((n for n in map(_inventor_name, p.get("inventors") or []) if n), "")
+    ev = {"patent": None, "patents": [], "teacher": "", "projects": [], "sources": []}
+    hits = []
+    items = (prof["patents"] or {}).get("items") or []
+    if "_pc" not in prof:  # patent kavramları üniversite başına bir kez
+        prof["_pc"] = [concepts(weigh([(patent_text(p), 1)])) for p in items]
+    for p, pc in zip(items, prof["_pc"]):
+        shared = terms & pc
+        if shared:
+            hits.append((len(shared), sorted(shared), p))
+    hits.sort(key=lambda x: -x[0])
+    ev["patents"] = [{k: p.get(k) for k in ("title", "year", "url", "numbers")} | {
+        "inventors": [n for n in map(_inventor_name, p.get("inventors") or []) if n][:4], "hit": sorted({label(t) for t in shared})[:5]}
+        for _, shared, p in hits[:3]]
+    if ev["patents"]:
+        ev["patent"] = ev["patents"][0]
+        ev["teacher"] = next(iter(ev["patents"][0]["inventors"]), "")
     if prof["patents"]:
         ev["sources"].append({"label": "EPO patentleri (önbellek)", "url": "https://worldwide.espacenet.com/",
                               "date": prof["patent_date"]})
-    projs = sorted(prof["projects"], key=lambda p: -len(terms & p["terms"]))
-    ev["projects"] = [{"acronym": p["acronym"], "title": p["title"], "url": p["url"]} for p in projs[:2] if terms & p["terms"]]
+    projs = sorted(prof["projects"], key=lambda p: -len(terms & p["concepts"]))
+    ev["projects"] = [{"acronym": p["acronym"], "title": p["title"], "url": p["url"], "start": p["start"], "end": p["end"],
+                       "hit": sorted({label(t) for t in terms & p["concepts"]})[:5]} for p in projs[:3] if len(terms & p["concepts"]) >= 2]
     if prof["projects"] and c:
         ev["sources"].append({"label": "CORDIS açık verisi", "url": "https://cordis.europa.eu/projects", "date": c["fetched"]})
     return ev
 
 
 # ------------------------------------------------------------------ A1 Tamamlayıcı firma
+_FPROF: dict = {"sig": None, "data": {}}
+
+
+def _firm_profiles() -> dict[str, dict]:
+    """Sektörü bilinen tüm firmaların kavram profilleri (havuz değişmedikçe bir kez)."""
+    firms = pool()[0]
+    if _FPROF["sig"] != id(firms):
+        _FPROF.update(sig=id(firms), data={f["id"]: firm_profile(f) for f in firms if f.get("sectors")})
+    return _FPROF["data"]
+
+
 def complementary(firm: dict, limit: int = 12) -> dict:
-    ta = firm_terms(firm, None)
-    if not ta:
+    pa = firm_profile(firm)
+    if not pa["groups"]:
         return {"items": [], "note": "Bu firmanın terimi yok; tamamlayıcı firma aranamadı."}
     profiles = uni_profiles()
     if not profiles:
         return {"items": [], "note": "Üniversite profili bulunamadı: patent önbelleği (scripts/patent_cache.py) ve CORDIS "
                                      "verisi (scripts/cordis_cache.py) boş."}
-    ranked = sorted(((score_terms(p["weights"], ta), p) for p in profiles), key=lambda x: -x[0][0])
-    unis = [(s, top, p) for (s, top), p in ranked[:5] if s > 0.15]
+    ranked = []
+    for prof in profiles:
+        sa, top_a, keys_a = match_terms(pa, prof["have"], prof["bigrams"], prof["df"], prof["bdf"], prof["n"])
+        if sa > 0:
+            ranked.append((sa, top_a, keys_a, prof))
+    ranked.sort(key=lambda x: -x[0])
+    unis = [r for r in ranked[:5] if r[0] >= .5 * ranked[0][0]]
     if not unis:
-        return {"items": [], "note": "Firmanın terimleriyle örtüşen üniversite profili bulunamadı."}
+        return {"items": [], "note": "Firmanın en az iki kavramıyla örtüşen üniversite profili bulunamadı."}
     sec_a, cities_a = set(firm.get("sectors") or []), set(firm["cities"])
+    fprofs = _firm_profiles()
     firms = [f for f in pool()[0] if f["id"] != firm["id"] and f.get("sectors") and not sec_a & set(f["sectors"])]
     best: dict[str, dict] = {}
     c = cordis()
-    for sa, top_a, prof in unis:
-        # İlk 200 aday: üniversite profilinin baş terimleriyle örtüşme sayısı; sonra puan
-        cands = sorted(((len(f["terms"] & prof["top"]), f) for f in firms), key=lambda x: -x[0])[:200]
-        for n, f in cands:
-            if not n:
-                break
-            sb, top_b = score_terms(prof["weights"], f["terms"])
-            if sb <= 0.15:
+    for sa, top_a, keys_a, prof in unis:
+        # Aday: üniversitenin baş kavramlarıyla en az iki ortak kavramı olan ilk 200 firma; sonra puan
+        # A'nın üniversiteyle ortak alanı: B bu alandan en az bir kavram taşımalı (aynı konuda, farklı sektörde)
+        bridge = keys_a
+        cands = []
+        for f in firms:
+            fp = fprofs.get(f["id"])
+            if not fp or not any(bridge & set(g) for g in fp["groups"]):
                 continue
+            k = sum(1 for g in fp["groups"] if prof["top"] & set(g))
+            if k >= 2:
+                cands.append((k, f, fp))
+        cands.sort(key=lambda x: -x[0])
+        for _, f, fp in cands[:200]:
+            sb, top_b, keys_b = match_terms(fp, prof["have"], prof["bigrams"], prof["df"], prof["bdf"], prof["n"])
+            if sb <= 0:
+                continue
+            shown_bridge = {label(w) for w in bridge}
+            link = [x for x in top_b if set(x.split()) & shown_bridge]
+            sb *= 1 + .5 * len(link)  # A ile aynı alandaki ortak kavramlar B'yi öne alır
+            top_b = link + [x for x in top_b if x not in link]
             score = math.sqrt(sa * sb)
             if f["id"] not in best or score > best[f["id"]]["score"]:
-                best[f["id"]] = {"score": score, "firm": f, "prof": prof, "a_terms": top_a[:5], "b_terms": top_b[:5]}
-    rows = sorted(best.values(), key=lambda r: (not cities_a & set(r["firm"]["cities"]), -r["score"]))[:limit]
+                best[f["id"]] = {"score": score, "firm": f, "prof": prof, "a_terms": top_a[:5], "b_terms": top_b[:5],
+                                 "keys": keys_a | keys_b}
+    rows = sorted(best.values(), key=lambda r: -r["score"])
+    floor = rows[0]["score"] * .45 if rows else 0
+    rows = sorted((r for r in rows if r["score"] >= floor), key=lambda r: (not cities_a & set(r["firm"]["cities"]), -r["score"]))[:limit]
     items = []
     for r in rows:
         f, prof = r["firm"], r["prof"]
+        terms = r["keys"]
         items.append({"score": round(r["score"], 2), "same_city": bool(cities_a & set(f["cities"])),
-                      "b": firm_public(f) | {"sources_info": firm_sources(f)},
+                      "b": firm_public(f) | {"sources_info": firm_sources(f), "terms_all": r["b_terms"]},
                       "university": _uni_public(prof["uni"]), "a_terms": r["a_terms"], "b_terms": r["b_terms"],
                       "shared": sorted(set(r["a_terms"]) & set(r["b_terms"])),
-                      "evidence": _uni_evidence(prof, set(r["a_terms"]) | set(r["b_terms"]), c)})
+                      "evidence": _uni_evidence(prof, terms, c)})
     return {"items": items, "a": firm_public(firm) | {"sources_info": firm_sources(firm)},
-            "note": "" if items else "Farklı sektörde, aynı üniversite profiline uyan firma bulunamadı."}
+            "note": "" if items else "Farklı sektörde, aynı üniversite profiline en az iki kavramla uyan firma bulunamadı."}
 
 
 # ------------------------------------------------------------------ A2 CORDIS konsorsiyum
@@ -276,15 +388,15 @@ def consortium(firm: dict, max_projects: int = 15) -> dict:
     c = cordis()
     if not c:
         return {"projects": [], "nodes": [], "note": "CORDIS verisi yok: scripts/cordis_cache.py çalıştırılmamış."}
-    weights = weigh([(t, 1) for t in firm.get("texts") or []] + [(firm["name"], 1)])
-    ta = firm_terms(firm, None)
-    weights = Counter({t: w for t, w in weights.items() if t in ta}) or Counter({t: 1 for t in ta})
+    prof = firm_profile(firm)
     own = set(c["by_key"].get(_key(firm["name"]), []))
     scored = []
     for p in c["projects"].values():
-        s, top = score_terms(weights, p["terms"])
-        if s > 0.2 or p["id"] in own:
-            scored.append((s + (5 if p["id"] in own else 0), top, p))
+        s, top, _ = match_terms(prof, p["concepts"], p["bigrams"], c["cdf"], c["bdf"], c["n"])
+        if s > 0 or p["id"] in own:
+            scored.append((s, top, p))
+    best = max((s for s, _, p in scored if p["id"] not in own), default=0)
+    scored = [(s + (5 if p["id"] in own else 0), top, p) for s, top, p in scored if p["id"] in own or s >= .35 * best]
     scored.sort(key=lambda x: -x[0])
     chosen = scored[:max_projects]
     nodes: dict[str, dict] = {}
@@ -304,7 +416,7 @@ def consortium(firm: dict, max_projects: int = 15) -> dict:
     tr_nodes = sorted((n for n in nodes.values() if n["kind"] == "tr"), key=lambda n: -n["score"])[:10]
     eu_nodes = sorted((n for n in nodes.values() if n["kind"] == "eu"), key=lambda n: (-len(n["projects"]), -n["score"]))[:24 - len(tr_nodes)]
     ring = tr_nodes + eu_nodes
-    for i, n in enumerate(ring):  # ön hesaplı halka: Türk üniversiteleri üstte, sonra Avrupalı ortaklar
+    for i, n in enumerate(ring):  # ön hesaplı halka: Türk üniversiteleri üstte, sonra yabancı ortaklar
         a = -math.pi / 2 + 2 * math.pi * i / max(len(ring), 1)
         n.update(x=round(math.cos(a), 3), y=round(math.sin(a), 3), score=round(n["score"], 2))
     in_ring = {n["raw"] for n in ring}
@@ -316,11 +428,15 @@ def consortium(firm: dict, max_projects: int = 15) -> dict:
                          "tr": [match_university(o["name"])["name"] if match_university(o["name"]) else o["name"].title()
                                 for o in p["orgs"] if o["country"] == "TR"][:8],
                          "partners": [o["name"].title() for o in p["orgs"] if o["country"] != "TR" and o["name"] in in_ring][:8],
-                         "countries": sorted({o["country"] for o in p["orgs"] if o["country"] != "TR"})})
+                         "countries": sorted({o["country"] for o in p["orgs"] if o["country"] != "TR"}),
+                         "status": p.get("status", ""), "objective": p.get("objective", ""), "scivoc": p.get("scivoc") or [],
+                         "orgs": [{"name": (match_university(o["name"]) or {}).get("name") or o["name"].title(),
+                                   "country": o["country"], "city": o["city"], "type": o["type"], "role": o["role"]}
+                                  for o in p["orgs"]][:40]})
     return {"projects": projects, "nodes": ring, "own": [p["acronym"] for p in projects if p["firm_in"]],
             "source": {"label": "CORDIS açık verisi (Avrupa Komisyonu)", "date": c["fetched"], "license": c["license"],
                        "datasets": c["sources"]},
-            "note": "" if projects else "Firmanın terimleriyle eşleşen, Türk katılımcılı H2020 / Horizon Europe projesi bulunamadı."}
+            "note": "" if projects else "Firmanın en az iki kavramıyla eşleşen, Türk katılımcılı H2020 / Horizon Europe projesi bulunamadı."}
 
 
 # ------------------------------------------------------------------ A4 Regülasyon radarı
@@ -346,6 +462,7 @@ def warm() -> None:
         pool()
         cordis()
         uni_profiles()
+        _firm_profiles()
         source_info()
         _arge_rows()
     except Exception:  # noqa: BLE001 — ısınma başarısızsa ilk istek aynı işi yapar

@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import time
 from collections import Counter, defaultdict
 from functools import lru_cache
@@ -19,7 +20,7 @@ from .config import PROJECT
 from .text import content_tokens, expand_bilingual, fold
 
 DATA = PROJECT / "data"
-SOURCE_LABELS = {"arge": "Ar-Ge Merkezi", "tasarim": "Tasarım Merkezi", "tskgv": "TSKGV", "teknopark": "Teknopark",
+SOURCE_LABELS = {"cordis": "AB projesi (CORDIS)", "arge": "Ar-Ge Merkezi", "tasarim": "Tasarım Merkezi", "tskgv": "TSKGV", "teknopark": "Teknopark",
                  "yonetim": "Teknopark yönetimi"}
 # 4691 sayılı kanunda TGB yönetici şirketinin görevleri; teknoparkın kendisini önermek için kullanılır
 PARK_ROLE = ("Teknoloji geliştirme bölgesi yönetici şirketi: teknoloji transferi, girişimcilik, kuluçka merkezi, "
@@ -137,6 +138,7 @@ def pool() -> tuple[list[dict], dict[str, float]]:
             {"area": c.get("area", ""), "project": c.get("project", ""), "about": c.get("description", "")},
             park=c.get("park"), website=c.get("website"),
             directory=c.get("detail_url") or c.get("source_url"))
+    _add_cordis(firms, add)
     out = []
     for key, f in firms.items():
         f["id"] = hashlib.sha1(key.encode()).hexdigest()[:12]
@@ -155,9 +157,61 @@ def pool() -> tuple[list[dict], dict[str, float]]:
     return out, idf
 
 
+def _cordis_name(raw: str) -> str:
+    """CORDIS kurum adı büyük harfli ve Türkçe harfsizdir: okunur biçime getirilir (harf düzeltmesi yapılmaz)."""
+    name = " ".join(w.capitalize() for w in raw.split())
+    name = re.sub(r"\s+(Anonim\s*S[ie]rketi|As|A\.s\.?)$", " A.Ş.", name)
+    return re.sub(r"\s+Limited\s*Sirketi$", " Ltd. Şti.", name).strip()
+
+
+def _add_cordis(firms: dict, add) -> None:
+    """AB projesine (H2020 / Horizon Europe) katılmış Türk kuruluşları — üniversiteler hariç — havuza eklenir.
+    Aynı firma başka kaynakta varsa birleşir: anahtar aynıysa ya da ilk ayırt edici kelimesi tek bir firmaya çıkıyorsa."""
+    path = DATA / "cordis_tr.json"
+    if not path.exists():
+        return
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return
+    provinces = sorted({c for f in firms.values() for c in f["cities"] if c}, key=lambda c: -len(fold(c)))
+    heads: dict[str, set[str]] = {}
+    for k in firms:
+        heads.setdefault(k.split()[0] if k else "", set()).add(k)
+
+    def province(city: str) -> str:
+        fc = f" {re.sub(r'[^0-9a-z]+', ' ', fold(city))} "
+        return next((c for c in provinces if f" {fold(c)} " in fc), "")
+
+    for p in raw.get("projects") or []:
+        titles = p.get("title", "")
+        for o in p.get("orgs") or []:
+            if o.get("country") != "TR" or o.get("type") == "HES" or not o.get("name"):
+                continue
+            name, key = o["name"], _key(o["name"])
+            if key not in firms:
+                head = key.split()[0] if key else ""
+                cand = heads.get(head, set())
+                pick = cand if len(cand) == 1 else {k for k in cand if k == head}  # "ASELSAN ELEKTRONIK…" → "Aselsan"
+                if len(head) >= 5 and len(pick) == 1:
+                    name = firms[next(iter(pick))]["name"]
+                else:
+                    name = _cordis_name(name)
+            new = _key(name) not in firms
+            # Başka kaynakta tanımı olan firmanın metnine proje başlığı eklenmez (profili proje diliyle bozulmasın);
+            # yalnız CORDIS'te olan kuruluşun tek tanımı katıldığı projelerin başlıklarıdır.
+            own = new or "cordis" in firms[_key(name)]["sources"] and not firms[_key(name)]["field_texts"].keys() - {"project"}
+            add(name, "cordis", province(o.get("city") or ""), titles if own else "", {"project": titles} if own else None,
+                cordis=f"https://cordis.europa.eu/project/id/{p['id']}")
+            if new and _key(name) in firms:
+                k = _key(name)
+                heads.setdefault(k.split()[0] if k else "", set()).add(k)
+
+
 # Kaynak önceliği: önce Ar-Ge ve Tasarım Merkezleri, sonra TSKGV, sonra teknopark firmaları ve yönetimleri
-TIER = {"arge": 0, "tasarim": 0, "tskgv": 1, "teknopark": 2, "yonetim": 3}
-TIER_LABELS = ["Ar-Ge ve Tasarım Merkezleri", "TSKGV şirketleri", "Teknopark ve teknokent firmaları", "Teknopark yönetimleri"]
+TIER = {"arge": 0, "tasarim": 0, "tskgv": 1, "teknopark": 2, "yonetim": 3, "cordis": 4}
+TIER_LABELS = ["Ar-Ge ve Tasarım Merkezleri", "TSKGV şirketleri", "Teknopark ve teknokent firmaları", "Teknopark yönetimleri",
+               "AB projesi yapmış kuruluşlar"]
 
 
 # Öneri temelleri. Firma tarafı: verideki alanlar; akademisyen tarafı: çalışma türleri.
@@ -187,7 +241,7 @@ def pub_kind(x: dict) -> str:
 
 
 def tier_of(sources: list[str]) -> int:
-    return min((TIER.get(s, 3) for s in sources), default=3)
+    return min((TIER.get(s, 4) for s in sources), default=4)
 
 
 def patent_text(p: dict) -> str:
@@ -229,11 +283,30 @@ def firm_by_id(firm_id: str) -> dict | None:
     return next((f for f in pool()[0] if f["id"] == firm_id), None)
 
 
+def _near(a: str, b: str) -> bool:
+    """En çok bir harf eklenmiş, silinmiş ya da değişmiş mi."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    i = 0
+    while i < min(len(a), len(b)) and a[i] == b[i]:
+        i += 1
+    return a[i + 1:] == b[i + 1:] or a[i:] == b[i + 1:] or a[i + 1:] == b[i:]
+
+
+def _fuzzy_name(words: list[str], name: list[str]) -> bool:
+    return all(any(n.startswith(w) or (len(w) >= 4 and (_near(w, n) or _near(w, n[:len(w)]))) for n in name) for w in words)
+
+
 def find_firms(q: str, city: str = "", limit: int = 40) -> list[dict]:
     q = fold(q)
     hits = [f for f in pool()[0] if (not q or q in fold(f["name"])) and (not city or city in f["cities"])]
     if not q and not city:
         return []
+    if q and not hits:  # yazım hatası: her kelime ad kelimesinin başı olmalı ya da en çok bir harf farklı ("eti maten")
+        words = q.split()
+        flat = q.replace(" ", "")
+        hits = [f for f in pool()[0] if (not city or city in f["cities"])
+                and (_fuzzy_name(words, fold(f["name"]).split()) or (len(flat) >= 5 and flat in fold(f["name"]).replace(" ", "")))]
     hits.sort(key=lambda f: (not fold(f["name"]).startswith(q) if q else 0, len(f["name"]) // 25 if q else 0,
                              tier_of(f["sources"]), not f["described"], len(f["name"])))
     return [firm_public(f) for f in hits[:limit]]

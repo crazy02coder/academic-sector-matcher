@@ -10,8 +10,8 @@
   const pct = s => Math.round(100 * (1 - Math.exp(-(s || 0) / 3)));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let S = {token: '', cities: [], gemini: false, epo: false, firms: 0, universities: 0};
-  const SOURCES = [['arge', 'Ar-Ge Merkezi'], ['tasarim', 'Tasarım Merkezi'], ['tskgv', 'TSKGV'], ['teknopark', 'Teknopark'], ['yonetim', 'Park yönetimi']];
-  const TIER_ICON = ['◆', '★', '▲', '■'];
+  const SOURCES = [['arge', 'Ar-Ge Merkezi'], ['tasarim', 'Tasarım Merkezi'], ['tskgv', 'TSKGV'], ['teknopark', 'Teknopark'], ['yonetim', 'Park yönetimi'], ['cordis', 'AB projesi (CORDIS)']];
+  const TIER_ICON = ['◆', '★', '▲', '■', '●'];
 
   async function api(path, body) {
     if (!S.token) await session();
@@ -53,7 +53,7 @@
   const scoreBtn = (s, attrs) => `<button type="button" class="score" ${attrs} title="Benzerlik ölç"><span class="ring" style="--p:${pct(s)}"><b>${pct(s)}</b></span><span class="score-cta">Benzerlik<br>ölç</span></button>`;
   const chips = (arr, cls = '') => (arr || []).map(t => `<span class="chip ${cls}">${esc(t)}</span>`).join('');
   const citySelect = (id, value = '', all = 'Tüm iller') => `<label class="select"><span>İl</span><select id="${id}"><option value="">${all}</option>${S.cities.map(c => `<option ${c === value ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
-  const sourceChips = id => `<div class="src-chips" id="${id}">${SOURCES.map(([k, l]) => `<label><input type="checkbox" value="${k}" ${k !== 'yonetim' ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
+  const sourceChips = id => `<div class="src-chips" id="${id}">${SOURCES.map(([k, l]) => `<label><input type="checkbox" value="${k}" ${k !== 'yonetim' && k !== 'cordis' ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
   const ACAD_BASIS = [['patent', 'Patent'], ['article', 'Makale'], ['proceeding', 'Bildiri'], ['book', 'Kitap'], ['thesis', 'Tez'], ['interest', 'İlgi alanları']];
   const FIRM_FIELDS = [['area', 'Çalışma alanı'], ['project', 'Projeler'], ['about', 'Hakkımızda'], ['sector', 'Sektör']];
   /** Öneri temeli seçimi (varsayılan: hepsi). Boş seçim gönderilirse sunucu hepsini kullanır. */
@@ -301,7 +301,7 @@
         const d = await api(`/api/firms/search?q=${encodeURIComponent(q)}&city=${encodeURIComponent(city)}`);
         let lastTier = -1;
         $('#fm-firms').innerHTML = d.items.length ? d.items.map((f, i) => {
-          const head = !q && f.tier !== lastTier ? `<p class="list-sep">${TIER_ICON[f.tier]} ${['Ar-Ge / Tasarım Merkezleri', 'TSKGV', 'Teknopark firmaları', 'Park yönetimleri'][f.tier]}</p>` : '';
+          const head = !q && f.tier !== lastTier ? `<p class="list-sep">${TIER_ICON[f.tier]} ${['Ar-Ge / Tasarım Merkezleri', 'TSKGV', 'Teknopark firmaları', 'Park yönetimleri', 'AB projesi yapmış kuruluşlar'][f.tier]}</p>` : '';
           lastTier = f.tier;
           return `${head}<button type="button" class="row" data-i="${i}">${logo('firm', f, 'sm')}<span><strong>${esc(f.name)}</strong><small>${esc(f.sources.join(' · '))}</small><small class="muted">${esc(f.cities.slice(0, 2).join(', '))}</small></span></button>`;
         }).join('') : '<p class="muted pad">Firma bulunamadı.</p>';
@@ -788,7 +788,56 @@
   /* Hareket kuralları: yalnız transform/opacity, 150–400 ms, en çok 40 ms kademe, aynı anda en çok 12 öğe.
      Veri hareketi beklemeden yerine yazılır; hareket yalnız süslemedir. prefers-reduced-motion'da hiç oynatılmaz. */
   const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const OEASE = 'cubic-bezier(.2,.8,.2,1)';
+  const OEASE = 'cubic-bezier(.2,.8,.2,1)', BOUNCE = 'cubic-bezier(.34,1.56,.64,1)';
+  /** Fareyi izleyen 3B eğim (yalnız fareli cihazda, azaltılmış harekette kapalı). */
+  function tilt(els, max = 5) {
+    if (calmMotion() || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    els.forEach(el => {
+      el.classList.add('tilt');
+      el.addEventListener('pointermove', e => {
+        if (el.classList.contains('zoomed')) return;
+        const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+        el.style.transform = `perspective(1000px) rotateX(${(-y * max).toFixed(2)}deg) rotateY(${(x * max).toFixed(2)}deg)`;
+      });
+      el.addEventListener('pointerleave', () => { el.style.transform = ''; });
+    });
+  }
+  /** Sahneyi yerinden büyüterek tam ekrana açar (FLIP); Esc, arka plan ya da düğme küçültür. */
+  const ICON_GROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  const ICON_SHRINK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  function zoomable(stage, label) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'zoom-btn'; btn.setAttribute('aria-pressed', 'false');
+    const paint = on => { btn.innerHTML = `${on ? ICON_SHRINK : ICON_GROW}<span>${on ? 'Küçült' : 'Büyüt'}</span>`; btn.setAttribute('aria-label', `${label}: ${on ? 'küçült' : 'büyüt'}`); btn.setAttribute('aria-pressed', on); };
+    paint(false); stage.appendChild(btn);
+    let ph = null, back = null;
+    const key = e => { if (e.key === 'Escape' && !$('#drawer.open')) toggle(false); };
+    function toggle(on) {
+      if (on === stage.classList.contains('zoomed')) return;
+      const r0 = stage.getBoundingClientRect();
+      stage.style.transform = '';
+      if (on) {
+        ph = document.createElement('div'); ph.className = 'zoom-ph'; ph.style.height = r0.height + 'px'; stage.before(ph);
+        back = document.createElement('div'); back.className = 'zoom-back'; back.onclick = () => toggle(false); document.body.appendChild(back);
+        stage.classList.add('zoomed'); document.addEventListener('keydown', key); document.body.classList.add('noscroll');
+        toast('info', label, 'Büyük görünüm. Esc ya da arka plana tıkla: küçült.', 2600);
+      } else {
+        stage.classList.remove('zoomed'); ph?.remove(); back?.remove(); ph = back = null;
+        document.removeEventListener('keydown', key); document.body.classList.remove('noscroll');
+      }
+      paint(on);
+      if (calmMotion()) return;
+      const r1 = stage.getBoundingClientRect();
+      stage.animate([{transformOrigin: 'top left', transform: `translate(${r0.left - r1.left}px, ${r0.top - r1.top}px) scale(${r0.width / r1.width}, ${r0.height / r1.height})`},
+        {transformOrigin: 'top left', transform: 'none'}], {duration: on ? 420 : 300, easing: on ? BOUNCE : OEASE});
+      if (back) back.animate([{opacity: 0}, {opacity: 1}], {duration: 260});
+    }
+    btn.onclick = e => { e.stopPropagation(); toggle(!stage.classList.contains('zoomed')); };
+    stage.addEventListener('click', e => { if (!stage.classList.contains('zoomed') && !e.target.closest('[data-city],.cs-node,button,a,.cs-hud')) toggle(true); });
+    return toggle;
+  }
+  /** Çekmece içeriği yaylanarak kayar. */
+  const drawerIn = () => play($$('#drawer .drawer-body > div > *').slice(0, 10), [{transform: 'translateX(26px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 320, step: 35, delay: 60, easing: BOUNCE});
   const MQ = [];  // planlanmış hareketlerin [başlangıç, bitiş] aralıkları; aynı anda 12'den fazlası çakışmaz
   function play(els, frames, {dur = 300, step = 32, delay = 0, easing = OEASE} = {}) {
     if (calmMotion()) return;
@@ -846,8 +895,16 @@
           <ellipse class="am-side" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" rx="${r}" ry="${ry}"/>
           <ellipse class="am-cap" cx="${c.x.toFixed(1)}" cy="${(c.y - h).toFixed(1)}" rx="${r}" ry="${ry}"/></g></g>`;
     };
-    const tags = d.cities.slice(0, 5).map(c => { const [lat, lon] = TR_XY[c.city] || []; if (lat === undefined) return ''; const [x, y] = mapXY(lat, lon), h = 5 + 168 * c.count / max, w = c.city.length * 6.6 + 18;
-      return `<g class="am-tag" style="transform-origin:${x.toFixed(1)}px ${(y - h - 12).toFixed(1)}px"><rect x="${(x - w / 2).toFixed(1)}" y="${(y - h - 30).toFixed(1)}" width="${w.toFixed(1)}" height="19" rx="9.5"/><text x="${x.toFixed(1)}" y="${(y - h - 17).toFixed(1)}">${esc(c.city)}</text></g>`; }).join('');
+    const placed = [];
+    const tags = d.cities.slice(0, 5).map(c => { const [lat, lon] = TR_XY[c.city] || []; if (lat === undefined) return null; const [x, y] = mapXY(lat, lon), h = 5 + 168 * c.count / max;
+      return {c, x, base: y - h, w: `${c.city} ${c.count.toLocaleString('tr')}`.length * 6.4 + 20}; }).filter(Boolean)
+      .sort((a, b) => b.base - a.base).map(t => {
+        let top = t.base - 30;
+        for (let moved = true; moved;) { moved = false; for (const o of placed) if (Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 4 && Math.abs(o.top - top) < 22) { top = o.top - 23; moved = true; } }
+        placed.push({x: t.x, w: t.w, top});
+        const lead = top + 19 < t.base - 2 ? `<line class="am-lead-line" x1="${t.x.toFixed(1)}" y1="${(top + 19).toFixed(1)}" x2="${t.x.toFixed(1)}" y2="${(t.base - 2).toFixed(1)}"/>` : '';
+        return `<g class="am-tag" style="transform-origin:${t.x.toFixed(1)}px ${(top + 19).toFixed(1)}px">${lead}<rect x="${(t.x - t.w / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${t.w.toFixed(1)}" height="19" rx="9.5"/><text x="${t.x.toFixed(1)}" y="${(top + 13).toFixed(1)}">${esc(t.c.city)} <tspan>${t.c.count.toLocaleString('tr')}</tspan></text></g>`;
+      }).join('');
     const list = (rows, cls = '') => rows.map(c => `<li class="${cls}"><button type="button" data-city="${esc(c.city)}"><span>${esc(c.city)}</span><b>${c.count.toLocaleString('tr')}</b><i style="--w:${(c.count / max).toFixed(3)}"></i></button></li>`).join('');
     return `<div class="am-info"><h4>Ar-Ge'nin haritası</h4>
         <p class="am-lead"><b>${d.total.toLocaleString('tr')}</b> firma, ${d.cities.length} ilde Ar-Ge ya da tasarım merkezi işletiyor.</p>
@@ -855,14 +912,16 @@
         ${d.cities.length > 7 ? `<button type="button" class="link-btn am-more" aria-expanded="false">Tüm iller (${d.cities.length}) ›</button>` : ''}
         <p class="am-note">${esc(d.note)} Bir ile tıkla, firmalarını aç.</p>
         ${srcLine([{label: d.source, date: d.date}])}</div>
-      <div class="am-stage"><svg viewBox="0 0 ${MAP.W} 360" role="group" aria-label="Türkiye: il başına Ar-Ge ve tasarım merkezi işleten firma sayısı">
+      <div class="am-stage"><svg viewBox="0 -30 ${MAP.W} 390" role="group" aria-label="Türkiye: il başına Ar-Ge ve tasarım merkezi işleten firma sayısı">
         <defs><linearGradient id="amTeal" x1="0" x2="1"><stop offset="0" stop-color="#2fb7a6"/><stop offset=".45" stop-color="#5fd0c0"/><stop offset="1" stop-color="#14897b"/></linearGradient>
           <linearGradient id="amBlue" x1="0" x2="1"><stop offset="0" stop-color="#2f74b8"/><stop offset=".45" stop-color="#5f9fd8"/><stop offset="1" stop-color="#245d98"/></linearGradient>
           <linearGradient id="amIndigo" x1="0" x2="1"><stop offset="0" stop-color="#2a2fc9"/><stop offset=".45" stop-color="#5157f0"/><stop offset="1" stop-color="#1e22a0"/></linearGradient>
-          <radialGradient id="amGlow"><stop offset="0" stop-color="#dfe6f5"/><stop offset="1" stop-color="#dfe6f5" stop-opacity="0"/></radialGradient></defs>
-        <ellipse cx="380" cy="${MAP.top + 70}" rx="380" ry="120" fill="url(#amGlow)"/>
+          <radialGradient id="amGlow"><stop offset="0" stop-color="#22d3ee" stop-opacity=".22"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></radialGradient>
+          <pattern id="amGrid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#7dd3fc" fill-opacity=".18"/></pattern></defs>
+        <rect x="-40" y="-30" width="${MAP.W + 80}" height="420" fill="url(#amGrid)"/>
+        <ellipse cx="380" cy="${MAP.top + 70}" rx="400" ry="130" fill="url(#amGlow)"/>
         <polygon class="am-slab-side" points="${side}"/><polygon class="am-slab" points="${outline}"/>
-        <g class="am-cols">${cols.map(col).join('')}</g><g class="am-rings"></g><g class="am-tags">${tags}</g></svg></div>`;
+        <g class="am-cols">${cols.map(col).join('')}</g><g class="am-rings"></g><g class="am-tags">${tags}</g><g class="am-tip" aria-hidden="true"></g></svg></div>`;
   }
   async function argeMap(box) {
     try { ARGE = ARGE || await api('/api/opportunities/map'); } catch (err) { box.innerHTML = `<p class="muted pad">Harita okunamadı: ${esc(err.message)}</p>`; return; }
@@ -877,9 +936,25 @@
     if (more) more.onclick = () => { const on = box.classList.toggle('all'); more.setAttribute('aria-expanded', on); more.textContent = on ? 'Daha az ›' : `Tüm iller (${ARGE.cities.length}) ›`; };
     // Sütunlar tabandan büyür (büyükten küçüğe), çubuklar soldan dolar, etiketler en son belirir
     const bodies = $$('.am-col', box).sort((a, b) => (ARGE.cities.findIndex(c => c.city === a.dataset.city)) - (ARGE.cities.findIndex(c => c.city === b.dataset.city))).map(g => $('.am-body', g));
-    play(bodies, [{transform: 'scaleY(0)', opacity: 0}, {transform: 'scaleY(1)', opacity: 1}], {dur: 360, step: 30});
-    play($$('.am-list li:not(.more) i', box), el => [{transform: 'scaleX(0)'}, {transform: `scaleX(${el.style.getPropertyValue('--w')})`}], {dur: 400, step: 40, delay: 80});
-    play($$('.am-tag', box), [{transform: 'translateY(6px) scale(.9)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 260, step: 40, delay: 520});
+    // Harita 3B eğimle yere iner; sütunlar yaylanarak yükselir; çubuklar dolar; etiketler zıplar
+    play([$('.am-stage svg', box)], [{transform: 'perspective(1100px) rotateX(42deg) scale(.9)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 400, easing: BOUNCE});
+    play(bodies, [{transform: 'scaleY(0)', opacity: 0}, {transform: 'scaleY(1)', opacity: 1}], {dur: 400, step: 24, delay: 120, easing: BOUNCE});
+    play($$('.am-list li:not(.more)', box), [{transform: 'translateX(-18px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 320, step: 35, easing: BOUNCE});
+    play($$('.am-list li:not(.more) i', box), el => [{transform: 'scaleX(0)'}, {transform: `scaleX(${el.style.getPropertyValue('--w')})`}], {dur: 400, step: 40, delay: 120, easing: BOUNCE});
+    play($$('.am-tag', box), [{transform: 'translateY(10px) scale(.6)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 360, step: 40, delay: 520, easing: BOUNCE});
+    tilt([$('.am-stage', box)], 8);
+    zoomable($('.am-stage', box), "Ar-Ge haritası");
+    // Sütunun üstüne gelince il ve sayı balonu; listedeki satır da yanar
+    const tip = $('.am-tip', box), byCity = Object.fromEntries(ARGE.cities.map(c => [c.city, c.count]));
+    const hover = city => {
+      $$('.am-list button', box).forEach(b => b.classList.toggle('lit', b.dataset.city === city));
+      if (!city || !TR_XY[city]) { tip.innerHTML = ''; return; }
+      const [x, y] = mapXY(...TR_XY[city]), h = 5 + 168 * (byCity[city] || 0) / (ARGE.cities[0]?.count || 1), txt = `${city} · ${(byCity[city] || 0).toLocaleString('tr')} firma · tıkla`, w = txt.length * 6.6 + 22;
+      tip.innerHTML = `<g style="transform-origin:${x.toFixed(1)}px ${(y - h - 8).toFixed(1)}px"><rect x="${(x - w / 2).toFixed(1)}" y="${(y - h - 36).toFixed(1)}" width="${w.toFixed(1)}" height="24" rx="12"/><text x="${x.toFixed(1)}" y="${(y - h - 20).toFixed(1)}">${esc(txt)}</text></g>`;
+      play([tip.firstChild], [{transform: 'translateY(8px) scale(.5)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 260, easing: BOUNCE});
+    };
+    $$('.am-col', box).forEach(g => { g.addEventListener('pointerenter', () => hover(g.dataset.city)); g.addEventListener('focus', () => hover(g.dataset.city)); g.addEventListener('pointerleave', () => hover(null)); g.addEventListener('blur', () => hover(null)); });
+    $$('.am-list button', box).forEach(b => { b.addEventListener('pointerenter', () => hover(b.dataset.city)); b.addEventListener('pointerleave', () => hover(null)); });
   }
   /** Haritada illeri yakar (konsorsiyum düğümü, tamamlayıcı üniversite). */
   function mapHot(cities) {
@@ -888,7 +963,7 @@
     const list = [...new Set((cities || []).map(province).filter(Boolean))];
     g.innerHTML = list.map(c => { const [x, y] = mapXY(...TR_XY[c]); return `<g class="am-ring" style="transform-origin:${x.toFixed(1)}px ${y.toFixed(1)}px"><ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="13" ry="6"/></g>`; }).join('');
     list.forEach(c => $(`#argemap .am-col[data-city="${CSS.escape(c)}"]`)?.classList.add('hot'));
-    play($$('.am-ring', g), [{transform: 'scale(.4)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 300, step: 40});
+    play($$('.am-ring', g), [{transform: 'scale(.2)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 360, step: 40, easing: BOUNCE});
     const live = $('#opps-live'); if (live) live.textContent = list.length ? `Haritada vurgulanan il: ${list.join(', ')}` : '';
   }
   async function openCity(city) {
@@ -897,7 +972,7 @@
     const body = $('#drawer .drawer-body'); if (!body) return;
     body.innerHTML = `${srcLine([{label: d.source, date: d.date}])}<div class="list">${d.items.map((f, i) => `<button type="button" class="row" data-i="${i}">${logo('firm', f, 'sm')}<span><strong>${esc(f.name)}</strong><small>${esc(f.sources.join(' · '))}</small><small class="muted">${esc(f.sectors.join(', '))}</small></span></button>`).join('') || '<p class="muted">Bulunamadı.</p>'}</div>`;
     $$('.row', body).forEach(b => b.onclick = () => { closeDrawer(); openFirm(d.items[b.dataset.i].id); window.scrollTo({top: 0, behavior: calmMotion() ? 'auto' : 'smooth'}); });
-    play($$('.row', body).slice(0, 12), [{transform: 'translateX(14px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 240, step: 30});
+    play($$('.row', body).slice(0, 12), [{transform: 'translateX(24px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 320, step: 30, easing: BOUNCE});
   }
 
   /* ------------------------------------------------------------ bölüm iskeleti ve segmentli seçici */
@@ -921,7 +996,8 @@
       const body = $('#opp-body'); body.setAttribute('aria-labelledby', b.id);
       if (shown++) MQ.length = 0;  // önceki sekmenin planlı hareketleri yenilerini bekletmesin
       mapHot([]);
-      if (k === 'lab') { body.innerHTML = labHTML(); return; }
+      if (k === 'lab') { body.innerHTML = labHTML(); play([body.firstElementChild], [{transform: 'scale(.92)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 320, easing: BOUNCE}); return; }
+      const fresh = !cache[k];
       if (!cache[k]) {
         body.innerHTML = skeleton(4);
         try { cache[k] = await api(`/api/firms/${f.id}/opportunities/${k}`); }
@@ -929,6 +1005,13 @@
       }
       if (my !== seq || b.getAttribute('aria-selected') !== 'true') return;
       ({consortium: renderConsortium, complement: renderComplement, regulation: renderRegulation})[k](body, cache[k], f);
+      play([body], [{transform: 'translateY(12px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 280, easing: BOUNCE});
+      if (fresh) {
+        const c = cache[k], msg = {consortium: () => c.projects.length ? `${c.projects.length} benzer AB projesi, ${c.nodes.length} kurum bulundu.` : 'Benzer AB projesi bulunamadı.',
+          complement: () => c.items.length ? `${c.items.length} firma–üniversite üçlüsü bulundu.` : 'Tamamlayıcı firma bulunamadı.',
+          regulation: () => c.matched ? `${c.matched} düzenleme firmanla eşleşti.` : 'Eşleşen düzenleme yok; tümü listelendi.'}[k]();
+        toast(/bulunamad|yok/.test(msg) ? 'warn' : 'success', b.textContent, msg, 2600);
+      }
     };
     tabs.forEach((t, i) => {
       t.onclick = () => show(t.dataset.k);
@@ -946,30 +1029,67 @@
     <p class="muted small">Elle arama: ${link('https://asist.turkak.org.tr/tr/accreditation/accreditationagencysearch', 'TÜRKAK kuruluş arama')}</p></div>`;
 
   /* ------------------------------------------------------------ A2 Konsorsiyum (CORDIS) */
+  const progName = p => p.programme === 'HORIZON' ? 'Horizon Europe' : 'H2020';
+  const yrs = p => `${(p.start || '').slice(0, 4)}–${(p.end || '').slice(0, 4)}`;
+  const ROLE = {coordinator: 'Koordinatör', participant: 'Ortak', partner: 'Ortak', thirdparty: 'Üçüncü taraf', associatedpartner: 'İlişkili ortak'};
+  const OTYPE = {HES: 'Üniversite', REC: 'Araştırma kurumu', PRC: 'Firma', PUB: 'Kamu', OTH: 'Diğer'};
+  /** Proje ayrıntısı: özet, konu etiketleri, tüm katılımcılar (CORDIS). */
+  function openProject(p, d) {
+    const orgs = p.orgs || [], tr = orgs.filter(o => o.country === 'TR'), other = orgs.filter(o => o.country !== 'TR');
+    const org = o => `<li class="pd-org ${o.country === 'TR' ? 'tr' : ''}"><span class="pd-cc">${esc(o.country || '—')}</span><span><b>${esc(o.name)}</b><small>${esc([OTYPE[o.type] || o.type, o.city].filter(Boolean).join(' · '))}</small></span>${o.role === 'coordinator' ? '<span class="badge gold">Koordinatör</span>' : `<span class="muted small">${esc(ROLE[o.role] || o.role || '')}</span>`}</li>`;
+    openDrawer(p.acronym || p.id, `${progName(p)} · ${yrs(p)}`, `<div class="pd">
+      <p class="pd-title">${esc(p.title)}</p>
+      <div class="pd-meta"><span class="badge">${progName(p)}</span>${p.status ? `<span class="badge ${p.status === 'SIGNED' ? 'teal' : ''}">${p.status === 'SIGNED' ? 'Sürüyor' : p.status === 'CLOSED' ? 'Bitti' : esc(p.status)}</span>` : ''}${p.firm_in ? '<span class="badge gold">Bu firma yer aldı</span>' : ''}<span class="muted small">${esc(trDate(p.start))} – ${esc(trDate(p.end))}</span></div>
+      ${p.matched.length ? `<section><h5>Neden çıktı?</h5><p class="small">Firmanın terimleri bu projede geçiyor:</p><div class="chips">${chips(p.matched, 'hit')}</div></section>` : ''}
+      <section><h5>Özet</h5><p class="small pd-obj">${p.objective ? esc(p.objective) + (p.objective.length >= 500 ? '…' : '') : '<span class="muted">CORDIS kaydında özet yok.</span>'}</p>${p.objective?.length >= 500 ? '<p class="muted small">CORDIS özetinin ilk 500 karakteri; tamamı kaynakta.</p>' : ''}</section>
+      ${p.scivoc?.length ? `<section><h5>Konu etiketleri (EuroSciVoc)</h5><div class="chips">${chips(p.scivoc, 'ghost')}</div></section>` : ''}
+      <section><h5>Türk katılımcılar <span class="count">${tr.length}</span></h5><ul class="pd-orgs">${tr.map(org).join('') || '<li class="muted small">Bulunamadı.</li>'}</ul></section>
+      <section><h5>Yabancı ortaklar <span class="count">${other.length}</span></h5><ul class="pd-orgs">${other.map(org).join('') || '<li class="muted small">Bulunamadı.</li>'}</ul>${orgs.length >= 40 ? '<p class="muted small">İlk 40 katılımcı; tamamı kaynakta.</p>' : ''}</section>
+      ${srcLine([{label: 'CORDIS proje sayfası', url: p.url, date: d.source.date}])}</div>`);
+    drawerIn();
+  }
   function renderConsortium(body, d, f) {
     if (!d.projects.length) { body.innerHTML = `<div class="op-empty"><h4>Bulunamadı</h4><p>${esc(d.note)}</p></div>`; return; }
-    const W = 640, H = 500, cx = W / 2, cy = H / 2, R = 178;
+    // Geniş tuval: etiketler kenarda kesilmez. Düğümler yarım adım kaydırılır; tepede/dipte üst üste binmez.
+    const W = 1000, H = 560, cx = W / 2, cy = H / 2 - 8, R = 196, N = d.nodes.length;
     const P = Object.fromEntries(d.projects.map(p => [p.id, p]));
-    const nodes = d.nodes.map(n => ({...n, px: cx + n.x * R, py: cy + n.y * R}));
+    const nodes = d.nodes.map((n, i) => { const a = -Math.PI / 2 + 2 * Math.PI * (i + .5) / N; return {...n, a, px: cx + Math.cos(a) * R, py: cy + Math.sin(a) * R}; });
     const short = (s, n = 24) => s.length > n ? s.slice(0, n - 1) + '…' : s;
-    const edge = n => { const len = Math.ceil(Math.hypot(n.px - cx, n.py - cy)); return `<line class="cs-edge ${n.kind}" x1="${cx}" y1="${cy}" x2="${n.px.toFixed(1)}" y2="${n.py.toFixed(1)}" data-len="${len}" style="stroke-dasharray:${len}px"/>`; };
-    const node = (n, i) => { const r = 7 + Math.min(n.projects.length, 6) * 1.6, right = n.x >= 0, lx = n.px + (right ? 1 : -1) * (r + 6);
+    const edge = (n, i) => { const len = Math.ceil(Math.hypot(n.px - cx, n.py - cy)); return `<line class="cs-edge ${n.kind}" data-i="${i}" x1="${cx}" y1="${cy}" x2="${n.px.toFixed(1)}" y2="${n.py.toFixed(1)}" data-len="${len}" style="stroke-dasharray:${len}px"/>`; };
+    const node = (n, i) => {
+      const r = 7 + Math.min(n.projects.length, 6) * 1.6, c = Math.cos(n.a), s = Math.sin(n.a);
+      const side = c > .3 ? 'start' : c < -.3 ? 'end' : 'middle';
+      const lx = n.px + c * (r + 7), ly = n.py + s * (r + (side === 'middle' ? 13 : 7)) + 4;
       return `<g class="cs-node ${n.kind}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(n.name)}, ${n.kind === 'tr' ? esc(n.city || 'Türkiye') : esc(n.country)}: ${n.projects.length} proje. Projeleri aç." style="transform-origin:${n.px.toFixed(1)}px ${n.py.toFixed(1)}px">
-        <title>${esc(n.name)} · ${n.projects.length} proje</title><circle cx="${n.px.toFixed(1)}" cy="${n.py.toFixed(1)}" r="${r.toFixed(1)}"/>
-        <text x="${lx.toFixed(1)}" y="${(n.py + 4).toFixed(1)}" text-anchor="${right ? 'start' : 'end'}">${esc(short(n.name))}${n.kind === 'eu' ? ` · ${esc(n.country)}` : ''}</text></g>`; };
-    const projCard = (p, i) => `<article class="cs-proj" style="--i:${i}"><header><b>${esc(p.acronym || p.id)}</b><span class="badge">${p.programme === 'HORIZON' ? 'Horizon Europe' : 'H2020'}</span><span class="muted small">${esc((p.start || '').slice(0, 4))}–${esc((p.end || '').slice(0, 4))}</span>${p.firm_in ? '<span class="badge gold">Bu firma yer aldı</span>' : ''}</header>
+        <title>${esc(n.name)} · ${n.projects.length} proje</title><circle class="cs-halo" cx="${n.px.toFixed(1)}" cy="${n.py.toFixed(1)}" r="${(r + 6).toFixed(1)}"/><circle cx="${n.px.toFixed(1)}" cy="${n.py.toFixed(1)}" r="${r.toFixed(1)}"/>
+        <text x="${n.px.toFixed(1)}" y="${(n.py + 3.5).toFixed(1)}" class="cs-n">${n.projects.length}</text>
+        <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${side}" class="cs-label">${esc(short(n.name))}${n.kind === 'eu' ? ` · ${esc(n.country)}` : ''}</text></g>`;
+    };
+    const projCard = (p, i) => `<article class="cs-proj" data-id="${esc(p.id)}" style="--i:${i}"><header><b>${esc(p.acronym || p.id)}</b><span class="badge">${progName(p)}</span><span class="muted small">${esc(yrs(p))}</span>${p.firm_in ? '<span class="badge gold">Bu firma yer aldı</span>' : ''}</header>
       <p>${esc(p.title)}</p>${p.matched.length ? `<div class="chips">${chips(p.matched, 'hit')}</div>` : ''}
-      <p class="muted small">${p.tr.length ? `${esc(p.tr.slice(0, 3).join(', '))}${p.partners.length ? ` ve ${esc(p.partners.slice(0, 3).join(', '))}` : ''} benzer projelerde birlikte çalışmış.` : ''}</p>
-      ${srcLine([{label: 'CORDIS', url: p.url, date: d.source.date}])}</article>`;
+      <p class="muted small">${p.tr.length ? `${esc(p.tr.slice(0, 3).join(', '))}${p.partners.length ? ` ve ${esc(p.partners.slice(0, 3).join(', '))}` : ''} bu projede birlikte çalışmış.` : ''}</p>
+      <footer>${srcLine([{label: 'CORDIS', url: p.url, date: d.source.date}])}<button type="button" class="more-btn" aria-label="${esc(p.acronym || p.id)} ayrıntısı">Ayrıntı <span aria-hidden="true">›</span></button></footer></article>`;
+    const wireCards = root => $$('.cs-proj', root).forEach(a => {
+      const go = () => openProject(P[a.dataset.id], d);
+      $('.more-btn', a).onclick = e => { e.stopPropagation(); go(); };
+      a.onclick = e => { if (!e.target.closest('a,button')) go(); };
+    });
     body.innerHTML = `${d.own.length ? `<p class="op-flag">Bu firma ${esc(d.own.slice(0, 3).join(', '))} projesinde yer aldı.</p>` : ''}
-      <div class="cs-grid"><div class="cs-stage"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Firma ortada; benzer AB projelerindeki Türk üniversiteleri ve Avrupalı ortaklar halkada">
-          <circle class="cs-orbit" cx="${cx}" cy="${cy}" r="${R}"/>${nodes.map(edge).join('')}
-          <g class="cs-core" style="transform-origin:${cx}px ${cy}px"><circle cx="${cx}" cy="${cy}" r="34"/><text x="${cx}" y="${cy + 4}">${esc(short(f.name, 14))}</text></g>
+      <div class="cs-grid"><div class="cs-stage"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Firma ortada; benzer AB projelerindeki Türk üniversiteleri ve yabancı ortaklar halkada">
+          <defs><radialGradient id="csCore" cx=".35" cy=".3"><stop offset="0" stop-color="#6f8cff"/><stop offset="1" stop-color="#1c34b0"/></radialGradient>
+            <radialGradient id="csTr" cx=".35" cy=".3"><stop offset="0" stop-color="#5fe0cf"/><stop offset="1" stop-color="#0b7f72"/></radialGradient>
+            <radialGradient id="csEu" cx=".35" cy=".3"><stop offset="0" stop-color="#9ab0ff"/><stop offset="1" stop-color="#3a52c9"/></radialGradient></defs>
+          <ellipse class="cs-floor" cx="${cx}" cy="${cy + R + 28}" rx="${R * 1.05}" ry="18"/>
+          <circle class="cs-orbit" cx="${cx}" cy="${cy}" r="${R}"/><circle class="cs-orbit in" cx="${cx}" cy="${cy}" r="${R * .55}"/>${nodes.map(edge).join('')}
+          <g class="cs-core" style="transform-origin:${cx}px ${cy}px"><circle cx="${cx}" cy="${cy}" r="40"/><text x="${cx}" y="${cy + 4}">${esc(short(f.name, 14))}</text></g>
           ${nodes.map(node).join('')}</svg>
-          <p class="cs-legend"><span class="tr"></span>Türk üniversitesi <span class="eu"></span>Avrupalı ortak <span class="muted">· düğüm büyüklüğü = eşleşen proje sayısı</span></p></div>
+          <div class="cs-hud" aria-live="polite"><b>${esc(f.name)}</b><span>${d.projects.length} benzer AB projesi · ${nodes.filter(n => n.kind === 'tr').length} Türk üniversitesi · ${nodes.filter(n => n.kind === 'eu').length} yabancı ortak</span><small>Bir kuruma tıkla</small></div>
+          <p class="cs-legend"><span class="tr"></span>Türk üniversitesi <span class="eu"></span>Yabancı ortak <span class="muted">· içindeki sayı = eşleşen proje · tıkla, projelerini aç</span></p></div>
         <aside class="cs-side" aria-live="polite"><h4>Firma terimleriyle eşleşen projeler <span class="count">${d.projects.length}</span></h4><div class="cs-list">${d.projects.map(projCard).join('')}</div></aside></div>
       <p class="op-src muted">Açık çağrı önerilmez; geçmiş ve süren H2020 / Horizon Europe projeleri gösterilir. ${srcLine([{label: d.source.label, url: 'https://cordis.europa.eu/projects', date: d.source.date}, d.source.license?.url ? {label: 'Lisans: ' + d.source.license.name, url: d.source.license.url, date: d.source.date} : null])}</p>`;
-    const side = $('.cs-side', body), svg = $('svg', body);
+    const side = $('.cs-side', body), svg = $('svg', body), stage = $('.cs-stage', body), hud = $('.cs-hud', body);
+    wireCards(side);
+    const light = i => { svg.classList.toggle('hovering', i !== null); $$('.cs-edge', svg).forEach(l => l.classList.toggle('lit', +l.dataset.i === i)); };
     const select = i => {
       const n = nodes[i];
       $$('.cs-node', svg).forEach(g => g.classList.toggle('on', +g.dataset.i === i));
@@ -978,77 +1098,154 @@
       side.innerHTML = `<button type="button" class="link-btn cs-back">‹ Tüm projeler</button><h4>${esc(n.name)} <span class="count">${n.projects.length}</span></h4>
         <p class="muted small">${n.kind === 'tr' ? esc(n.city || 'Türkiye') : esc(n.city ? `${n.city}, ${n.country}` : n.country)}${shared.size ? ` · Birlikte çalıştıkları: ${esc([...shared].slice(0, 5).join(', '))}` : ''}</p>
         <div class="cs-list">${n.projects.map(id => P[id]).filter(Boolean).map(projCard).join('')}</div>`;
+      wireCards(side);
       $('.cs-back', side).onclick = () => { renderConsortium(body, d, f); };
-      play([side], [{transform: 'translateX(24px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 280});
+      play([side], [{transform: 'translateX(28px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 320, easing: BOUNCE});
+      play($$('.cs-proj', side).slice(0, 8), [{transform: 'translateY(14px) scale(.96)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 300, step: 35, delay: 60, easing: BOUNCE});
+      play([$(`.cs-node[data-i="${i}"]`, svg)], [{transform: 'scale(1)'}, {transform: 'scale(1.35)'}, {transform: 'scale(1)'}], {dur: 360, easing: BOUNCE});
       if (n.kind === 'tr') mapHot([n.city]); else mapHot([]);
+      hud.innerHTML = `<b>${esc(n.name)}</b><span>${esc(n.kind === 'tr' ? n.city || 'Türkiye' : [n.city, n.country].filter(Boolean).join(', '))} · ${n.projects.length} proje${shared.size ? ` · ${shared.size} ortakla` : ''}</span><button type="button" class="more-btn">Projelerini gör <span aria-hidden="true">↓</span></button>`;
+      $('button', hud).onclick = () => { if (stage.classList.contains('zoomed')) zoom(false); side.scrollIntoView({behavior: calmMotion() ? 'auto' : 'smooth', block: 'start'}); };
+      play([hud], [{transform: 'translateY(-10px) scale(.9)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 320, easing: BOUNCE});
+      toast('success', n.name, `${n.projects.length} proje listelendi.`, 2200);
     };
     $$('.cs-node', svg).forEach(g => {
-      g.addEventListener('click', () => select(+g.dataset.i));
-      g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(+g.dataset.i); } });
+      const i = +g.dataset.i;
+      g.addEventListener('click', () => select(i));
+      g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i); } });
+      g.addEventListener('pointerenter', () => light(i)); g.addEventListener('pointerleave', () => light(null));
+      g.addEventListener('focus', () => light(i)); g.addEventListener('blur', () => light(null));
     });
-    // Firma ortada belirir; kenarlar merkezden düğümlere çizilir (stroke-dashoffset). Düğümler ve liste beklemeden görünür.
-    play([$('.cs-core', svg)], [{transform: 'scale(.6)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 240});
-    play($$('.cs-edge', svg), el => [{strokeDashoffset: `${el.dataset.len}px`}, {strokeDashoffset: '0px'}], {dur: 380, step: 32, delay: 120});
+    // Sahne 3B eğimle iner; firma ortada zıplar; kenarlar merkezden çizilir; düğümler yaylanarak belirir.
+    play([svg], [{transform: 'perspective(900px) rotateX(38deg) scale(.9)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 400, easing: BOUNCE});
+    play([$('.cs-core', svg)], [{transform: 'scale(.3)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 380, delay: 80, easing: BOUNCE});
+    play($$('.cs-edge', svg), el => [{strokeDashoffset: `${el.dataset.len}px`}, {strokeDashoffset: '0px'}], {dur: 360, step: 24, delay: 160});
+    play($$('.cs-node', svg), [{transform: 'scale(0)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 360, step: 26, delay: 260, easing: BOUNCE});
+    play($$('.cs-proj', side).slice(0, 6), [{transform: 'perspective(700px) rotateX(-24deg) translateY(12px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 340, step: 40, delay: 120, easing: BOUNCE});
+    tilt([stage], 5);
+    const zoom = zoomable(stage, 'Konsorsiyum ağı');
+    play([hud], [{transform: 'translateY(-10px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 320, delay: 300, easing: BOUNCE});
     mapHot(nodes.filter(n => n.kind === 'tr').map(n => n.city));
   }
 
   /* ------------------------------------------------------------ A1 Tamamlayıcı firma */
+  /** Üçlü ayrıntısı: A'nın terimleri, üniversitenin patent/proje kanıtı, B firması. */
+  function openTrio(x, d) {
+    const e = x.evidence, u = x.university, b = x.b;
+    const pat = p => `<li><span class="pat-year">${esc(p.year || '')}</span><span>${link(p.url, p.title || 'Patent')}${p.inventors?.length ? `<small>Buluş sahipleri: ${esc(p.inventors.join(', '))}</small>` : ''}${p.hit?.length ? `<span class="chips">${chips(p.hit, 'hit')}</span>` : ''}</span></li>`;
+    const prj = p => `<li><span class="pat-year">${esc((p.start || '').slice(0, 4))}</span><span>${link(p.url, p.acronym || 'CORDIS')} <small>${esc(p.title)}</small>${p.hit?.length ? `<span class="chips">${chips(p.hit, 'hit')}</span>` : ''}</span></li>`;
+    openDrawer(`${d.a.name} + ${b.name}`, `ORTAK ÜNİVERSİTE: ${u.name}`, `<div class="td">
+      <ol class="td-chain">
+        <li class="td-a"><b>A</b><div><strong>${esc(d.a.name)}</strong><small>${esc(d.a.sectors.join(', ') || d.a.sources.join(' · '))}</small><p class="small">Üniversiteyle ortak terimleri:</p><div class="chips">${chips(x.a_terms, 'hit')}</div></div></li>
+        <li class="td-u"><b>Ü</b><div><strong>${esc(u.name)}</strong><small>${esc(u.city || '')}</small>${u.website ? `<p class="small">${link(u.website, 'Web sitesi')}</p>` : ''}
+          ${e.teacher ? `<p class="small"><span class="muted">Konuya en yakın buluş sahibi:</span> <b>${esc(e.teacher)}</b></p>` : ''}
+          ${(e.patents || []).length ? `<h5>Patentleri</h5><ul class="td-list">${e.patents.map(pat).join('')}</ul>` : e.patent ? `<h5>Patenti</h5><ul class="td-list">${pat(e.patent)}</ul>` : ''}
+          ${e.projects.length ? `<h5>AB projeleri</h5><ul class="td-list">${e.projects.map(prj).join('')}</ul>` : ''}
+          ${!e.patent && !e.projects.length ? '<p class="muted small">Patent ya da proje kanıtı bulunamadı.</p>' : ''}</div></li>
+        <li class="td-b"><b>B</b><div><strong>${esc(b.name)}</strong><small>${esc([b.sectors.join(', '), b.cities.slice(0, 3).join(', ')].filter(Boolean).join(' · '))}</small>
+          ${b.summary ? `<p class="small">${esc(b.summary)}</p>` : ''}${b.website ? `<p class="small">${link(b.website, 'Web sitesi')}</p>` : ''}
+          <p class="small">Üniversiteyle ortak terimleri:</p><div class="chips">${chips(x.b_terms, 'hit')}${x.same_city ? '<span class="badge teal">Aynı il</span>' : ''}</div>
+          <button type="button" class="btn td-open">${esc(b.name)} sayfasını aç ›</button></div></li></ol>
+      <section><h5>Neden bu üçlü?</h5><p class="small">A ve B farklı sektörde; ikisi de bu üniversitenin patent ve proje terimleriyle örtüşüyor. ${x.shared.length ? 'Üçünde de geçen terimler:' : ''}</p>${x.shared.length ? `<div class="chips">${chips(x.shared, 'ghost')}</div>` : ''}</section>
+      ${srcLine([...b.sources_info, ...e.sources])}</div>`);
+    $('#drawer .td-open').onclick = () => { closeDrawer(); openFirm(b.id); window.scrollTo({top: 0, behavior: calmMotion() ? 'auto' : 'smooth'}); };
+    drawerIn();
+    play($$('#drawer .td-chain > li > b'), [{transform: 'scale(0) rotate(-90deg)'}, {transform: 'none'}], {dur: 380, step: 40, delay: 120, easing: BOUNCE});
+    mapHot([u.city, ...b.cities.slice(0, 1)]);
+  }
   function renderComplement(body, d, f) {
     if (!d.items.length) { body.innerHTML = `<div class="op-empty"><h4>Bulunamadı</h4><p>${esc(d.note)}</p></div>`; return; }
     const ev = x => { const e = x.evidence; return `${e.teacher ? `<p class="tr-teacher"><span>Buluş sahibi</span> ${esc(e.teacher)}</p>` : ''}
-      ${e.patent ? `<p class="small"><span class="pat-year">${esc(e.patent.year || '')}</span>${link(e.patent.url, e.patent.title || 'Patent')}</p>` : ''}
-      ${e.projects.map(p => `<p class="small">${link(p.url, p.acronym || 'CORDIS')} <span class="muted">${esc(p.title)}</span></p>`).join('')}`; };
-    body.innerHTML = `<p class="hint op-hint">Farklı sektörden, aynı üniversite profiline uyan firmalar: A (bu firma) — üniversite — B. Aynı ildekiler önce; puan ortak terimlerin ağırlığıyla.</p>
+      ${e.patent ? `<p class="small"><span class="pat-year">${esc(e.patent.year || '')}</span>${esc(e.patent.title || 'Patent')}</p>` : ''}
+      ${e.projects.slice(0, 1).map(p => `<p class="small"><b>${esc(p.acronym || 'CORDIS')}</b> <span class="muted">${esc(p.title)}</span></p>`).join('')}`; };
+    body.innerHTML = `<p class="hint op-hint">Farklı sektörden, aynı üniversite profiline uyan firmalar: A (bu firma) — üniversite — B. Aynı ildekiler önce; puan ortak terimlerin ağırlığıyla. Karta tıkla, ayrıntıyı aç.</p>
       <div class="trios">${d.items.map((x, i) => `<article class="trio" data-i="${i}">
         <div class="trio-end trio-a">${logo('firm', d.a, 'sm')}<div><strong>${esc(d.a.name)}</strong><small>${esc(d.a.sectors.join(', ') || d.a.sources.join(' · '))}</small><div class="chips">${chips(x.a_terms.slice(0, 3), 'hit')}</div></div></div>
-        <button type="button" class="trio-mid" aria-label="${esc(x.university.name)}: haritada göster">${logo('university', x.university, 'sm')}<div><strong>${esc(x.university.name)}</strong><small>${esc(x.university.city)}</small>${ev(x)}</div></button>
+        <div class="trio-mid">${logo('university', x.university, 'sm')}<div><strong>${esc(x.university.name)}</strong><small>${esc(x.university.city)}</small>${ev(x)}</div></div>
         <div class="trio-end trio-b">${logo('firm', x.b, 'sm')}<div><strong>${esc(x.b.name)}</strong><small>${esc([x.b.sectors.join(', '), x.b.cities.slice(0, 2).join(', ')].filter(Boolean).join(' · '))}</small><div class="chips">${chips(x.b_terms.slice(0, 3), 'hit')}${x.same_city ? '<span class="badge teal">Aynı il</span>' : ''}</div></div></div>
         <footer><span>Gerekçe:</span> ${x.shared.length ? `ortak terimler ${chips(x.shared, 'ghost')}` : `A ↔ üniversite: ${esc(x.a_terms.slice(0, 3).join(', '))} · B ↔ üniversite: ${esc(x.b_terms.slice(0, 3).join(', '))}`}
-          ${srcLine([...x.b.sources_info, ...x.evidence.sources])}</footer></article>`).join('')}</div>`;
-    $$('.trio', body).forEach(t => { const x = d.items[t.dataset.i]; $('.trio-mid', t).onclick = () => { mapHot([x.university.city, ...x.b.cities.slice(0, 1)]); $$('.trio', body).forEach(o => o.classList.toggle('on', o === t)); }; });
-    // A ve B kartları üniversiteye doğru kayarak bağlanır
-    const trios = $$('.trio', body).slice(0, 12);
-    play(trios.map(t => $('.trio-a', t)), [{transform: 'translateX(-28px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 340, step: 40});
-    play(trios.map(t => $('.trio-b', t)), [{transform: 'translateX(28px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 340, step: 40});
+          <button type="button" class="more-btn" aria-label="${esc(x.b.name)} üçlüsünün ayrıntısı">Ayrıntı <span aria-hidden="true">›</span></button></footer></article>`).join('')}</div>`;
+    $$('.trio', body).forEach(t => {
+      const x = d.items[t.dataset.i], go = () => { $$('.trio', body).forEach(o => o.classList.toggle('on', o === t)); openTrio(x, d); };
+      $('.more-btn', t).onclick = e => { e.stopPropagation(); go(); };
+      t.onclick = e => { if (!e.target.closest('a,button')) go(); };
+      t.addEventListener('pointerenter', () => mapHot([x.university.city, ...x.b.cities.slice(0, 1)]));
+    });
+    // A ve B üniversiteye doğru yaylanarak kayar; ortadaki üniversite zıplayarak belirir
+    const trios = $$('.trio', body).slice(0, 8);
+    play(trios, [{transform: 'perspective(800px) rotateX(-20deg) translateY(16px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 360, step: 40, easing: BOUNCE});
+    play(trios.map(t => $('.trio-a', t)), [{transform: 'translateX(-40px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 380, step: 40, delay: 80, easing: BOUNCE});
+    play(trios.map(t => $('.trio-b', t)), [{transform: 'translateX(40px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 380, step: 40, delay: 80, easing: BOUNCE});
+    play(trios.map(t => $('.trio-mid', t)), [{transform: 'scale(.6)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 380, step: 40, delay: 160, easing: BOUNCE});
+    tilt($$('.trio', body), 4);
   }
 
   /* ------------------------------------------------------------ A4 Regülasyon radarı */
+  const DAY = 864e5, todayMs = () => new Date(new Date().toISOString().slice(0, 10)).getTime(), dms = s => new Date(s + 'T00:00:00Z').getTime();
+  const left = v => { const n = Math.ceil((v - todayMs()) / DAY); return n > 0 ? `${n.toLocaleString('tr')} gün kaldı` : n === 0 ? 'bugün' : 'yürürlükte'; };
+  /** Düzenleme ayrıntısı: tüm tarihler, neden eşleşti, kaynak. */
+  function openReg(r, d) {
+    const today = todayMs();
+    const ms = r.milestones.map(m => ({...m, v: m.date ? dms(m.date) : null})).sort((a, b) => (a.v ?? 9e15) - (b.v ?? 9e15));
+    const why = r.match
+      ? `${r.matched_sectors.length ? `Firmanın sektörü: <b>${esc(r.matched_sectors.join(', '))}</b>. ` : ''}${r.matched_terms.length ? `Firma metninde geçen tetikleyici terimler: ${chips(r.matched_terms, 'hit')}` : ''}`
+      : 'Firmanın sektörü ya da terimleri bu düzenlemeyle eşleşmedi; genel bilgi olarak listeleniyor.';
+    openDrawer(r.short, r.act, `<div class="rd">
+      <p class="pd-title">${esc(r.title)}</p>
+      <section><h5>Ne istiyor?</h5><p class="small">${esc(r.summary)}</p></section>
+      <section><h5>Neden size?</h5><p class="small">${why}</p></section>
+      <section><h5>Tarihler</h5><ol class="rd-ms">${ms.map(m => `<li class="${m.v === null ? 'nodate' : m.v < today ? 'past' : 'next'}"><i aria-hidden="true"></i><div>${m.v !== null ? `<time datetime="${esc(m.date)}">${esc(trDate(m.date))}</time><span class="rd-left">${left(m.v)}</span>` : m.text ? `<time>${esc(m.text)}</time>` : '<em>tarih doğrulanamadı</em>'}<p>${esc(m.label)}</p></div></li>`).join('')}</ol></section>
+      ${r.sectors?.length ? `<section><h5>İlgili sektörler</h5><div class="chips">${chips(r.sectors, 'ghost')}</div></section>` : ''}
+      <p class="op-legal" role="note">${esc(d.disclaimer)}</p>
+      <p class="small">${link(r.url, 'Düzenleme metni (EUR-Lex)')}</p>
+      ${srcLine([{label: 'Resmî kaynak', url: r.source, date: d.checked}])}
+      <button type="button" class="btn rd-go">Terimleri ${mode === 'firm' ? 'akademisyen' : 'üniversite'} aramasına aktar ›</button></div>`);
+    $('#drawer .rd-go').onclick = () => { closeDrawer(); sendReg(r); };
+    drawerIn();
+    play($$('#drawer .rd-ms li > i'), [{transform: 'scale(0)'}, {transform: 'none'}], {dur: 340, step: 40, delay: 140, easing: BOUNCE});
+  }
+  function sendReg(r) {
+    const q = $('#fq'); if (!q) return;
+    q.value = r.terms; $('#go')?.click();
+    $('#f-results')?.scrollIntoView({behavior: calmMotion() ? 'auto' : 'smooth', block: 'start'});
+    toast('info', r.short, 'Terimler aramaya aktarıldı.', 2400);
+  }
   function renderRegulation(body, d) {
-    const day = 864e5, today = new Date(new Date().toISOString().slice(0, 10)).getTime();
-    const t = s => new Date(s + 'T00:00:00Z').getTime();
-    const dated = d.items.flatMap(r => r.milestones.filter(m => m.date).map(m => t(m.date)));
-    const lo = Math.min(today, ...dated) - 90 * day, hi = Math.max(today, ...dated) + 120 * day, pos = v => ((v - lo) / (hi - lo) * 100).toFixed(2);
+    const today = todayMs();
+    const dated = d.items.flatMap(r => r.milestones.filter(m => m.date).map(m => dms(m.date)));
+    const lo = Math.min(today, ...dated) - 90 * DAY, hi = Math.max(today, ...dated) + 120 * DAY, pos = v => ((v - lo) / (hi - lo) * 100).toFixed(2);
     const years = []; for (let y = new Date(lo).getUTCFullYear() + 1; y <= new Date(hi).getUTCFullYear(); y++) years.push(y);
     const row = (r, i) => {
-      const ms = r.milestones.filter(m => m.date).map(m => ({...m, v: t(m.date)})).sort((a, b) => a.v - b.v);
+      const ms = r.milestones.filter(m => m.date).map(m => ({...m, v: dms(m.date)})).sort((a, b) => a.v - b.v);
       const next = ms.find(m => m.v >= today), prev = [...ms].reverse().find(m => m.v < today);
-      const from = prev ? prev.v : next ? next.v - 730 * day : 0, frac = next ? Math.min(1, Math.max(0, (today - from) / (next.v - from))) : 1;
+      const from = prev ? prev.v : next ? next.v - 730 * DAY : 0, frac = next ? Math.min(1, Math.max(0, (today - from) / (next.v - from))) : 1;
       const undated = r.milestones.filter(m => !m.date);
-      return `<article class="reg ${r.match ? 'hit' : 'dim'}" style="--i:${i}">
+      return `<article class="reg ${r.match ? 'hit' : 'dim'}" data-i="${i}">
         <header><b class="reg-short">${esc(r.short)}</b><div><h4>${esc(r.title)}</h4><p class="muted small">${link(r.url, r.act)}</p></div>
           <div class="reg-why">${r.matched_sectors.map(s => `<span class="badge teal">Sektör: ${esc(s)}</span>`).join('')}${chips(r.matched_terms.slice(0, 4), 'hit')}</div></header>
         <p class="small reg-sum">${esc(r.summary)}</p>
-        <div class="reg-track" aria-hidden="true"><i class="reg-line"></i><i class="reg-today" style="left:${pos(today)}%"></i>${ms.map(m => `<span class="reg-dot ${m.v < today ? 'past' : ''}" style="left:${pos(m.v)}%"></span>`).join('')}</div>
+        <div class="reg-track"><i class="reg-line" aria-hidden="true"></i><i class="reg-today" aria-hidden="true" style="left:${pos(today)}%"></i>${ms.map(m => `<span class="reg-dot ${m.v < today ? 'past' : ''}" style="left:${pos(m.v)}%" title="${esc(trDate(m.date))} · ${esc(m.label)}"><span class="sr-only">${esc(trDate(m.date))} ${esc(m.label)}</span></span>`).join('')}</div>
         <ol class="reg-ms">${ms.map(m => `<li class="${m.v < today ? 'past' : ''}"><time datetime="${esc(m.date)}">${esc(trDate(m.date))}</time> ${esc(m.label)}</li>`).join('')}
           ${undated.map(m => `<li class="nodate">${m.text ? `<time>${esc(m.text)}</time>` : '<em>tarih doğrulanamadı</em>'} ${esc(m.label)}</li>`).join('')}</ol>
-        ${next ? `<div class="reg-next"><span>Yaklaşan: <b>${esc(next.label)}</b> · ${esc(trDate(next.date))} · ${Math.ceil((next.v - today) / day).toLocaleString('tr')} gün</span><i><b style="--f:${frac.toFixed(3)}"></b></i></div>` : ''}
-        <footer>${srcLine([{label: 'Resmî kaynak', url: r.source, date: d.checked}])}<button type="button" class="link-btn reg-go" data-i="${i}">Terimleri ${mode === 'firm' ? 'akademisyen' : 'üniversite'} aramasına aktar ›</button></footer></article>`;
+        ${next ? `<div class="reg-next"><p>Yaklaşan: <strong>${esc(next.label)}</strong> · ${esc(trDate(next.date))} · ${Math.ceil((next.v - today) / DAY).toLocaleString('tr')} gün</p><i class="reg-bar"><b style="--f:${frac.toFixed(3)}"></b></i></div>` : ''}
+        <footer>${srcLine([{label: 'Resmî kaynak', url: r.source, date: d.checked}])}<span class="reg-acts"><button type="button" class="link-btn reg-go">Terimleri ${mode === 'firm' ? 'akademisyen' : 'üniversite'} aramasına aktar ›</button><button type="button" class="more-btn" aria-label="${esc(r.short)} ayrıntısı">Ayrıntı <span aria-hidden="true">›</span></button></span></footer></article>`;
     };
     body.innerHTML = `<p class="op-legal" role="note">${esc(d.disclaimer)}</p>${d.note ? `<p class="hint op-hint">${esc(d.note)}</p>` : ''}
       <div class="reg-years" aria-hidden="true">${years.map(y => `<span style="left:${pos(Date.UTC(y, 0, 1))}%">${y}</span>`).join('')}<i class="reg-today" style="left:${pos(today)}%"><em>bugün</em></i></div>
       <div class="regs">${d.items.map(row).join('')}</div>`;
-    $$('.reg-go', body).forEach(b => b.onclick = () => {
-      const r = d.items[b.dataset.i], q = $('#fq');
-      if (!q) return;
-      q.value = r.terms; $('#go')?.click();
-      $('#f-results')?.scrollIntoView({behavior: calmMotion() ? 'auto' : 'smooth', block: 'start'});
-      toast('info', r.short, 'Terimler aramaya aktarıldı.', 2400);
+    $$('.reg', body).forEach(a => {
+      const r = d.items[a.dataset.i];
+      $('.reg-go', a).onclick = e => { e.stopPropagation(); sendReg(r); };
+      $('.more-btn', a).onclick = e => { e.stopPropagation(); openReg(r, d); };
+      a.onclick = e => { if (!e.target.closest('a,button')) openReg(r, d); };
     });
-    // Zaman çizgisi soldan sağa açılır; yaklaşan tarihin ilerleme çubuğu dolar
-    const regs = $$('.reg', body).slice(0, 12);
-    play(regs, [{transform: 'translateX(-16px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 300, step: 35});
-    play(regs.map(r => $('.reg-line', r)), [{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}], {dur: 400, step: 35, delay: 60});
-    play($$('.reg-next b', body).slice(0, 12), el => [{transform: 'scaleX(0)'}, {transform: `scaleX(${el.style.getPropertyValue('--f')})`}], {dur: 400, step: 35, delay: 200});
+    // Kartlar 3B dönerek iner; çizgi soldan açılır; tarih noktaları zıplar; ilerleme çubuğu dolar
+    const regs = $$('.reg', body).slice(0, 8);
+    play(regs, [{transform: 'perspective(800px) rotateX(-22deg) translateY(14px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 360, step: 40, easing: BOUNCE});
+    play(regs.map(r => $('.reg-line', r)), [{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}], {dur: 400, step: 40, delay: 80});
+    play($$('.reg-dot', body).slice(0, 24), [{transform: 'translateY(-10px) scale(0)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 340, step: 20, delay: 200, easing: BOUNCE});
+    play($$('.reg-bar b', body).slice(0, 8), el => [{transform: 'scaleX(0)'}, {transform: `scaleX(${el.style.getPropertyValue('--f')})`}], {dur: 400, step: 40, delay: 260});
+    tilt($$('.reg', body), 3);
   }
 
   /* ------------------------------------------------------------ başlangıç */
