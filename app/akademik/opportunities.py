@@ -30,7 +30,8 @@ CORDIS_FILE = DATA / "cordis_tr.json"
 REG_FILE = DATA / "regulations.json"
 LAB_FILE = DATA / "akredite.json"
 SOURCE_FILES = {"arge": "arge_merkezleri.json", "tasarim": "arge_merkezleri.json", "tskgv": "tskgv.json",
-                "teknopark": "teknopark_firma_bilgileri.json", "yonetim": "teknopark_yonetimleri.json", "cordis": "cordis_tr.json"}
+                "teknopark": "teknopark_firma_bilgileri.json", "yonetim": "teknopark_yonetimleri.json", "cordis": "cordis_tr.json",
+                "ozel": "ozel_firmalar.json"}
 CORDIS_URL = "https://cordis.europa.eu/project/id/{}"
 
 

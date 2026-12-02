@@ -47,6 +47,7 @@ nükleer:nuclear|füze:missile|balistik:ballistic|mühimmat:ammunition|silah:wea
 drone:drone uav|iha:uav drone|helikopter:helicopter|uçak:aircraft|motor:engine|türbin:turbine|pervane:propeller
 dokuma:weaving|boya:paint dye|ambalaj:packaging|kağıt:paper|petrol:petroleum oil|doğalgaz:gas|gaz:gas
 rafineri:refinery|beyaz eşya:appliance|eşya:appliance household|tüketim:consumption consumer|dayanıklı:durable|titreşim:vibration|mekanik:mechanical|telekomünikasyon:telecommunication|harp:warfare|güdüm:guidance|sonar:sonar|aviyonik:avionics|petrokimya:petrochemical|jeotermal:geothermal|biyokütle:biomass|biyogaz:biogas
+kaynaklı:welded welding|kaynakçı:welder welding|kaynakçılık:welding|tahribatsız:nondestructive
 """
 
 

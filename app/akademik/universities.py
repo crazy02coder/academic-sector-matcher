@@ -116,6 +116,31 @@ async def _uni_works(query: str, ids: dict[str, str], per: int = 6) -> dict[str,
     return out
 
 
+_OA_INST: dict[str, str] = {}
+
+
+async def openalex_institutions(uids: set[str]) -> list[str]:
+    """YÖK üniversitesi → OpenAlex kurum kimliği (ad araması + ayırt edici kelime kontrolü); bellekte saklanır."""
+    out = []
+    async with httpx.AsyncClient(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
+        for uid in list(uids)[:12]:
+            if uid not in _OA_INST:
+                u = by_id(uid)
+                if not u:
+                    continue
+                try:
+                    r = await client.get(f"{OPENALEX}/institutions", params={
+                        "search": u["name"], "filter": "country_code:TR", "per-page": 5, "select": "id,display_name", **OPENALEX_PARAMS})
+                    rows = r.json().get("results") or [] if r.status_code == 200 else []
+                except httpx.HTTPError:
+                    rows = []
+                counts = {fold(x.get("display_name") or ""): (1, (x.get("id") or "").rsplit("/", 1)[-1]) for x in rows}
+                _OA_INST[uid] = _uni_pubs(u, counts)[1]
+            if _OA_INST.get(uid):
+                out.append(_OA_INST[uid])
+    return out
+
+
 async def _openalex_counts(query: str) -> dict[str, tuple[int, str]]:
     """Firma terimleriyle son 8 yılda Türkiye'deki kurumların yayın sayısı ve OpenAlex kurum kimliği (group_by)."""
     terms = [t.strip() for t in query.split(",") if t.strip()][:8]

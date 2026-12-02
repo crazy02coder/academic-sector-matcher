@@ -708,3 +708,5 @@ svg.hovering .cs-edge.lit{filter:drop-shadow(0 0 4px rgba(103,232,249,.9))}
 .lab footer{display:flex;flex-wrap:wrap;gap:8px}
 @keyframes labIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.lab{animation:none}}
+
+.tier-5 .tier-icon{background:#8b5cf6}

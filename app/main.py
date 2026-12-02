@@ -203,10 +203,12 @@ def firm_academics(firm_id: str, q: str = '', basis: str = '', fields: str = '',
     allowed = {'coauthor': 1, 'article': 1, 'proceeding': 1, 'book': 1, 'thesis': 1, 'patent': 1}
     try:
         out = asyncio.run(akademik_firm.suggest(firm, q[:300] or akademik_firm.default_query(firm, _fields(fields)),
-                                                basis=akademik_suggest.parse_set(basis, allowed), fields=_fields(fields)))
+                                                basis=akademik_suggest.parse_set(basis, allowed), fields=_fields(fields),
+                                                unis=_ids(unis), limit=200 if city else 40))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'OpenAlex okunamadı ({type(exc).__name__}).') from exc
-    return _people_filter(out, akademik_suggest.split_list(city[:800]), _ids(unis))
+    out = _people_filter(out, akademik_suggest.split_list(city[:800]), _ids(unis))
+    return out | {'people': (out.get('people') or [])[:40]}
 
 
 def _people_filter(out: dict, cities: set[str], unis: set[str] | None) -> dict:

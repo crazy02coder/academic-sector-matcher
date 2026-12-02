@@ -10,8 +10,8 @@
   const pct = s => Math.round(100 * (1 - Math.exp(-(s || 0) / 3)));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let S = {token: '', cities: [], gemini: false, epo: false, firms: 0, universities: 0};
-  const SOURCES = [['arge', 'Ar-Ge Merkezi'], ['tasarim', 'Tasarım Merkezi'], ['tskgv', 'TSKGV'], ['teknopark', 'Teknopark'], ['yonetim', 'Park yönetimi'], ['cordis', 'AB projesi (CORDIS)']];
-  const TIER_ICON = Object.assign(['◆', '★', '▲', '■', '●'], {user: '✚'});
+  const SOURCES = [['arge', 'Ar-Ge Merkezi'], ['tasarim', 'Tasarım Merkezi'], ['tskgv', 'TSKGV'], ['teknopark', 'Teknopark'], ['yonetim', 'Park yönetimi'], ['cordis', 'AB projesi (CORDIS)'], ['ozel', 'Elle eklenen']];
+  const TIER_ICON = Object.assign(['◆', '★', '▲', '■', '●', '✎'], {user: '✚'});
 
   async function api(path, body) {
     if (!S.token) await session();
@@ -302,7 +302,7 @@
         const d = await api(`/api/firms/search?q=${encodeURIComponent(q)}&city=${encodeURIComponent(city)}`);
         let lastTier = -1;
         $('#fm-firms').innerHTML = d.items.length ? d.items.map((f, i) => {
-          const head = !q && f.tier !== lastTier ? `<p class="list-sep">${TIER_ICON[f.tier]} ${['Ar-Ge / Tasarım Merkezleri', 'TSKGV', 'Teknopark firmaları', 'Park yönetimleri', 'AB projesi yapmış kuruluşlar'][f.tier]}</p>` : '';
+          const head = !q && f.tier !== lastTier ? `<p class="list-sep">${TIER_ICON[f.tier]} ${['Ar-Ge / Tasarım Merkezleri', 'TSKGV', 'Teknopark firmaları', 'Park yönetimleri', 'AB projesi yapmış kuruluşlar', 'Elle eklenen firmalar'][f.tier]}</p>` : '';
           lastTier = f.tier;
           return `${head}<button type="button" class="row" data-i="${i}">${logo('firm', f, 'sm')}<span><strong>${esc(f.name)}</strong><small>${esc(f.sources.join(' · '))}</small><small class="muted">${esc(f.cities.slice(0, 2).join(', '))}</small></span></button>`;
         }).join('') : '<p class="muted pad">Firma bulunamadı.</p>';

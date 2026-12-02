@@ -1,0 +1,14 @@
+{
+  "note": "Resmî listelerde (Ar-Ge/Tasarım Merkezi, TSKGV, teknopark, CORDIS) olmayan firmalar elle eklenir. Her kayıtta bilginin kaynağı (source_url) ve eklenme tarihi bulunur.",
+  "firms": [
+    {
+      "name": "Eko Kaynak ve Makina Teknolojileri A.Ş.",
+      "city": "Ankara",
+      "website": "https://ekokaynak.com",
+      "sector": "Makine ve Otomasyon",
+      "text": "Kaynak otomasyonu, otomatik kaynak robotları, kaynak makineleri ve makine imalatı. Kaynak ve otomasyon çözümleri (EKO Machine & Welding Automation Systems).",
+      "source_url": "https://ekokaynak.com/otomatik-kaynak-robotu/",
+      "added": "2026-12-02"
+    }
+  ]
+}

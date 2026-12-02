@@ -20,7 +20,7 @@ from .config import PROJECT
 from .text import content_tokens, expand_bilingual, fold
 
 DATA = PROJECT / "data"
-SOURCE_LABELS = {"cordis": "AB projesi (CORDIS)", "arge": "Ar-Ge Merkezi", "tasarim": "Tasarım Merkezi", "tskgv": "TSKGV", "teknopark": "Teknopark",
+SOURCE_LABELS = {"ozel": "Elle eklenen", "cordis": "AB projesi (CORDIS)", "arge": "Ar-Ge Merkezi", "tasarim": "Tasarım Merkezi", "tskgv": "TSKGV", "teknopark": "Teknopark",
                  "yonetim": "Teknopark yönetimi"}
 # 4691 sayılı kanunda TGB yönetici şirketinin görevleri; teknoparkın kendisini önermek için kullanılır
 PARK_ROLE = ("Teknoloji geliştirme bölgesi yönetici şirketi: teknoloji transferi, girişimcilik, kuluçka merkezi, "
@@ -139,6 +139,7 @@ def pool() -> tuple[list[dict], dict[str, float]]:
             park=c.get("park"), website=c.get("website"),
             directory=c.get("detail_url") or c.get("source_url"))
     _add_cordis(firms, add)
+    _add_manual(add)
     out = []
     for key, f in firms.items():
         f["id"] = hashlib.sha1(key.encode()).hexdigest()[:12]
@@ -155,6 +156,22 @@ def pool() -> tuple[list[dict], dict[str, float]]:
     df = Counter(t for f in out for t in f["terms"])
     idf = {t: math.log(len(out) / n) for t, n in df.items()}
     return out, idf
+
+
+def _add_manual(add) -> None:
+    """data/ozel_firmalar.json: resmî listelerde olmayan, elle eklenen firmalar (ad, il, web, sektör, tanım).
+    Aynı firma başka kaynakta da varsa adı eşleştiği için birleşir."""
+    path = DATA / "ozel_firmalar.json"
+    if not path.exists():
+        return
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8")).get("firms") or []
+    except ValueError:
+        return
+    for c in rows:
+        text, sector = c.get("text", ""), c.get("sector", "")
+        add(c.get("name", ""), "ozel", c.get("city", ""), f"{text} {sector}".strip(),
+            {"about": text, "sector": sector}, sector=sector, website=c.get("website"), info=c.get("source_url"))
 
 
 def _cordis_name(raw: str) -> str:
@@ -209,9 +226,9 @@ def _add_cordis(firms: dict, add) -> None:
 
 
 # Kaynak önceliği: önce Ar-Ge ve Tasarım Merkezleri, sonra TSKGV, sonra teknopark firmaları ve yönetimleri
-TIER = {"arge": 0, "tasarim": 0, "tskgv": 1, "teknopark": 2, "yonetim": 3, "cordis": 4}
+TIER = {"arge": 0, "tasarim": 0, "tskgv": 1, "teknopark": 2, "yonetim": 3, "cordis": 4, "ozel": 5}
 TIER_LABELS = ["Ar-Ge ve Tasarım Merkezleri", "TSKGV şirketleri", "Teknopark ve teknokent firmaları", "Teknopark yönetimleri",
-               "AB projesi yapmış kuruluşlar"]
+               "AB projesi yapmış kuruluşlar", "Elle eklenen firmalar"]
 
 
 # Öneri temelleri. Firma tarafı: verideki alanlar; akademisyen tarafı: çalışma türleri.

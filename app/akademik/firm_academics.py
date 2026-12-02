@@ -141,14 +141,16 @@ def _type_filters(basis: set[str] | None) -> list[str]:
     return out
 
 
-async def topic_search(client, terms: list[str], basis: set[str] | None, people: dict, notes: list[str]) -> None:
+async def topic_search(client, terms: list[str], basis: set[str] | None, people: dict, notes: list[str],
+                       inst: list[str] | None = None) -> None:
     """OpenAlex konu araması: terimlerle son yıllarda yayın yapan Türkiye üniversitelerindeki yazarlar (firma gerektirmez)."""
     year = int(time.strftime("%Y")) - 8
     filters = _type_filters(basis) if (not basis or basis & {"article", "proceeding", "book", "thesis"}) else []
     for extra in filters if terms else []:
         r = await client.get(f"{OPENALEX}/works", params={
             "search": " OR ".join(f'"{t}"' if " " in t else t for t in terms),
-            "filter": f"institutions.country_code:TR,publication_year:>{year - 1}{extra}", "per-page": 100,
+            "filter": f"institutions.country_code:TR,publication_year:>{year - 1}{extra}"
+                      + (f",authorships.institutions.id:{'|'.join(inst)}" if inst else ""), "per-page": 100,
             "select": "id,display_name,publication_year,doi,authorships,type", **OPENALEX_PARAMS})
         if r.status_code == 200:
             for w in r.json().get("results") or []:
@@ -161,7 +163,8 @@ async def topic_search(client, terms: list[str], basis: set[str] | None, people:
             notes.append(f"OpenAlex konu araması yanıt vermedi (HTTP {r.status_code}).")
 
 
-async def from_openalex(firm: dict, query: str, basis: set[str] | None = None) -> tuple[dict, list[str]]:
+async def from_openalex(firm: dict, query: str, basis: set[str] | None = None,
+                       inst: list[str] | None = None) -> tuple[dict, list[str]]:
     people, notes = {}, []
     brand = " ".join(industry._tokens(firm["name"])[:2])
     year = int(time.strftime("%Y")) - 8
@@ -185,7 +188,7 @@ async def from_openalex(firm: dict, query: str, basis: set[str] | None = None) -
             else:
                 notes.append(f"OpenAlex ortak yayın araması yanıt vermedi (HTTP {r.status_code}).")
         # 2) Konu
-        await topic_search(client, [t.strip() for t in query.split(",") if t.strip()][:8], basis, people, notes)
+        await topic_search(client, [t.strip() for t in query.split(",") if t.strip()][:8], basis, people, notes, inst)
     return people, notes
 
 
@@ -229,9 +232,18 @@ def _inventor_name(raw: str) -> str:
     return " ".join(w.capitalize() for w in raw.split()) if len(raw.split()) >= 2 else ""
 
 
-async def suggest(firm: dict, query: str, limit: int = 40, basis: set[str] | None = None,
+async def suggest(firm: dict, query: str, limit: int = 40, basis: set[str] | None = None, unis: set[str] | None = None,
                   fields: set[str] | None = None) -> dict:
-    people, notes = await from_openalex(firm, query, basis)
+    inst, pre = None, []
+    if unis:  # üniversite seçildiyse konu araması doğrudan o kurumlarda yapılır (Türkiye geneli ilk 100'de kaybolmasın)
+        from .universities import openalex_institutions
+        found = await openalex_institutions(unis)
+        if len(found) == len(unis):
+            inst = found
+        else:  # biri bile bulunamazsa o kurum dışarıda kalmasın: Türkiye geneli arama + kurum süzgeci
+            pre.append("Seçilen üniversitelerden birinin OpenAlex kaydı bulunamadı; Türkiye geneli sonuçlar süzüldü.")
+    people, notes = await from_openalex(firm, query, basis, inst)
+    notes = pre + notes
     if (not basis or "patent" in basis) and from_patents(firm, people, fields) == 0:
         notes.append("Önbellekteki üniversite patentlerinde bu firmanın konusuna yakın patent bulunamadı.")
     rows = sorted(people.values(), key=lambda p: -p["score"])[:limit]
