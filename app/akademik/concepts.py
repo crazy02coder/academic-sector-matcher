@@ -89,7 +89,8 @@ def canon(term: str) -> tuple[str, ...]:
     if term in table:
         return table[term]
     for key, val in table.items():  # çekimli biçimler: "havacilig" ~ "havac"
-        if len(key) >= 5 and (term.startswith(key) or (len(term) >= 5 and key.startswith(term))):
+        # kısaltılmış kök yalnız neredeyse tam kelimeyse sayılır: "hidro" ≠ hidrojen, "beyaz" ≠ "beyaz eşya"
+        if len(key) >= 5 and (term.startswith(key) or (len(term) >= max(5, len(key) - 2) and " " not in key and key.startswith(term))):
             return val
     return (term,)
 
@@ -122,6 +123,36 @@ FILLER = set(_stems(
     "sanayi ticaret limited anonim ltd şti com web şube merkez merkezi sektör sektörü arge teknokent teknopark üniversite "
     "bilgi yüksek yeni genel özel farklı çeşitli hizmet hizmetleri çözüm çözümleri ürün ürünleri kalite güçlü etkin "
     "marmara anadolu karadeniz akdeniz ege trakya south north east west europe european işletme işletmeleri müdürlüğü başkanlığı bakanlığı kurumu teknoloji teknolojileri sistem sistemleri müşteri proje projeler faaliyet faaliyetleri amaç hedef konusunda konularında ilgili kapsamında yönelik"))
+
+
+@lru_cache(maxsize=1)
+def _tr_words() -> tuple[dict[str, str], dict[str, str]]:
+    """Kök → doğal Türkçe kelime ve İngilizce kavram → Türkçe kelime (ilk geçen), yalnız elle yazılmış çiftlerden."""
+    by_stem, by_en = {}, {}
+    for pair in re.split(r"[|\n]", _PAIRS):
+        if ":" not in pair:
+            continue
+        tr, en = (x.strip() for x in pair.split(":", 1))
+        for key in _stems(tr) if " " not in tr else [" ".join(_stems(tr))]:
+            by_stem.setdefault(key, tr)
+        for t in _stems(en):
+            by_en.setdefault(t, tr)
+    return by_stem, by_en
+
+
+def turkish_keywords(texts: list[str], limit: int = 6) -> list[str]:
+    """Türkçe arama ekranları (ör. TÜRKAK ASİST) için firmanın konu kelimeleri: metindeki Türkçe sözlük kelimeleri,
+    İngilizce metinde ise kavramın Türkçe karşılığı ("hydrogen" → hidrojen). Sık geçen önce."""
+    by_stem, by_en = _tr_words()
+    count: dict[str, int] = {}
+    for text in texts:
+        for t in _stems(text or ""):
+            if t in FILLER:
+                continue
+            word = by_stem.get(t) or by_en.get(t)
+            if word:
+                count[word] = count.get(word, 0) + 1
+    return sorted(count, key=lambda w: -count[w])[:limit]
 
 
 def useful(term: str) -> bool:

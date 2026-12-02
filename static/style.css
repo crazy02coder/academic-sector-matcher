@@ -660,3 +660,51 @@ svg.hovering .cs-edge.lit{filter:drop-shadow(0 0 4px rgba(103,232,249,.9))}
 .zoom-back{position:fixed;inset:0;z-index:84;background:rgba(3,8,16,.62);backdrop-filter:blur(4px)}
 @media (max-width:760px){.cs-hud{position:static;max-width:none;margin:6px}.cs-side .cs-list{grid-template-columns:1fr}.zoomed{inset:0;border-radius:0}}
 .tier-4 .tier-icon{background:#4f6bd8}
+
+/* Çoklu seçim (il → üniversite / firma) */
+.picker{position:relative;display:grid;gap:4px;flex:1 1 240px;min-width:0;max-width:420px}
+.picker-label{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.03em}
+.picker-box{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:40px;padding:4px 6px;border:1px solid var(--line);border-radius:10px;background:#fff;transition:border .15s,box-shadow .15s;cursor:text}
+.picker-box:focus-within{border-color:var(--brand2);box-shadow:0 0 0 4px rgba(91,124,255,.15)}
+.picker-box input,.filters .picker-box input{flex:1 1 90px;width:auto;min-width:90px;height:30px;padding:0 6px;border:0;box-shadow:none;background:transparent}
+.picker-box input:focus{box-shadow:none}
+.picker-chips{display:contents}
+.pchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:28px;padding:0 6px 0 10px;border:1px solid #c9d4fd;border-radius:14px;background:var(--brand-soft);color:var(--brand);font-size:12.5px;font-weight:600;overflow-wrap:anywhere;text-align:left;transition:transform .2s cubic-bezier(.34,1.56,.64,1),background .15s}
+.pchip span{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;font-size:13px;line-height:1}
+.pchip:hover span{background:var(--brand);color:#fff}.pchip:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.picker-list{position:absolute;left:0;right:0;top:100%;z-index:30;display:grid;gap:2px;max-height:300px;overflow:auto;margin-top:4px;padding:6px;border:1px solid var(--line);border-radius:12px;background:#fff;box-shadow:var(--shadow-lg);animation:pickIn .22s cubic-bezier(.34,1.56,.64,1)}
+.picker-list button{display:grid;gap:1px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}
+.picker-list button:hover,.picker-list button:focus-visible{background:var(--brand-soft);outline:0}
+.picker-list b{font-size:13px;font-weight:650;overflow-wrap:anywhere}.picker-list small{font-size:11.5px;color:var(--muted)}
+.picker-list p{margin:6px 8px}
+@keyframes pickIn{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+@media (max-width:760px){.picker{flex-basis:100%;max-width:none}}
+@media (prefers-reduced-motion:reduce){.picker-list{animation:none}.pchip{transition:none}}
+
+/* Kullanıcının kendi önerdiği firma/üniversite grubu */
+
+.tier-user .tier-icon{background:#e0a526}
+.tier-user .card{border-color:color-mix(in srgb,#e0a526 45%,transparent)}
+
+/* Üniversite kartında kanıt başlıkları (Yayın / Patent) */
+.card .ev-h{margin:8px 0 0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.card .works a{color:inherit;text-decoration:none}
+.card .works a:hover{text-decoration:underline}
+
+/* Akredite laboratuvar sekmesi: konu kelimeleri */
+.lab-kws{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
+.lab-kw{cursor:pointer;transition:transform .18s ease,opacity .18s ease}
+.lab-kw:hover{transform:translateY(-2px)}
+.lab-kw:active{transform:scale(.96)}
+@media (prefers-reduced-motion:reduce){.lab-kw{transition:none}.lab-kw:hover,.lab-kw:active{transform:none}}
+
+/* Akredite laboratuvar kartları */
+.labs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+.lab{border:1px solid var(--line,#e3e6ee);border-radius:14px;padding:14px;display:grid;gap:8px;min-width:0;
+  animation:labIn .32s cubic-bezier(.34,1.56,.64,1) both;animation-delay:var(--d,0ms)}
+.lab.own{border-color:color-mix(in srgb,#e0a526 55%,transparent)}
+.lab header{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lab h4{margin:0;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.lab footer{display:flex;flex-wrap:wrap;gap:8px}
+@keyframes labIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.lab{animation:none}}

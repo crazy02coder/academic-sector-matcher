@@ -28,6 +28,7 @@ from .universities import all_universities
 
 CORDIS_FILE = DATA / "cordis_tr.json"
 REG_FILE = DATA / "regulations.json"
+LAB_FILE = DATA / "akredite.json"
 SOURCE_FILES = {"arge": "arge_merkezleri.json", "tasarim": "arge_merkezleri.json", "tskgv": "tskgv.json",
                 "teknopark": "teknopark_firma_bilgileri.json", "yonetim": "teknopark_yonetimleri.json", "cordis": "cordis_tr.json"}
 CORDIS_URL = "https://cordis.europa.eu/project/id/{}"
@@ -454,6 +455,72 @@ def regulations(firm: dict) -> dict:
     hits = sum(r["match"] for r in items)
     return {"items": items, "checked": raw.get("checked", ""), "disclaimer": raw.get("disclaimer", ""), "matched": hits,
             "note": "" if hits else "Firmanın sektörüne ya da terimlerine bağlanan düzenleme bulunamadı; tüm kayıtlar listeleniyor."}
+
+
+_LABS: dict = {"sig": None, "data": None}
+
+
+def _labs() -> dict | None:
+    """data/akredite.json (TÜRKAK ASİST'ten elle alınır: scripts/turkak_console.js); dosya değişince yeniden okunur."""
+    sig = _sig(LAB_FILE)
+    if not sig:
+        return None
+    with _LOCK:
+        if _LABS["sig"] == sig:
+            return _LABS["data"]
+        raw = json.loads(LAB_FILE.read_text(encoding="utf-8"))
+        labs = []
+        for lab in raw.get("labs") or []:
+            text = f'{lab.get("name", "")}. {lab.get("scope", "")}'
+            terms = set(weigh([(lab.get("name", ""), 2), ((lab.get("scope") or "").replace("|", "."), 1)]))
+            labs.append(lab | {"_have": concepts(terms), "_bis": bigrams(text.replace("|", ".")), "_key": _key(lab.get("name", ""))})
+        n = max(len(labs), 1)
+        data = {"labs": labs, "n": n, "df": Counter(c for x in labs for c in x["_have"]),
+                "bdf": Counter(b for x in labs for b in x["_bis"]),
+                "source": {"label": raw.get("source") or "TÜRKAK ASİST", "url": raw.get("url") or "", "date": raw.get("fetched") or _mdate(LAB_FILE)}}
+        _LABS.update(sig=sig, data=data)
+        return data
+
+
+def accredited_labs(firm: dict, limit: int = 20) -> dict:
+    """Firmanın konusundaki akredite deney/kalibrasyon laboratuvarları: firma kavramları ↔ laboratuvar adı ve kapsamı.
+    Çok laboratuvarda geçen genel kavramlar (ör. "deney", "ölçüm") sayılmaz; aynı ildeki laboratuvar biraz öne çıkar.
+    Firmanın kendi akredite laboratuvarı ayrıca işaretlenir."""
+    d = _labs()
+    if not d:
+        return {"items": [], "missing": True}
+    prof = firm_profile(firm)
+    common = {c for c, k in d["df"].items() if k > .25 * d["n"]}
+    # yalnız sözlükte karşılığı olan kavramlar: proje başlığındaki düz kelime ("Hydrogen Shore" → shore) laboratuvar
+    # kapsamında başka anlama gelebilir ("Shore sertliği")
+    known = {c for v in concept_table().values() for c in v}
+    prof = prof | {"groups": {g: w for g, w in prof["groups"].items() if not set(g) <= common and set(g) & known}}
+    cities = set(firm.get("cities") or [])
+    head = " ".join(w for w in _key(firm["name"]).split() if len(w) >= 3)[:40].split()[:2]
+    rows = []
+    for lab in d["labs"]:
+        own = bool(head) and all(w in lab["_key"].split() for w in head)
+        score, shown, keys = match_terms(prof, lab["_have"], lab["_bis"], d["df"], d["bdf"], d["n"], min_groups=1)
+        if not score and not own:
+            continue
+        if lab.get("city") in cities:
+            score *= 1.15
+        rows.append((score + (100 if own else 0), shown, keys, own, lab))
+    rows.sort(key=lambda r: -r[0])
+    best = max((r[0] for r in rows if not r[3]), default=0)
+    items = []
+    for score, shown, keys, own, lab in rows:
+        if not own and score < .35 * best:
+            continue
+        segs = [s.strip() for s in (lab.get("scope") or "").split("|") if s.strip()]
+        hit = [s for s in segs if keys & concepts(set(weigh([(s, 1)])))][:3]
+        items.append({k: lab.get(k, "") for k in ("code", "name", "type", "city", "standard", "validity", "website", "cert", "status")}
+                     | {"score": round(score - (100 if own else 0), 2), "matched": shown[:6], "own": own, "scope_hits": hit,
+                        "has_scope": bool(segs)})
+        if len(items) >= limit:
+            break
+    return {"items": items, "total": len(d["labs"]), "source": d["source"],
+            "note": "" if items else "Firmanın konusuyla eşleşen akredite laboratuvar bulunamadı."}
 
 
 def warm() -> None:

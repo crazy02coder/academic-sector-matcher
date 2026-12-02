@@ -71,7 +71,41 @@ def default_query(firm: dict, fields: set[str] | None = None) -> str:
         for word in fold(text).split():
             if word in TR_EN and TR_EN[word] not in terms and len(TR_EN[word]) > 3:
                 terms.append(TR_EN[word])
+    if len(terms) < 4:  # az terim çıktıysa (ör. yalnız AB proje başlığı olan kuruluş) geniş sözlük ve proje dili de kullanılır
+        terms += _extra_terms(texts + [firm.get("name") or ""], set(terms))
+    if not terms:  # metin de sözlük de boşsa: adındaki iş alanı ("X Bilişim" → software)
+        terms = [NAME_EN[w] for w in fold(firm.get("name") or "").split() if w in NAME_EN]
     return ", ".join(dict.fromkeys(terms))[:300]
+
+
+# Tanıtım metni olmayan firmalarda adındaki iş alanı kelimesi (yalnız ad için; Fırsatlar eşleşmesini etkilemez)
+NAME_EN = {"bilisim": "software", "muhendislik": "engineering", "games": "game", "oyun": "game", "finansal": "finance",
+           "finans": "finance", "medya": "media", "kozmetik": "cosmetics", "makina": "machinery", "reklam": "advertising",
+           "reklamcilik": "advertising", "odeme": "payment", "pazarlama": "marketing", "endustri": "industrial",
+           "magazacilik": "retail", "yapi": "construction", "yayincilik": "publishing", "mimarlik": "architecture",
+           "elektromekanik": "electromechanical", "kimya": "chemistry", "lojistik": "logistics", "egitim": "education"}
+
+
+def _extra_terms(texts: list[str], have: set[str], limit: int = 8) -> list[str]:
+    """Türkçe kelime → kavram sözlüğündeki İngilizce karşılık ("Maden" → mining); İngilizce kelime hem sözlükte kavram
+    hem en az iki CORDIS projesinde geçiyorsa olduğu gibi ("hydrogen"). Dolgu ve yer adları atılır."""
+    from .concepts import FILLER, _stems, _table, label
+    from .opportunities import cordis
+    table, vocab = _table(), (cordis() or {}).get("cdf") or {}
+    found, plain = [], []
+    for text in texts:
+        for word in re.findall(r"[^\W\d_]{3,}", text or ""):
+            for t in _stems(word):
+                if t in FILLER:
+                    continue
+                if t in table:
+                    found += [label(c) for c in table[t][:1]]
+                elif vocab.get(t, 0) >= 2 and len(t) > 3 and fold(word) == word.lower():
+                    plain.append(word.lower())
+    known = {c for v in table.values() for c in v}  # düz İngilizce kelime yalnız sözlükteki bir kavramsa ("hydrogen" evet, "shore" hayır)
+    plain = [w for w in plain if any(t in known for t in _stems(w))]
+    out = [w for w in dict.fromkeys(found + plain) if w not in have]
+    return out[:limit]
 
 
 def _tr_university(a: dict) -> dict | None:

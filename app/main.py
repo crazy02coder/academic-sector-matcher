@@ -63,6 +63,12 @@ def _fields(raw: str):
     return akademik_suggest.parse_set(raw, akademik_suggest.FIRM_FIELDS)
 
 
+def _ids(raw: str, limit: int = 30) -> set[str] | None:
+    """Kullanıcının seçtiği kimlikler (virgüllü); en çok `limit` tane."""
+    ids = [x.strip()[:120] for x in (raw or '').split(',') if x.strip()][:limit]
+    return set(ids) or None
+
+
 def _sources(sources: str):
     return {s for s in sources.split(',') if s in akademik_suggest.SOURCE_LABELS} or None
 
@@ -126,13 +132,15 @@ def academic_list():
 
 
 @app.get('/api/academics/{job_id}/suggest')
-def academic_suggest(job_id: str, sources: str = '', city: str = '', q: str = '', basis: str = '', fields: str = ''):
+def academic_suggest(job_id: str, sources: str = '', city: str = '', q: str = '', basis: str = '', fields: str = '',
+                     firms: str = ''):
     _, result = _academic_result(job_id)
     if not result:
         raise HTTPException(404, 'Önce profili çıkarın.')
     result = asyncio.run(akademik_pipeline.ensure_patents(result))
-    return akademik_suggest.suggest(result, _sources(sources), city[:50], q[:300],
-                                    akademik_suggest.parse_set(basis, akademik_suggest.WORK_BASIS), _fields(fields))
+    return akademik_suggest.suggest(result, _sources(sources), city[:800], q[:300],
+                                    akademik_suggest.parse_set(basis, akademik_suggest.WORK_BASIS), _fields(fields),
+                                    _ids(firms))
 
 
 @app.get('/api/academics/{job_id}/patents')
@@ -156,8 +164,10 @@ def firm_detail(firm_id: str, fields: str = ''):
     firm = akademik_suggest.firm_by_id(firm_id[:12])
     if not firm:
         raise HTTPException(404, 'Firma bulunamadı.')
+    from app.akademik.concepts import turkish_keywords
     return akademik_suggest.firm_public(firm) | {'query': akademik_firm.default_query(firm, _fields(fields)),
-                                                 'fields': {k: len(v) for k, v in firm['field_texts'].items()}}
+                                                 'fields': {k: len(v) for k, v in firm['field_texts'].items()},
+                                                 'lab_keywords': turkish_keywords([firm['name'], *firm.get('texts', [])])}
 
 
 def _firm(firm_id: str):
@@ -177,24 +187,40 @@ def firm_patents(firm_id: str):
 
 
 @app.get('/api/firms/{firm_id}/universities')
-def firm_universities(firm_id: str, city: str = '', q: str = '', basis: str = '', fields: str = ''):
+def firm_universities(firm_id: str, city: str = '', q: str = '', basis: str = '', fields: str = '', unis: str = ''):
     firm = _firm(firm_id)
     return asyncio.run(akademik_uni.suggest_universities(
-        firm, q[:300] or akademik_firm.default_query(firm, _fields(fields)), city[:50],
-        basis=akademik_suggest.parse_set(basis, {'patent': 1, 'publication': 1}), fields=_fields(fields)))
+        firm, q[:300] or akademik_firm.default_query(firm, _fields(fields)), city[:800],
+        basis=akademik_suggest.parse_set(basis, {'patent': 1, 'publication': 1}), fields=_fields(fields),
+        only=_ids(unis, 12)))
 
 
 @app.get('/api/firms/{firm_id}/academics')
-def firm_academics(firm_id: str, q: str = '', basis: str = '', fields: str = ''):
+def firm_academics(firm_id: str, q: str = '', basis: str = '', fields: str = '', city: str = '', unis: str = ''):
     firm = akademik_suggest.firm_by_id(firm_id[:12])
     if not firm:
         raise HTTPException(404, 'Firma bulunamadı.')
     allowed = {'coauthor': 1, 'article': 1, 'proceeding': 1, 'book': 1, 'thesis': 1, 'patent': 1}
     try:
-        return asyncio.run(akademik_firm.suggest(firm, q[:300] or akademik_firm.default_query(firm, _fields(fields)),
-                                                 basis=akademik_suggest.parse_set(basis, allowed), fields=_fields(fields)))
+        out = asyncio.run(akademik_firm.suggest(firm, q[:300] or akademik_firm.default_query(firm, _fields(fields)),
+                                                basis=akademik_suggest.parse_set(basis, allowed), fields=_fields(fields)))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'OpenAlex okunamadı ({type(exc).__name__}).') from exc
+    return _people_filter(out, akademik_suggest.split_list(city[:800]), _ids(unis))
+
+
+def _people_filter(out: dict, cities: set[str], unis: set[str] | None) -> dict:
+    """Akademisyenler kurumlarına göre süzülür: kurum adı YÖK üniversitesine eşlenir (OpenAlex adı çoğu zaman İngilizce)."""
+    if not cities and not unis:
+        return out
+    keep = {u['id'] for u in akademik_uni.all_universities() if (not cities or u['city'] in cities) and (not unis or u['id'] in unis)}
+    ok = lambda p: (akademik_opps.match_university(p.get('institution') or '') or {}).get('id') in keep
+    before = len(out.get('people') or []) + len(out.get('saved') or [])
+    out = out | {'people': [p for p in out.get('people') or [] if ok(p)], 'saved': [p for p in out.get('saved') or [] if ok(p)]}
+    after = len(out['people']) + len(out['saved'])
+    if before > after:
+        out['notes'] = (out.get('notes') or []) + [f'Kurum süzgeci: {before} akademisyenden {after} tanesi seçilen il/üniversitede.']
+    return out
 
 
 # ------------------------------------------------------------------ Fırsatlar (yalnız data/ dosyaları okunur)
@@ -209,11 +235,11 @@ def opportunities_city(city: str):
 
 
 OPPORTUNITY = {'complement': akademik_opps.complementary, 'consortium': akademik_opps.consortium,
-               'regulation': akademik_opps.regulations}
+               'regulation': akademik_opps.regulations, 'lab': akademik_opps.accredited_labs}
 
 
 @app.get('/api/firms/{firm_id}/opportunities/{kind}')
-def firm_opportunities(firm_id: str, kind: Literal['complement', 'consortium', 'regulation']):
+def firm_opportunities(firm_id: str, kind: Literal['complement', 'consortium', 'regulation', 'lab']):
     return OPPORTUNITY[kind](_firm(firm_id))
 
 
@@ -241,10 +267,10 @@ def university_detail(uid: str):
 
 
 @app.get('/api/universities/{uid}/firms')
-def university_firms(uid: str, sources: str = '', city: str = '', q: str = '', fields: str = ''):
+def university_firms(uid: str, sources: str = '', city: str = '', q: str = '', fields: str = '', firms: str = ''):
     _uni(uid)
     try:
-        return asyncio.run(akademik_uni.suggest_firms(uid, _sources(sources), city[:50], q[:300], _fields(fields)))
+        return asyncio.run(akademik_uni.suggest_firms(uid, _sources(sources), city[:800], q[:300], _fields(fields), _ids(firms)))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'EPO okunamadı ({type(exc).__name__}).') from exc
 

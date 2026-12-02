@@ -324,40 +324,50 @@ def score_profile(result: dict, firm: dict, basis: set[str] | None = None, field
     return score_terms(academic_terms(result, basis), firm_terms(firm, fields))
 
 
+def split_list(raw: str) -> set[str]:
+    """Virgüllü çoklu seçim ("Ankara,İstanbul")."""
+    return {x.strip() for x in (raw or "").split(",") if x.strip()}
+
+
 def rank_firms(weights: Counter, sources: set[str] | None = None, city: str = "", coauthor: dict | None = None,
-               limit_per_tier: int = 60, fields: set[str] | None = None) -> dict:
+               limit_per_tier: int = 60, fields: set[str] | None = None, only: set[str] | None = None) -> dict:
+    """city: bir ya da virgülle birden çok il. only: kullanıcının kendi önerdiği firmalar — sistemin bulduklarına ek olarak
+    ayrı grupta, puanı düşük olsa da, il/kaynak süzgecine takılmadan gösterilir."""
     firms, _ = pool()
     coauthor = coauthor or {}
-    rows = []
+    cities = split_list(city)
+    rows, mine = [], []
     for f in firms:
-        if sources and not sources & set(f["sources"]):
-            continue
-        if city and city not in f["cities"]:
-            continue
+        picked = bool(only) and f["id"] in only
+        if not picked:
+            if sources and not sources & set(f["sources"]):
+                continue
+            if cities and not cities & set(f["cities"]):
+                continue
         terms = firm_terms(f, fields)
-        if not terms:
-            continue
-        score, top = score_terms(weights, terms)
+        score, top = score_terms(weights, terms) if terms else (0.0, [])
         co = coauthor.get(_key(f["name"]))
         if co:
             score += 10
-        if score <= 0.15 and not co:
+        if score <= 0.15 and not co and not picked:
             continue
-        rows.append(firm_public(f) | {"score": round(score, 2), "matched": top, "coauthor": bool(co),
-                                       "evidence": [e.get("text") or e.get("pub") or "" for e in (co or {}).get("evidence", [])][:3]})
-    listed = {_key(r["name"]) for r in rows}
+        row = firm_public(f) | {"score": round(score, 2), "matched": top, "coauthor": bool(co),
+                                "evidence": [e.get("text") or e.get("pub") or "" for e in (co or {}).get("evidence", [])][:3]}
+        (mine if picked else rows).append(row)
+    listed = {_key(r["name"]) for r in rows + mine}
     for key, e in coauthor.items():
         if key not in listed and not city:  # ilini bilmediğimiz firma il süzgecinde gösterilmez
             rows.append({"id": "", "name": e["name"], "score": 10.0, "sources": ["Yayın ortağı"], "source_keys": [], "tier": 0,
                          "cities": [], "parks": [], "sectors": [], "summary": "", "links": {}, "website": "", "matched": [], "coauthor": True,
                          "evidence": [ev.get("text") or ev.get("pub") or "" for ev in e.get("evidence", [])][:3]})
     rows.sort(key=lambda r: -r["score"])
-    groups = []
+    mine.sort(key=lambda r: -r["score"])
+    groups = [{"tier": "user", "label": "Sizin önerdikleriniz", "total": len(mine), "items": mine}] if mine else []
     for tier, label in enumerate(TIER_LABELS):
         items = [r for r in rows if r["tier"] == tier]
         if items:
             groups.append({"tier": tier, "label": label, "total": len(items), "items": items[:limit_per_tier]})
-    return {"groups": groups, "total": len(rows), "terms": [t for t, _ in weights.most_common(15)], "pool": len(firms)}
+    return {"groups": groups, "total": len(rows) + len(mine), "terms": [t for t, _ in weights.most_common(15)], "pool": len(firms)}
 
 
 def query_terms(q: str) -> Counter:
@@ -366,10 +376,10 @@ def query_terms(q: str) -> Counter:
 
 
 def suggest(result: dict, sources: set[str] | None = None, city: str = "", q: str = "",
-            basis: set[str] | None = None, fields: set[str] | None = None) -> dict:
+            basis: set[str] | None = None, fields: set[str] | None = None, only: set[str] | None = None) -> dict:
     coauthor = {_key(e["name"]): e for e in result.get("industry") or []}
     weights = query_terms(q) if q.strip() else academic_terms(result, basis)
     if not weights:
         return {"groups": [], "total": 0, "terms": [], "pool": len(pool()[0]),
                 "note": "Seçilen çalışma türlerinde bu profilde kayıt yok."}
-    return rank_firms(weights, sources, city, coauthor, fields=fields)
+    return rank_firms(weights, sources, city, coauthor, fields=fields, only=only)
