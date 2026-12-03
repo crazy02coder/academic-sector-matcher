@@ -272,6 +272,7 @@
         ${f.summary ? `<p class="summary">${esc(f.summary.slice(0, 180))}${f.summary.length > 180 ? '…' : ''}</p>` : ''}
         ${(f.matched || []).length ? `<div class="chips">${chips(f.matched.slice(0, 6), 'hit')}</div>` : ''}
         ${(f.evidence || []).length ? `<p class="evidence">${esc(f.evidence[0])}</p>` : ''}
+        ${(f.topics || []).length ? `<p class="evidence">Yayın konusu: ${esc(f.topics.join(' · '))}</p>` : ''}
         ${(f.patents || []).length ? `<button type="button" class="link-btn pats">Eşleşen ${f.patents.length} patent ›</button>` : ''}
       </div>${f.id || f.kind ? scoreBtn(f.score, '') : ''}</article>`;
   }
@@ -431,11 +432,11 @@
         <p class="muted">Patent konu profili (başlık, özet ve IPC sınıflarından):</p><div class="chips">${chips(u.terms.slice(0, 14), 'ghost')}</div>
         <div class="entity-links">${link(u.website, host(u.website) || 'Web sitesi')}</div></div>
         <div class="kpis"><button type="button" class="kpi-btn" id="up-btn"><strong>${u.patents.total}</strong><span>patent ›</span></button></div></div>
-      <div class="filters"><div class="filters-title"><span class="step">02</span><h3>Firma önerisi</h3></div>${pickerHTML('uf-city', 'İl', 'İl ekle…')}${pickerHTML('uf-firms', 'Sizin önerdiğiniz firmalar — sonuçlara eklenir', 'Firma adı yaz, ekle…')}<label class="grow kw"><span>Arama anahtarları — boş bırakılırsa patentlerin konu terimleri kullanılır</span><input id="uf-kw" type="search" maxlength="300" placeholder="ör. adli bilişim, hukuk, siber güvenlik"></label>${sourceChips('uf-src')}<div class="basis-row">${fixedBasis('Üniversitenin', 'Patentleri')}${basisChips('uf-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS)}</div><button type="button" class="primary" id="uf-go">Firma öner</button></div>
+      <div class="filters"><div class="filters-title"><span class="step">02</span><h3>Firma önerisi</h3></div>${pickerHTML('uf-city', 'İl', 'İl ekle…')}${pickerHTML('uf-firms', 'Sizin önerdiğiniz firmalar — sonuçlara eklenir', 'Firma adı yaz, ekle…')}<label class="grow kw"><span>Arama anahtarları — boş bırakılırsa patent ve yayın konuları kullanılır</span><input id="uf-kw" type="search" maxlength="300" placeholder="ör. adli bilişim, hukuk, siber güvenlik"></label>${sourceChips('uf-src')}<div class="basis-row">${fixedBasis('Üniversitenin', 'Patentleri ve yayın konuları')}${basisChips('uf-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS)}</div><button type="button" class="primary" id="uf-go">Firma öner</button></div>
       <div id="uf-results"></div>`);
     $('#up-btn').onclick = () => showPatents(u.name, u.patents);
     picker('uf-city', SRC.city, u.city ? [{id: u.city, name: u.city}] : []); picker('uf-firms', SRC.firm('uf-city'));
-    if (!u.patents.total) { $('#uf-results').innerHTML = empty('∅', 'Patent yok', 'EPO\'da bu üniversitenin sahibi olduğu patent bulunamadı; konu profili çıkarılamıyor.'); toast('warn', 'Patent yok', u.name); return; }
+    if (!u.patents.total) toast('info', 'Patent yok', `${u.name}: öneriler yayın konularından (OpenAlex) çıkarılıyor.`, 4000);
     const go = () => suggestFirms(`/api/universities/${u.id}/firms?sources=${pickedSources('uf-src')}&city=${pickIds('uf-city')}&firms=${pickIds('uf-firms')}&q=${encodeURIComponent($('#uf-kw').value.trim())}${basisQS('', 'uf-fields')}`, subject, '#uf-results');
     $('#uf-go').onclick = go;
     $('#uf-kw').onkeydown = e => { if (e.key === 'Enter') go(); };

@@ -277,13 +277,26 @@ def weigh(parts: list[tuple[str, float]], drop: str = "") -> Counter:
     return weights
 
 
+# Sosyal bilim bölümleri: bu akademisyenlerin yayınlarındaki teknik kelimeler ("robot", "otomasyon") uzmanlık değil
+# incelenen konudur (ör. "otomasyonun istihdama etkisi"); firmayla eşleşmede yayın terimleri hafif sayılır.
+SOCIAL_DEPT = re.compile(r"iktisat|ekonomi|i[sş]letme|maliye|d[ıi][sş] ticaret|uluslararas[ıi]|kamu y[öo]netim|siyaset|"
+                         r"sosyoloji|psikoloji|hukuk|tarih|edebiyat|felsefe|e[ğg]itim bilim|turizm|pazarlama|muhasebe|"
+                         r"finans|bankac[ıi]l[ıi]k|halkla ili[sş]ki|ileti[sş]im fak|ilahiyat", re.I)
+
+
+def is_social(result: dict) -> bool:
+    p = result.get("profile") or {}
+    return bool(SOCIAL_DEPT.search(f'{p.get("department") or ""} {p.get("faculty") or ""}'))
+
+
 def academic_terms(result: dict, basis: set[str] | None = None) -> Counter:
     p = result.get("profile") or {}
+    pub_w = .3 if is_social(result) else 1.0
     year = int(time.strftime("%Y"))
     parts = []
     if not basis or "interest" in basis:
         parts += [(i, 3) for i in p.get("interests") or []] + [(p.get("department") or "", 1)]
-    parts += [(f"{x.get('title') or ''} {' '.join(x.get('keywords') or [])}", 1.5 if (x.get("year") or 0) >= year - 8 else 1.0)
+    parts += [(f"{x.get('title') or ''} {' '.join(x.get('keywords') or [])}", pub_w * (1.5 if (x.get("year") or 0) >= year - 8 else 1.0))
               for x in result.get("publications") or [] if not basis or pub_kind(x) in basis]
     if not basis or "patent" in basis:
         parts += [(patent_text(x), 2) for x in (result.get("patents") or {}).get("items") or []]

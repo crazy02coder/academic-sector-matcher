@@ -52,17 +52,70 @@ def uni_terms(pats: dict) -> Counter:
     return weigh([(patent_text(p), 1) for p in pats.get("items") or []], "universite university")
 
 
+_TOPICS: dict[str, list] = {}
+
+
+async def uni_topics(u: dict) -> list[tuple[str, int, bool]]:
+    """Üniversitenin son 8 yıldaki yayınlarının OpenAlex konu başlıkları: (konu, yayın sayısı, sosyal bilim mi).
+    Kurum kaydı adıyla bulunur; iki group_by isteği (sosyal bilim dışı / sosyal bilim). Bellekte saklanır."""
+    if u["id"] in _TOPICS:
+        return _TOPICS[u["id"]]
+    import time
+    inst = await openalex_institutions({u["id"]})
+    out: list[tuple[str, int, bool]] = []
+    if inst:
+        base = f"authorships.institutions.id:{inst[0]},publication_year:>{int(time.strftime('%Y')) - 9}"
+        async with httpx.AsyncClient(timeout=40, headers={"User-Agent": USER_AGENT}) as client:
+            ask = lambda flt: client.get(f"{OPENALEX}/works", params={"filter": flt, "group_by": "primary_topic.id",
+                                                                       "per-page": 200, **OPENALEX_PARAMS})
+            try:
+                r1, r2 = await ask(base + NO_SOCIAL), await ask(base + ",primary_topic.domain.id:2")
+                if r1.status_code == 400:  # alan filtresi kabul edilmezse hepsi tek listede, sosyal ayrımı yapılmaz
+                    r1, r2 = await ask(base), None
+                for r, social in ((r1, False), (r2, True)):
+                    if r is not None and r.status_code == 200:
+                        out += [(g.get("key_display_name") or "", g.get("count", 0), social)
+                                for g in r.json().get("group_by") or [] if g.get("key_display_name")]
+            except httpx.HTTPError:
+                out = []
+    out.sort(key=lambda x: -x[1])
+    _TOPICS[u["id"]] = out[:60]
+    return _TOPICS[u["id"]]
+
+
+def _merge_weights(pat: Counter, topics: list[tuple[str, int, bool]]) -> Counter:
+    """Patent terimleri + yayın konuları. Sosyal bilim konuları hafif (×0.3); yayın tarafı patentleri bastırmasın diye
+    en güçlü yayın terimi en güçlü patent teriminin %70'ine ölçeklenir. Patent yoksa yalnız yayınlar kullanılır."""
+    import math
+    pub = weigh([(name, (.3 if social else 1) * math.log1p(n)) for name, n, social in topics], "universite university")
+    if not pub:
+        return pat
+    if not pat:
+        return pub
+    k = .7 * max(pat.values()) / max(pub.values())
+    out = Counter(pat)
+    for t, w in pub.items():
+        out[t] += w * k
+    return out
+
+
 async def suggest_firms(uid: str, sources: set[str] | None, city: str, q: str = "", fields: set[str] | None = None,
                         only: set[str] | None = None) -> dict:
     u = by_id(uid)
     pats = await uni_patents(u)
-    weights = query_terms(q) if q.strip() else uni_terms(pats)
+    topics = [] if q.strip() else await uni_topics(u)
+    weights = query_terms(q) if q.strip() else _merge_weights(uni_terms(pats), topics)
+    if not weights:
+        return {"groups": [], "total": 0, "terms": [], "university": u, "patent_total": pats["total"],
+                "note": "Bu üniversitenin patenti yok ve OpenAlex'te yayın konusu bulunamadı; arama anahtarı yazın."}
     out = rank_firms(weights, sources, city, fields=fields, only=only)
-    # Her firma için en çok örtüşen üç patent (kanıt)
+    # Kanıt: her firma için en çok örtüşen patentler ve eşleşen yayın konuları
     for g in out["groups"]:
         for f in g["items"]:
-            f["patents"] = _matching_patents(pats, set(f["matched"]))
-    return out | {"university": u, "patent_total": pats["total"]}
+            hit = set(f["matched"])
+            f["patents"] = _matching_patents(pats, hit)
+            f["topics"] = [name for name, _, social in topics if not social and hit & set(weigh([(name, 1)]))][:3]
+    return out | {"university": u, "patent_total": pats["total"], "topic_total": len(topics)}
 
 
 def _matching_patents(pats: dict, terms: set[str], n: int = 3) -> list[dict]:
@@ -82,6 +135,15 @@ def _search(query: str) -> str:
     return " OR ".join(f'"{t}"' if " " in t else t for t in terms)
 
 
+NO_SOCIAL = ",primary_topic.domain.id:!2"  # OpenAlex alanı 2 = Social Sciences
+
+
+def _social_ok(query: str) -> bool:
+    """Firma terimleri sosyal bilim ağırlıklı mı (kural firm_academics ile aynı)."""
+    from .firm_academics import _social_ok as ok
+    return ok([t.strip() for t in query.split(",") if t.strip()])
+
+
 async def _uni_works(query: str, ids: dict[str, str], per: int = 6) -> dict[str, list[dict]]:
     """Önerilen üniversitelerin bu konudaki örnek yayınları — tek OpenAlex isteğiyle (kurum kimlikleri OR'lanır).
     ids: üniversite kimliği → OpenAlex kurum kimliği."""
@@ -94,14 +156,17 @@ async def _uni_works(query: str, ids: dict[str, str], per: int = 6) -> dict[str,
             r = await client.get(f"{OPENALEX}/works", params={
                 "search": _search(query),
                 "filter": f"authorships.institutions.id:{'|'.join(list(back)[:50])},publication_year:>{int(time.strftime('%Y')) - 9}",
-                "per-page": 200, "select": "id,display_name,publication_year,doi,authorships", **OPENALEX_PARAMS})
+                "per-page": 200, "select": "id,display_name,publication_year,doi,authorships,primary_topic", **OPENALEX_PARAMS})
     except httpx.HTTPError:
         return {}
     if r.status_code != 200:
         return {}
     out: dict[str, list[dict]] = {}
+    social = _social_ok(query)
     for w in r.json().get("results") or []:
         if not w.get("display_name"):
+            continue
+        if not social and ((w.get("primary_topic") or {}).get("domain") or {}).get("display_name") == "Social Sciences":
             continue
         names: dict[str, list[str]] = {}  # üniversite → bu yayındaki o üniversiteden yazarlar
         for a in w.get("authorships") or []:
@@ -147,11 +212,14 @@ async def _openalex_counts(query: str) -> dict[str, tuple[int, str]]:
     if not terms:
         return {}
     import time
+    base = f"institutions.country_code:TR,publication_year:>{int(time.strftime('%Y')) - 9}"
     async with httpx.AsyncClient(timeout=40, headers={"User-Agent": USER_AGENT}) as client:
-        r = await client.get(f"{OPENALEX}/works", params={
-            "search": " OR ".join(f'"{t}"' if " " in t else t for t in terms),
-            "filter": f"institutions.country_code:TR,publication_year:>{int(time.strftime('%Y')) - 9}",
+        ask = lambda flt: client.get(f"{OPENALEX}/works", params={
+            "search": " OR ".join(f'"{t}"' if " " in t else t for t in terms), "filter": flt,
             "group_by": "authorships.institutions.id", "per-page": 200, **OPENALEX_PARAMS})
+        r = await ask(base + ("" if _social_ok(query) else NO_SOCIAL))
+        if r.status_code == 400:  # alan filtresi kabul edilmezse sayılar eski sorguyla alınır (yayın etkisi kaybolmasın)
+            r = await ask(base)
     if r.status_code != 200:
         return {}
     return {fold(g.get("key_display_name") or ""): (g.get("count", 0), (g.get("key") or "").rsplit("/", 1)[-1])

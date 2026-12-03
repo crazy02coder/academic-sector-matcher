@@ -18,7 +18,7 @@ from collections import Counter
 
 from . import industry, patents, pipeline
 from .config import OPENALEX_PARAMS, USER_AGENT
-from .suggest import firm_terms, patent_text, score_profile, score_terms, weigh
+from .suggest import firm_terms, is_social, patent_text, score_profile, score_terms, weigh
 from .text import TR_EN, fold
 
 OPENALEX = "https://api.openalex.org"
@@ -141,6 +141,18 @@ def _type_filters(basis: set[str] | None) -> list[str]:
     return out
 
 
+# Sosyal bilim ağırlıklı firma terimleri: bunlar sorgunun yarısından azsa sosyal bilim yayınları elenir
+# ("robot, automation" diye arayınca "otomasyonun istihdama etkisi" gibi iktisat makaleleri gelmesin)
+SOCIAL = {"finance", "financial", "banking", "insurance", "marketing", "economics", "economy", "tourism", "education",
+          "training", "management", "logistics", "retail", "law", "legal", "media", "advertising", "cultural", "heritage",
+          "psychology", "consumer", "consumption", "publishing", "architecture", "migration"}
+
+
+def _social_ok(terms: list[str]) -> bool:
+    hits = sum(1 for t in terms if set(t.lower().split()) & SOCIAL)
+    return bool(terms) and hits * 2 >= len(terms)
+
+
 async def topic_search(client, terms: list[str], basis: set[str] | None, people: dict, notes: list[str],
                        inst: list[str] | None = None) -> None:
     """OpenAlex konu araması: terimlerle son yıllarda yayın yapan Türkiye üniversitelerindeki yazarlar (firma gerektirmez)."""
@@ -151,9 +163,13 @@ async def topic_search(client, terms: list[str], basis: set[str] | None, people:
             "search": " OR ".join(f'"{t}"' if " " in t else t for t in terms),
             "filter": f"institutions.country_code:TR,publication_year:>{year - 1}{extra}"
                       + (f",authorships.institutions.id:{'|'.join(inst)}" if inst else ""), "per-page": 100,
-            "select": "id,display_name,publication_year,doi,authorships,type", **OPENALEX_PARAMS})
+            "select": "id,display_name,publication_year,doi,authorships,type,primary_topic", **OPENALEX_PARAMS})
         if r.status_code == 200:
+            social = _social_ok(terms)
             for w in r.json().get("results") or []:
+                domain = (((w.get("primary_topic") or {}).get("domain") or {}).get("display_name") or "")
+                if domain == "Social Sciences" and not social:
+                    continue
                 work = {"title": w.get("display_name") or "", "year": w.get("publication_year"), "url": w.get("doi") or w["id"],
                         "type": w.get("type") or ""}
                 for a in w.get("authorships") or []:
@@ -253,6 +269,8 @@ async def suggest(firm: dict, query: str, limit: int = 40, basis: set[str] | Non
         if not result:
             continue
         score, matched = score_profile(result, firm, (basis or set()) & {"patent", "article", "proceeding", "book", "thesis"} or None, fields)
+        if is_social(result) and not _social_ok([t.strip() for t in query.split(",") if t.strip()]):
+            score *= .3  # iktisat/işletme hocası teknik firmaya yalnız yayın konusu yüzünden önerilmesin
         if score > 0.15:
             saved.append({**item, "score": round(score, 2), "matched": matched})
     saved.sort(key=lambda p: -p["score"])
