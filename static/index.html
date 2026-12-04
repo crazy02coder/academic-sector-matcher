@@ -6,8 +6,8 @@
   <title>Academic Sector Matcher</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="/static/style.css?v=20261202d">
-  <script src="/static/app.js?v=20261202d" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=20261204l">
+  <script src="/static/app.js?v=20261204l" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -21,6 +21,7 @@
       <button type="button" data-mode="firmuni"><span>Firma</span><em>→</em><span>Üniversite</span></button>
       <button type="button" data-mode="unifirm"><span>Üniversite</span><em>→</em><span>Firma</span></button>
       <button type="button" data-mode="match"><span>Eşleştir</span></button>
+      <button type="button" data-mode="firmadd"><span>Firma ekle</span></button>
       <i class="modes-ink" aria-hidden="true"></i>
     </nav>
     <div class="top-status" id="top-status"></div>
@@ -34,6 +35,9 @@
     </div>
     <div class="hero-stats" id="hero-stats"></div>
   </section>
+
+  <section class="atlas" id="atlas" aria-label="Türkiye Ar-Ge, TGB ve teknoloji haritaları"></section>
+  <section class="argemap modemap" id="modemap" hidden aria-label="Türkiye: il başına sütun haritası"></section>
 
   <main class="workspace">
     <aside class="panel side" id="side"></aside>

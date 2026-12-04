@@ -25,6 +25,7 @@ from .akademik import universities as akademik_uni, yokdir as akademik_yok
 from .akademik.text import fold as akademik_fold
 from .akademik import match as akademik_match
 from .akademik import opportunities as akademik_opps
+from .akademik import firm_intake as akademik_intake
 from typing import Annotated, Literal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -131,6 +132,15 @@ def academic_list():
     return {'items': akademik_pipeline.saved()}
 
 
+@app.get('/api/academics/citymap')
+def academics_citymap():
+    from .akademik import academic_map
+    try:
+        return asyncio.run(academic_map.city_map())
+    except Exception as exc:  # noqa: BLE001 — ağ/servis hatası haritada okunur bir not olarak gösterilir
+        raise HTTPException(502, f'Akademisyen sayıları alınamadı ({type(exc).__name__}).')
+
+
 @app.get('/api/academics/{job_id}/suggest')
 def academic_suggest(job_id: str, sources: str = '', city: str = '', q: str = '', basis: str = '', fields: str = '',
                      firms: str = ''):
@@ -157,6 +167,44 @@ def firm_search(q: str = '', city: str = ''):
     if len(akademik_fold(q)) < 2 and not city:
         raise HTTPException(422, 'En az 2 harf yazın ya da bir il seçin.')
     return {'items': akademik_suggest.find_firms(q[:120], city[:50], 60)}
+
+
+# Firma haritası sekmeleri: kaynak anahtarlarından gruplar (havuzun kendisinden sayılır, ağ isteği yok).
+_MAP_GROUPS = {'all': ('Tümü', None), 'arge': ('Ar-Ge', {'arge'}), 'tasarim': ('Tasarım', {'tasarim'}),
+               'savunma': ('Savunma', {'tskgv'}), 'teknopark': ('Teknopark', {'teknopark', 'yonetim'})}
+
+
+def _in_group(f: dict, group: str) -> bool:
+    keys = _MAP_GROUPS.get(group, _MAP_GROUPS['all'])[1]
+    return keys is None or bool(keys & set(f.get('sources') or []))
+
+
+@app.get('/api/firms/citymap')
+def firms_citymap():
+    firms = akademik_suggest.pool()[0]
+    out = {}
+    for key, (label, _) in _MAP_GROUPS.items():
+        counts, total = {}, 0
+        for f in firms:
+            if not _in_group(f, key):
+                continue
+            cities = {c for c in (f.get('cities') or []) if c}
+            if cities:
+                total += 1
+            for c in cities:
+                counts[c] = counts.get(c, 0) + 1
+        out[key] = {'label': label, 'total': total,
+                    'cities': [{'city': c, 'count': n} for c, n in sorted(counts.items(), key=lambda x: -x[1])]}
+    return {'groups': out}
+
+
+@app.get('/api/firms/citymap/{city}')
+def firms_citymap_city(city: str, group: str = 'all'):
+    want = akademik_fold(city[:50])
+    rows = [akademik_suggest.firm_public(f) for f in akademik_suggest.pool()[0]
+            if _in_group(f, group) and any(akademik_fold(c) == want for c in (f.get('cities') or []))]
+    rows.sort(key=lambda f: (f['tier'], f['name']))
+    return {'items': rows[:400], 'total': len(rows), 'group': _MAP_GROUPS.get(group, _MAP_GROUPS['all'])[0]}
 
 
 @app.get('/api/firms/{firm_id}')
@@ -208,7 +256,12 @@ def firm_academics(firm_id: str, q: str = '', basis: str = '', fields: str = '',
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'OpenAlex okunamadı ({type(exc).__name__}).') from exc
     out = _people_filter(out, akademik_suggest.split_list(city[:800]), _ids(unis))
-    return out | {'people': (out.get('people') or [])[:40]}
+    return out | {'people': _with_city((out.get('people') or [])[:40]), 'saved': _with_city(out.get('saved') or [])}
+
+
+def _with_city(rows: list[dict]) -> list[dict]:
+    """Akademisyenin kurumunun ili (sonuç haritası için): kurum adı YÖK üniversitesine eşlenir; eşlenmezse boş."""
+    return [p | {'city': (akademik_opps.match_university(p.get('institution') or '') or {}).get('city', '')} for p in rows]
 
 
 def _people_filter(out: dict, cities: set[str], unis: set[str] | None) -> dict:
@@ -225,6 +278,69 @@ def _people_filter(out: dict, cities: set[str], unis: set[str] | None) -> dict:
     return out
 
 
+# ------------------------------------------------------------------ Firma ekle (LinkedIn ilanları · resmî site · Vikipedi)
+class IntakeJob(BaseModel):
+    id: str = Field(pattern=r'^\d{8,12}$')
+    title: str = Field(default='', max_length=200)
+    location: str = Field(default='', max_length=160)
+    url: str = Field(default='', max_length=300)
+
+
+class IntakePreview(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    city: str = Field(default='', max_length=60)
+    website: str = Field(default='', max_length=300)
+    company: str = Field(default='', max_length=160)
+    linkedin_url: str = Field(default='', max_length=300)
+    jobs: list[IntakeJob] = Field(default_factory=list, max_length=25)
+    auto_linkedin: bool = False
+    about: str = Field(default='', max_length=600)
+    industry: str = Field(default='', max_length=160)
+
+
+class IntakeSource(BaseModel):
+    label: str = Field(default='', max_length=80)
+    url: str = Field(default='', max_length=600)
+
+
+class IntakeSave(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    city: str = Field(default='', max_length=60)
+    website: str = Field(default='', max_length=300)
+    linkedin: str = Field(default='', max_length=300)
+    sector: str = Field(default='', max_length=120)
+    text: str = Field(default='', max_length=20000)
+    sources: list[IntakeSource] = Field(default_factory=list, max_length=10)
+
+
+@app.get('/api/intake/linkedin')
+def intake_linkedin(name: str = '', city: str = ''):
+    if len(akademik_fold(name)) < 2:
+        raise HTTPException(422, 'Firma adını yazın (en az 2 harf).')
+    return asyncio.run(akademik_intake.linkedin_candidates(name[:120], city[:60]))
+
+
+@app.post('/api/intake/preview')
+def intake_preview(body: IntakePreview):
+    if body.website and not akademik_intake.normalize_site(body.website):
+        raise HTTPException(422, 'Site adresi geçersiz.')
+    return asyncio.run(akademik_intake.preview(body.name, body.city, body.website, body.company, body.linkedin_url,
+                                               [j.model_dump() for j in body.jobs], body.auto_linkedin,
+                                               about=body.about, industry=body.industry))
+
+
+_INTAKE_LOCK = threading.Lock()
+
+
+@app.post('/api/intake/save')
+def intake_save(body: IntakeSave):
+    try:
+        with _INTAKE_LOCK:
+            return akademik_intake.save(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 # ------------------------------------------------------------------ Fırsatlar (yalnız data/ dosyaları okunur)
 @app.get('/api/opportunities/map')
 def opportunities_map():
@@ -234,6 +350,16 @@ def opportunities_map():
 @app.get('/api/opportunities/map/{city}')
 def opportunities_city(city: str):
     return akademik_opps.city_firms(city[:50])
+
+
+@app.get('/api/atlas')
+def atlas_all():
+    return akademik_opps.atlas()
+
+
+@app.get('/api/atlas/{kind}/{city}')
+def atlas_city(kind: Literal['arge', 'tgb', 'tech'], city: str, sector: str = ''):
+    return akademik_opps.atlas_city(kind, city[:50], sector[:80])
 
 
 OPPORTUNITY = {'complement': akademik_opps.complementary, 'consortium': akademik_opps.consortium,

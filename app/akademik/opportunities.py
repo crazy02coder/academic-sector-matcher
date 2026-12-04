@@ -524,6 +524,91 @@ def accredited_labs(firm: dict, limit: int = 20) -> dict:
             "note": "" if items else "Firmanın konusuyla eşleşen akredite laboratuvar bulunamadı."}
 
 
+# ------------------------------------------------------------------ Ana sayfa atlası (Ar-Ge · TGB · Teknoloji)
+def _city_pairs(rows, top: int = 14) -> list[dict]:
+    """Aynı firmanın (tam unvan) birden çok ilde kaydı varsa iller arası bağ. rows: (unvan, il)."""
+    by: dict[str, set[str]] = defaultdict(set)
+    for name, city in rows:
+        if city:
+            by[fold(name)].add(city)
+    cnt: Counter = Counter()
+    for cities in by.values():
+        if 1 < len(cities) <= 6:  # her ilde şubesi olan dev firmalar bağları boğmasın
+            cs = sorted(cities)
+            for i, a in enumerate(cs):
+                for b in cs[i + 1:]:
+                    cnt[(a, b)] += 1
+    return [{"a": a, "b": b, "n": n} for (a, b), n in cnt.most_common(top)]
+
+
+def _counts(rows) -> list[dict]:
+    by: dict[str, set[str]] = defaultdict(set)
+    for name, city in rows:
+        if city:
+            by[city].add(fold(name))
+    return sorted(({"city": c, "count": len(k)} for c, k in by.items()), key=lambda x: (-x["count"], fold(x["city"])))
+
+
+def _clean_city(c: str) -> str:
+    return (c or "").split("/")[0].strip()
+
+
+@lru_cache(maxsize=1)
+def atlas() -> dict:
+    arge = json.loads((DATA / "arge_merkezleri.json").read_text(encoding="utf-8"))
+    tek = json.loads((DATA / "teknopark_firma_bilgileri.json").read_text(encoding="utf-8"))
+    yon = json.loads((DATA / "teknopark_yonetimleri.json").read_text(encoding="utf-8"))
+    a_rows = [(c["name"], c.get("city") or "") for c in arge["centers"]]
+    t_rows = [(f["name"], _clean_city(f.get("city"))) for f in tek["firms"]]
+    parks: Counter = Counter(c for p in yon["parks"] for c in p.get("cities") or [])
+    a_src = {"label": arge.get("source", ""), "date": arge.get("imported", "")}
+    t_src = {"label": tek.get("source", ""), "date": _date_in(tek.get("source", ""))}
+    y_src = {"label": yon.get("source", ""), "date": yon.get("imported") or _date_in(yon.get("source", "")) or _mdate(DATA / "teknopark_yonetimleri.json")}
+    # Teknoloji: Ar-Ge/Tasarım merkezlerinin sektörü (Bakanlık kaydı) il il
+    by_city: dict[str, Counter] = defaultdict(Counter)
+    sec_rows: dict[str, list] = defaultdict(list)
+    for c in arge["centers"]:
+        s, city = c.get("sector") or "Diğer", c.get("city") or ""
+        if city:
+            by_city[city][s] += 1
+            sec_rows[s].append((c["name"], city))
+    sectors = sorted(((s, len(r)) for s, r in sec_rows.items()), key=lambda x: -x[1])
+    a_cities, t_cities = _counts(a_rows), _counts(t_rows)
+    return {
+        "arge": {"title": "Ar-Ge haritası", "unit": "firma", "cities": a_cities, "total": len({fold(n) for n, _ in a_rows}),
+                 "pairs": _city_pairs(a_rows), "sources": [a_src],
+                 "note": "Sütun: o ilde Ar-Ge ya da tasarım merkezi işleten firma sayısı. Yay: aynı firmanın iki ilde de merkezi var."},
+        "tgb": {"title": "TGB haritası", "unit": "teknopark firması",
+                "cities": [x | {"parks": parks.get(x["city"], 0)} for x in t_cities]
+                + [{"city": c, "count": 0, "parks": n} for c, n in parks.items() if c not in {x["city"] for x in t_cities}],
+                "total": len({fold(n) for n, _ in t_rows}), "parks": len(yon["parks"]), "pairs": _city_pairs(t_rows), "sources": [t_src, y_src],
+                "note": "Sütun: o ildeki teknoloji geliştirme bölgelerinde (teknopark) kayıtlı firma sayısı. Yay: aynı firma iki ilin teknoparkında."},
+        "tech": {"title": "Teknoloji haritası", "unit": "merkez",
+                 "sectors": [{"name": s, "count": n} for s, n in sectors],
+                 "cities": [{"city": c, "count": sum(v.values()), "by": dict(v.most_common())} for c, v in by_city.items()],
+                 "pairs": {s: _city_pairs(r, 8) for s, r in sec_rows.items()}, "sources": [a_src],
+                 "note": "Sektör, Bakanlık Ar-Ge/Tasarım merkezi kaydındaki faaliyet alanıdır. Sektör seç: sütunlar o sektördeki merkez sayısı."},
+    }
+
+
+def atlas_city(kind: str, city: str, sector: str = "") -> dict:
+    if kind == "arge":
+        return city_firms(city) | {"kind": kind}
+    if kind == "tgb":
+        tek = json.loads((DATA / "teknopark_firma_bilgileri.json").read_text(encoding="utf-8"))
+        yon = json.loads((DATA / "teknopark_yonetimleri.json").read_text(encoding="utf-8"))
+        firms = sorted((f for f in tek["firms"] if _clean_city(f.get("city")) == city), key=lambda f: (f.get("park") or "", fold(f["name"])))
+        return {"kind": kind, "city": city, "parks": [p for p in yon["parks"] if city in (p.get("cities") or [])],
+                "items": [{"name": f["name"], "park": f.get("park") or "", "website": f.get("website") or "", "url": f.get("source_url") or ""} for f in firms],
+                "sources": atlas()["tgb"]["sources"]}
+    arge = json.loads((DATA / "arge_merkezleri.json").read_text(encoding="utf-8"))
+    rows = [c for c in arge["centers"] if c.get("city") == city and (not sector or (c.get("sector") or "Diğer") == sector)]
+    rows.sort(key=lambda c: ((c.get("sector") or ""), fold(c["name"])))
+    return {"kind": kind, "city": city, "sector": sector,
+            "items": [{"name": c["name"], "sector": c.get("sector") or "", "center": c.get("kind") or "", "since": c.get("since") or ""} for c in rows],
+            "sources": atlas()["tech"]["sources"]}
+
+
 def warm() -> None:
     """Açılışı 300 ms altında tutmak için dosya dizinleri arka planda bir kez hazırlanır."""
     try:
@@ -533,6 +618,7 @@ def warm() -> None:
         _firm_profiles()
         source_info()
         _arge_rows()
+        atlas()
     except Exception:  # noqa: BLE001 — ısınma başarısızsa ilk istek aynı işi yapar
         pass
 

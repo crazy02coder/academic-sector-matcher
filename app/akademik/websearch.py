@@ -1,4 +1,4 @@
-"""DDGS → isteğe bağlı Brave API → Google (Playwright/Scrapling/REA) → Brave.
+"""Brave arama sayfası (10 sn arayla) → Serper (anahtar varsa) → DDGS → isteğe bağlı Brave API → Google (Playwright/Scrapling/REA).
 
 Arama özetleri kanıt değildir; yalnızca kurumun kaynak sayfaları döndürülür.
 Motorların süre sınırı, önbelleği ve hata bekleme süresi birbirinden bağımsızdır.
@@ -24,7 +24,10 @@ _STATE: dict = {"loop": None, "providers": {}, "queries": {}}
 CACHE_TTL = 3600
 EMPTY_TTL = 30
 MIN_GAP = 0.5
-PROVIDER_TIMEOUTS = {"ddgs": 7, "brave_api": 5, "google": 14, "brave_page": 7}
+# Brave arama sayfası hızlı ardışık istekte IP'yi sınırlar: iki istek arası en az 10 sn, aynı anda tek istek.
+GAPS = {"brave_page": 10.0}
+SLOTS = {"brave_page": 1}
+PROVIDER_TIMEOUTS = {"serper": 6, "ddgs": 7, "brave_api": 5, "google": 14, "brave_page": 7}
 
 
 def rank_results(rows: list[dict], query: str) -> list[dict]:
@@ -54,7 +57,7 @@ def _state(provider: str) -> dict:
     if _STATE["loop"] is not loop:
         _STATE.update(loop=loop, providers={}, queries={})
     return _STATE["providers"].setdefault(
-        provider, {"blocked_until": 0.0, "last": 0.0, "gate": asyncio.Lock(), "slots": asyncio.Semaphore(2)})
+        provider, {"blocked_until": 0.0, "last": 0.0, "gate": asyncio.Lock(), "slots": asyncio.Semaphore(SLOTS.get(provider, 2))})
 
 
 def _site_rows(rows: list[dict], root: str) -> list[dict]:
@@ -147,6 +150,19 @@ async def _brave_api(query: str) -> list[dict]:
                 for x in response.json().get("web", {}).get("results", [])]
 
 
+async def _serper(query: str) -> list[dict]:
+    """Serper.dev (Google sonuçları, JSON). Anahtar .env'den; hata iletisine yazılmaz."""
+    from .config import SERPER_API_KEY
+
+    async with httpx.AsyncClient(timeout=5) as client:
+        response = await client.post("https://google.serper.dev/search", json={"q": query, "num": 10, "gl": "tr", "hl": "tr"},
+                                     headers={"X-API-KEY": SERPER_API_KEY, "Content-Type": "application/json"})
+    if response.status_code >= 400:
+        raise RuntimeError(f"HTTP {response.status_code}")  # 429: istek sınırı; 400/403: kredi bitti ya da anahtar geçersiz
+    return [{"url": x.get("link", ""), "title": x.get("title", ""), "snippet": x.get("snippet", "")}
+            for x in response.json().get("organic", []) if isinstance(x, dict)]
+
+
 async def _brave_page(query: str) -> list[dict]:
     from .net import _stealth_session
 
@@ -154,7 +170,9 @@ async def _brave_page(query: str) -> list[dict]:
     response = await session.fetch(f"https://search.brave.com/search?q={quote(query)}&source=web",
                                    network_idle=False, wait=600, timeout=6000)
     if response.status >= 400:
-        raise RuntimeError(f"HTTP {response.status}")
+        headers = {str(k).lower(): v for k, v in (getattr(response, "headers", None) or {}).items()}
+        wait = headers.get("retry-after") or headers.get("x-ratelimit-reset") or ""
+        raise RuntimeError(f"HTTP {response.status}" + (f" (bekle: {wait})" if wait else ""))
     return [{"url": a.attrib.get("href", ""), "title": a.get_all_text(strip=True)[:160]}
             for a in response.css("a[href^='http']")]
 
@@ -183,21 +201,28 @@ async def _provider(provider: str, query: str, log=None) -> list[dict]:
                 return []
             started = time.monotonic()
             try:
-                async with asyncio.timeout(PROVIDER_TIMEOUTS[provider]):
-                    async with state["slots"]:
-                        async with state["gate"]:
-                            wait = MIN_GAP - (time.monotonic() - state["last"])
-                            if wait > 0:
-                                await asyncio.sleep(wait)
-                            state["last"] = time.monotonic()
+                async with state["slots"]:
+                    # Sıra beklemesi motorun süre sınırına sayılmaz; süre sınırı yalnız isteğin kendisine uygulanır.
+                    async with state["gate"]:
+                        wait = GAPS.get(provider, MIN_GAP) - (time.monotonic() - state["last"])
+                        if wait > 0:
+                            await asyncio.sleep(wait)
+                        if time.monotonic() < state["blocked_until"]:
+                            return []  # beklerken başka bir istek 429 aldı: motor dinleniyor
+                        state["last"] = time.monotonic()
+                    started = time.monotonic()
+                    async with asyncio.timeout(PROVIDER_TIMEOUTS[provider]):
                         if provider == "google":
                             rows = await _google(query, log)
                         else:
-                            rows = await {"ddgs": _ddgs, "brave_api": _brave_api,
+                            rows = await {"serper": _serper, "ddgs": _ddgs, "brave_api": _brave_api,
                                           "brave_page": _brave_page}[provider](query)
             except Exception as exc:  # bir motor diğer motorları devre dışı bırakmaz
-                # Google bot kontrolü saatlerce sürer; her aramada yeniden denemek ~5 sn kaybettirir.
-                state["blocked_until"] = time.monotonic() + (3600 if type(exc).__name__ == "GoogleBlocked" else 60)
+                # Google bot kontrolü saatlerce sürer. İstek sınırı (429) ya da biten kota dakikalarca sürer:
+                # motor 30 dk dinlendirilir (sınırı uzatmamak için).
+                limited = any(code in str(exc) for code in ("HTTP 429", "HTTP 402", "HTTP 403"))
+                state["blocked_until"] = time.monotonic() + (3600 if type(exc).__name__ == "GoogleBlocked"
+                                                             else 1800 if limited else 60)
                 if log:
                     await log(f"Arama · {provider}: {type(exc).__name__}: {str(exc)[:160]}; diğer yöntemlere geçiliyor.")
                 return []
@@ -214,10 +239,28 @@ async def _provider(provider: str, query: str, log=None) -> list[dict]:
 
 
 def provider_order() -> tuple[str, ...]:
-    providers = ("ddgs",) + (("brave_api",) if os.getenv("BRAVE_API_KEY") else ())
+    from .config import SERPER_API_KEY
+
+    # Anahtarlı servis (tarayıcı gerektirmez, engellenmez) önce; anahtar yoksa listeye girmez.
+    providers = (("serper",) if SERPER_API_KEY else ()) + ("ddgs",) + (("brave_api",) if os.getenv("BRAVE_API_KEY") else ())
     if os.getenv("GOOGLE_SEARCH_ENABLED", "1").lower() not in ("0", "false", "off"):
         providers += ("google",)
     return providers + ("brave_page",)
+
+
+def _plan() -> tuple[str, ...]:
+    """Bu arama için motor sırası. Önce Brave arama sayfası; ama Brave'in 10 sn penceresi dolmadıysa, dinleniyorsa
+    (429) ya da şu an başka bir aramaya ayrıldıysa bu arama Brave'i beklemeden Serper'e gider. Brave boş dönerse
+    sıradaki motor yine Serper'dir. Böylece Brave'e 10 saniyede en çok bir istek gider, hiçbir arama sırada beklemez."""
+    order = provider_order()
+    rest = tuple(x for x in order if x != "brave_page")
+    state, now = _state("brave_page"), time.monotonic()
+    gap = GAPS.get("brave_page", MIN_GAP)
+    ready = now >= state["blocked_until"] and now - state["last"] >= gap and now >= state.get("reserved_until", 0)
+    if not ready:
+        return rest
+    state["reserved_until"] = now + gap  # bu 10 saniyelik pencere bu aramaya ayrıldı
+    return ("brave_page",) + rest
 
 
 async def site_results(domain_url: str, query: str, log=None, k: int = 6,
@@ -227,7 +270,7 @@ async def site_results(domain_url: str, query: str, log=None, k: int = 6,
     if not root or not query.strip() or k <= 0:
         return []
     q = f"site:{root} {' '.join(query.split())}"
-    providers = provider_order() if providers is None else providers
+    providers = _plan() if providers is None else providers
     for provider in providers:
         rows = _site_rows(await _provider(provider, q, log), root)
         if rows:

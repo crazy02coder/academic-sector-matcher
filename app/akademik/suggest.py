@@ -171,7 +171,8 @@ def _add_manual(add) -> None:
     for c in rows:
         text, sector = c.get("text", ""), c.get("sector", "")
         add(c.get("name", ""), "ozel", c.get("city", ""), f"{text} {sector}".strip(),
-            {"about": text, "sector": sector}, sector=sector, website=c.get("website"), info=c.get("source_url"))
+            {"about": text, "sector": sector}, sector=sector, website=c.get("website"), info=c.get("source_url"),
+            linkedin=c.get("linkedin"))
 
 
 def _cordis_name(raw: str) -> str:
@@ -307,6 +308,11 @@ def firm_public(f: dict) -> dict:
     return {"id": f["id"], "name": f["name"], "sources": [SOURCE_LABELS[s] for s in f["sources"]], "source_keys": f["sources"],
             "tier": tier_of(f["sources"]), "cities": f["cities"], "sectors": f.get("sectors", []), "parks": f["parks"],
             "summary": f["summary"], "links": f["links"], "website": f["links"].get("website", "")}
+
+
+def firm_id_for(name: str) -> str:
+    """Havuzdaki kimlik: aynı ada (ilk iki ayırt edici kelime) sahip kaynaklar tek firmada birleşir."""
+    return hashlib.sha1(_key(name).encode()).hexdigest()[:12]
 
 
 def firm_by_id(firm_id: str) -> dict | None:

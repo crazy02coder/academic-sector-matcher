@@ -36,7 +36,7 @@ OPENALEX_PARAMS = {"mailto": CONTACT_MAIL} | ({"api_key": OPENALEX_API_KEY} if O
 
 def redact(text: str) -> str:
     """Kullanıcıya gösterilen hata metinlerinden (istek URL'leri) anahtarları siler."""
-    for secret in (OPENALEX_API_KEY, EPO_KEY, EPO_SECRET, GEMINI_API_KEY):
+    for secret in (OPENALEX_API_KEY, EPO_KEY, EPO_SECRET, GEMINI_API_KEY, SERPER_API_KEY):
         if secret:
             text = text.replace(secret, "***")
     return text
@@ -47,6 +47,8 @@ EPO_KEY = os.getenv("EPO_KEY", "")
 EPO_SECRET = os.getenv("EPO_SECRET", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+# Serper.dev (Google sonuçları, JSON): Brave arama sayfasının 10 sn penceresi doluyken kullanılır. .env: SERPER_API_KEY
+SERPER_API_KEY = os.getenv("SERPER_API_KEY", "")
 
 CRAWL_MAX_PAGES = int(os.getenv("CRAWL_MAX_PAGES", "90"))
 CRAWL_CONCURRENCY = int(os.getenv("CRAWL_CONCURRENCY", "8"))
