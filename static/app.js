@@ -71,8 +71,8 @@
     const fold = t => t.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
     inp.oninput = () => {
       const q = fold(inp.value.trim()); let shown = 0;
-      $$('.card', box).forEach(c => { const ok = !q || fold(c.querySelector('h4').textContent).includes(q); c.hidden = !ok; if (ok) { shown++; c.style.animation = 'none'; c.style.opacity = 1; } });
-      $$('.tier', box).forEach(t => { const n = $$('.card:not([hidden])', t).length; t.hidden = !n; const c = $('.count', t); if (c) c.textContent = n; });
+      $$('.card, .list .row', box).forEach(c => { const h = c.querySelector('h4, strong'); const ok = !q || fold(h ? h.textContent : c.textContent).includes(q); c.hidden = !ok; if (ok) { shown++; c.style.animation = 'none'; c.style.opacity = 1; } });
+      $$('.tier', box).forEach(t => { if (t.dataset.wait) return; const n = $$('.card:not([hidden]), .list .row:not([hidden])', t).length; t.hidden = !n; const c = $('.count', t); if (c) c.textContent = n; });
       $('.res-filter em', box).textContent = q ? `${shown} sonuç` : '';
     };
   }
@@ -326,6 +326,16 @@
     };
     $('#fm-form').requestSubmit();  // açılışta tüm firmalar öncelik sırasıyla listelenir
   }
+  /** Sistemin firmayı hangi veriyle gördüğü: hangi alanlar var, hangi terimlerle aranıyor; veri zayıfsa uyarı. */
+  const focusBox = f => {
+    const have = FIRM_FIELDS.map(([k, l]) => [l, !!f.fields?.[k]]), rich = have.filter(([, ok]) => ok).length;
+    const thin = f.thin ?? (!f.fields?.area && !f.fields?.about && !f.fields?.project);  // sunucu: alan yalnız adı/adresi tekrarlıyorsa da boş sayılır
+    return `<div class="focus-box ${thin ? 'thin' : ''}"><div class="focus-head"><b>Sistem bu firmayı nasıl görüyor?</b><span class="muted small">${rich}/${have.length} bilgi alanı dolu</span></div>
+      <div class="focus-fields">${have.map(([l, ok]) => `<span class="ff ${ok ? 'ok' : 'no'}">${ok ? '✓' : '—'} ${esc(l)}</span>`).join('')}</div>
+      <p class="small">Eşleştirme terimleri: ${chips((f.query || '').split(',').map(t => t.trim()).filter(Boolean), 'ghost')}</p>
+      ${f.collected ? `<p class="muted small">✓ Tanıtım metni sistem tarafından toplandı (${esc(trDate(f.collected))}; LinkedIn / site / Vikipedi / web). 60 gün sonra yenilenir.</p>` : ''}
+      ${thin ? `<p class="focus-warn">△ Kaynaklarda bu firmanın tanıtımı bulunamadı; öneriler sektöre göre (genel) çıkar. Öneri adımında konu terimlerini kendiniz yazabilir ya da <button type="button" class="link-btn" data-focus-fx>Bilgi topla ›</button> ile site linkini vererek yeniden deneyebilirsiniz. Üniversite seçerseniz bölüm/program adı eşleşen hocalar da gelir.</p>` : ''}</div>`;
+  };
   const fieldNote = f => { const have = FIRM_FIELDS.filter(([k]) => f.fields?.[k]).map(([, l]) => l); return have.length ? `Bu firmada olan: ${have.join(', ')}` : 'Bu firmanın tanım metni yok; yalnız adı kullanılır.'; };
   async function openFirm(id) {
     const my = ++seq;
@@ -334,12 +344,23 @@
     let f;
     try { f = await api('/api/firms/' + id); } catch (err) { toast('error', 'Firma', err.message); return; }
     if (my !== seq) return;
+    // Tanıtım metni yoksa sistem bilgiyi kendisi toplar (LinkedIn, site, Vikipedi, web); sonra firma yeniden okunur
+    if (f.collect === 'due') {
+      content(`<div class="progress inline"><div class="progress-head"><span class="spinner"></span><strong>${esc(f.name)}: tanıtım metni yok; LinkedIn, resmî site, Vikipedi ve web aramasından bilgi toplanıyor…</strong></div><div class="bar"><i></i></div><p class="muted small">Toplanan metin eşleştirmeye katılır ve 60 gün saklanır.</p></div>`);
+      try {
+        const r = await api(`/api/firms/${f.id}/collect`, {});
+        if (my !== seq) return;
+        f = r.firm;
+        toast(r.found ? 'success' : 'warn', 'Firma bilgisi', r.found ? 'Tanıtım metni toplandı; öneriler artık firmanın gerçek işine göre.' : 'Kaynaklarda tanıtım bulunamadı; öneriler sektöre göre kalır.', 5000);
+      } catch (err) { if (my !== seq) return; toast('warn', 'Firma bilgisi', err.message); }
+    }
     const subject = {kind: 'firm', id: f.id, name: f.name};
     content(`<div class="entity" id="subject">${logo('firm', f, 'xl')}<div class="entity-main"><p class="eyebrow">${esc(f.sources.join(' · '))}</p><h2>${esc(f.name)}</h2>
         <p class="muted">${esc([...f.cities, ...f.parks].join(' · '))}</p>
         <div class="chips">${chips(f.sectors)}</div>
         ${f.summary ? `<p class="summary">${esc(f.summary)}</p>` : ''}
         <div class="entity-links">${link(f.website, host(f.website) || 'Web sitesi')}${link(f.links?.directory, 'Teknopark kaydı')}<button type="button" class="link-btn" id="fp-btn">EPO patentleri ›</button><button type="button" class="link-btn" id="fx-btn" title="LinkedIn ilanları, resmî site ve Vikipedi'den tanım topla; düzeltip kaydedin">Bilgi topla ›</button></div></div></div>
+      ${focusBox(f)}
       <div class="goal-pick" role="group" aria-label="Öneri türü"><div class="filters-title"><span class="step">02</span><h3>Bu firmaya akademisyen mi üniversite mi önermek istiyorsunuz?</h3></div>
         <div class="goal-btns"><button type="button" class="goal" data-goal="academic" aria-pressed="false"><b>Akademisyen öner</b><span>Firmanın alanında yayını, ortak yayını ya da patenti olan akademisyenler</span></button>
         <button type="button" class="goal" data-goal="university" aria-pressed="false"><b>Üniversite öner</b><span>Patentleri ve yayın hacmi firmanın alanına uyan üniversiteler</span></button></div></div>
@@ -350,8 +371,9 @@
       toast('info', 'EPO', 'Patentler alınıyor…', 2000);
       try { showPatents(f.name, await api(`/api/firms/${f.id}/patents`)); } catch (err) { toast('error', 'EPO', err.message); }
     };
+    $$('[data-focus-fx]').forEach(b => b.onclick = () => $('#fx-btn').click());
     $('#fx-btn').onclick = () => setMode('firmadd', {prefill: {name: f.name, city: f.cities[0] || '', website: f.website || ''}, auto: true});
-    const FILTERS = {academic: () => `<div class="filters-title"><span class="step">03</span><h3>Akademisyen önerisi</h3></div>${pickerHTML('fa-city', 'İl — akademisyenin kurumu', 'İl ekle…')}${pickerHTML('fa-unis', 'Üniversite', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri (İngilizce, virgülle)</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fa-basis', 'Akademisyenlerin hangi çalışmalarına göre', [['patent', 'Patent'], ['article', 'Makale'], ['proceeding', 'Bildiri'], ['book', 'Kitap'], ['thesis', 'Tez'], ['coauthor', 'Firmayla ortak yayın']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Akademisyen öner</button>`,
+    const FILTERS = {academic: () => `<div class="filters-title"><span class="step">03</span><h3>Akademisyen önerisi</h3></div>${pickerHTML('fa-city', 'İl — akademisyenin kurumu', 'İl ekle…')}${pickerHTML('fa-unis', 'Üniversite', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri — sistem firmayı bu odakla arar; değiştirebilirsiniz (İngilizce yayın terimleri; üniversite seçiliyse Türkçe bölüm kelimeleri de: taşıt, kalite, üretim, yazılım)</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fa-basis', 'Akademisyenlerin hangi çalışmalarına göre', [['patent', 'Patent'], ['article', 'Makale'], ['proceeding', 'Bildiri'], ['book', 'Kitap'], ['thesis', 'Tez'], ['coauthor', 'Firmayla ortak yayın']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Akademisyen öner</button>`,
       university: () => `<div class="filters-title"><span class="step">03</span><h3>Üniversite önerisi</h3></div>${pickerHTML('fu-city', 'İl', 'İl ekle…')}${pickerHTML('fu-unis', 'Sizin önerdiğiniz üniversiteler — sonuçlara eklenir', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fu-basis', 'Üniversitelerin', [['patent', 'Patentleri'], ['publication', 'Yayın hacmi']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Üniversite öner</button>`};
     const pickGoal = g => {
       firmGoal = g;
@@ -374,14 +396,20 @@
     const box = $('#f-results'), my = seq;
     box.innerHTML = skeleton(5);
     try {
-      const d = await api(`/api/firms/${f.id}/academics?q=${encodeURIComponent($('#fq').value)}&city=${pickIds('fa-city')}&unis=${pickIds('fa-unis')}${basisQS('fa-basis', 'ff-fields')}`);
+      const q = $('#fq').value, unis = pickIds('fa-unis'), wantDept = picks('fa-unis').length > 0;
+      const d = await api(`/api/firms/${f.id}/academics?q=${encodeURIComponent(q)}&city=${pickIds('fa-city')}&unis=${unis}${basisQS('fa-basis', 'ff-fields')}&nodept=1`);
       if (my !== seq) return;
       (d.notes || []).forEach(n => toast('warn', 'Not', n, 6000));
       const people = d.people || [];
-      box.innerHTML = filterBox('Akademisyenlerde ada göre ara…') + (d.saved?.length ? `<section class="tier tier-0"><header><span class="tier-icon">◆</span><h3>Profili çıkarılmış akademisyenler</h3><span class="count">${d.saved.length}</span></header><div class="cards">${d.saved.map((p, i) => personCard(p, `data-s="${i}" data-i="${i}"${cityAttr([p.city])}`, true)).join('')}</div></section>` : '') +
-        (people.length ? `<section class="tier tier-1"><header><span class="tier-icon">★</span><h3>OpenAlex ve EPO'dan öneriler</h3><span class="count">${people.length}</span></header><div class="cards">${people.map((p, i) => personCard(p, `data-p="${i}" data-i="${i}"${cityAttr([p.city])}`)).join('')}</div></section>` : '') ||
-        empty('∅', 'Akademisyen bulunamadı', picks('fa-city').length || picks('fa-unis').length ? 'Seçilen il ya da üniversitede eşleşen akademisyen yok; süzgeci genişletin.' : 'Konu terimlerini değiştirip tekrar deneyin.');
+      const body = (d.saved?.length ? `<section class="tier tier-0"><header><span class="tier-icon">◆</span><h3>Profili çıkarılmış akademisyenler</h3><span class="count">${d.saved.length}</span></header><div class="cards">${d.saved.map((p, i) => personCard(p, `data-s="${i}" data-i="${i}"${cityAttr([p.city])}`, true)).join('')}</div></section>` : '') +
+        (people.length ? `<section class="tier tier-1"><header><span class="tier-icon">★</span><h3>OpenAlex ve EPO'dan öneriler</h3><span class="count">${people.length}</span></header><div class="cards">${people.map((p, i) => personCard(p, `data-p="${i}" data-i="${i}"${cityAttr([p.city])}`)).join('')}</div></section>` : '');
+      // YÖK bölüm kadrosu ayrıca yüklenir: yayın önerileri onu beklemeden görünür
+      const deptWait = wantDept ? `<section class="tier tier-2" id="dept-sec" data-wait="1"><header><span class="tier-icon">▲</span><h3>Bölümü / programı firmanın alanında (YÖK kadrosu)</h3></header><p class="hint"><span class="spinner"></span> Seçilen üniversitenin bölüm ve program adları YÖK kurum dizininden okunuyor…</p></section>` : '';
+      const ctx = {q, city: picks('fa-city').map(x => x.name), unis: picks('fa-unis').map(x => x.name), saved: d.saved || [], people, dept: null};
+      box.innerHTML = body || deptWait ? `<div class="result-meta"><span><b>${people.length + ctx.saved.length}</b> akademisyen önerisi</span><button type="button" class="pdf-btn main" id="fa-pdf" title="Önerilen akademisyenler; yayınları, patentleri ve bölüm kadrosuyla">⤓ PDF</button></div>` + filterBox('Akademisyenlerde ada göre ara…') + deptWait + body
+        : empty('∅', 'Akademisyen bulunamadı', picks('fa-city').length ? 'Seçilen ilde eşleşen akademisyen yok; süzgeci genişletin.' : 'Konu terimlerini değiştirip tekrar deneyin.');
       attachFilter(box);
+      const pdf = $('#fa-pdf', box); if (pdf) pdf.onclick = () => exportAcademics(f, ctx);
       const everyone = [...(d.saved || []), ...people];
       resultMap(box, everyone.map(p => ({cities: [p.city]})), {title: 'Önerilen akademisyenlerin haritası', unit: 'akademisyen'});
       $$('.card', box).forEach(el => {
@@ -390,8 +418,59 @@
         el.querySelector('.score').onclick = () => measure(subject, side, $('#subject .logo'), el.querySelector('.logo'), {kind: 'person', name: p.name});
         const pb = el.querySelector('.pats'); if (pb) pb.onclick = () => showPatents(p.name, {items: p.patent});
       });
-      toast('success', 'Öneriler hazır', `${people.length + (d.saved?.length || 0)} akademisyen.`);
+      toast('success', 'Öneriler hazır', `${people.length + (d.saved?.length || 0)} akademisyen${wantDept ? '; bölüm kadrosu okunuyor…' : '.'}`);
+      if (wantDept) loadDept(f, q, unis, box, my, ctx);
     } catch (err) { box.innerHTML = ''; toast('error', 'Öneri alınamadı', err.message); }
+  }
+  /** Akademisyen önerileri → A4 rapor (yazdırma penceresinde "PDF olarak kaydet"); ekrandaki sonuçların hepsi, kanıtlarıyla. */
+  async function exportAcademics(f, c) {
+    const today = new Date().toISOString().slice(0, 10), title = `${f.name} – Akademisyen önerileri – ${today}`;
+    const work = w => `<li><span class="yr">${esc(w.year || '')}</span>${rLink(w.url, w.title || 'Kayıt')}${w.matched?.length ? `<small>Eşleşen: ${esc(w.matched.join(', '))}</small>` : ''}</li>`;
+    const why = p => [p.coauthor?.length && `ortak yayın ${p.coauthor.length}`, p.topic?.length && `konu yayını ${p.topic.length}`, p.patent?.length && `patent ${p.patent.length}`, p.papers && `profil: ${p.papers} yayın`].filter(Boolean).join(' · ');
+    const card = (p, i) => `<article class="card"><h3><span class="no">${i + 1}</span>${esc(p.name)} <small>— ${esc([p.title, p.institution].filter(Boolean).join(' · '))}</small>${p.coauthor?.length ? '<span class="tag gold">Firmayla ortak yayın</span>' : ''}${p.patent?.length ? '<span class="tag teal">Patent</span>' : ''}</h3>
+      ${p.matched?.length ? `<p>Eşleşen terimler: ${rChips(p.matched.slice(0, 10), 'hit')}</p>` : ''}
+      ${p.coauthor?.length ? `<h5>Firmayla ortak yayınlar</h5><ul class="ev">${p.coauthor.map(work).join('')}</ul>` : ''}
+      ${p.topic?.length ? `<h5>Firmanın konusundaki yayınları</h5><ul class="ev">${p.topic.map(work).join('')}</ul>` : ''}
+      ${p.patent?.length ? `<h5>İlgili patentleri (EPO)</h5><ul class="ev">${p.patent.map(work).join('')}</ul>` : ''}
+      <p>${[p.openalex && rLink(p.openalex, 'OpenAlex profili'), p.orcid && rLink(p.orcid.startsWith('http') ? p.orcid : 'https://orcid.org/' + p.orcid, 'ORCID')].filter(Boolean).join(' &nbsp;·&nbsp; ')}</p></article>`;
+    const all = [...c.saved, ...c.people], dept = c.dept || [];
+    const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${esc(title)}</title>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"><style>${REPORT_CSS.replace('Fırsat raporu', 'Akademisyen önerileri')}</style></head><body>
+      <div class="cover"><div><p class="eyebrow">AKADEMİSYEN ÖNERİLERİ</p><h1>${esc(f.name)}</h1>
+        <p class="who">${esc([(f.sectors || []).join(', '), (f.cities || []).slice(0, 3).join(', ')].filter(Boolean).join(' · '))}</p></div>
+        <div class="kp"><div><b>${c.people.length}</b><span>OpenAlex ve EPO önerisi</span></div><div><b>${c.saved.length}</b><span>profili çıkarılmış akademisyen</span></div><div><b>${c.dept ? dept.length : '—'}</b><span>bölümü eşleşen hoca (YÖK)</span></div></div>
+        <div class="meta">Hazırlanma: ${esc(trDate(today))}<br>Konu terimleri: ${esc(c.q || '—')}<br>${c.city.length ? `İl: ${esc(c.city.join(', '))}<br>` : ''}${c.unis.length ? `Üniversite: ${esc(c.unis.join(', '))}<br>` : ''}
+          Kaynaklar: OpenAlex (yayın), EPO (üniversite patentleri), YÖK Akademik kurum dizini (bölüm kadrosu). Sıra, firmanın terimleriyle örtüşme puanına göre.</div></div>
+      <section class="part"><h2><span>01</span>Özet</h2>
+        <table class="sum"><thead><tr><th>#</th><th>Akademisyen</th><th>Kurum</th><th>Neden önerildi</th></tr></thead><tbody>
+        ${all.map((p, i) => `<tr><td>${i + 1}</td><td><b>${esc(p.name)}</b>${p.title ? `<small>${esc(p.title)}</small>` : ''}</td><td>${esc(p.institution || '')}</td><td>${esc(why(p))}${p.matched?.length ? `<small>${esc(p.matched.slice(0, 5).join(', '))}</small>` : ''}</td></tr>`).join('')}</tbody></table></section>
+      <section class="part"><h2><span>02</span>Ayrıntılar</h2>${all.map(card).join('')}</section>
+      ${dept.length ? `<section class="part"><h2><span>03</span>Bölümü / programı firmanın alanında (YÖK kadrosu)</h2><p class="lead">Yayını olmasa da bölüm ya da program adı firmanın konusuyla eşleşen hocalar.</p>
+        <table class="sum"><thead><tr><th>#</th><th>Ad</th><th>Üniversite</th><th>Fakülte · bölüm · program</th><th>Eşleşen</th></tr></thead><tbody>
+        ${dept.map((p, i) => `<tr><td>${i + 1}</td><td><b>${rLink(p.url, p.name)}</b>${p.title ? `<small>${esc(p.title)}</small>` : ''}</td><td>${esc(p.university || '')}</td><td>${esc([p.faculty, p.department, p.program].filter(Boolean).join(' · '))}</td><td>${esc((p.hit || []).join(', '))}</td></tr>`).join('')}</tbody></table></section>` : ''}
+      </body></html>`;
+    await printHTML(html, title);
+  }
+  async function loadDept(f, q, unis, box, my, ctx = {}) {
+    const sec = $('#dept-sec', box);
+    const head = n => `<header><span class="tier-icon">▲</span><h3>Bölümü / programı firmanın alanında (YÖK kadrosu)</h3><span class="count">${n}</span></header>`;
+    try {
+      const r = await api(`/api/firms/${f.id}/dept?unis=${unis}&q=${encodeURIComponent(q)}`);
+      if (my !== seq || !sec?.isConnected) return;
+      (r.notes || []).forEach(n => toast('warn', 'YÖK bölüm kadrosu', n, 7000));
+      const dept = r.dept || [];
+      ctx.dept = dept;
+      delete sec.dataset.wait;
+      if (!dept.length) {
+        sec.innerHTML = head(0) + `<p class="hint">Seçilen üniversitede bölüm ya da program adı firmanın alanıyla eşleşen kadro bulunamadı${r.keys?.length ? ` (aranan: ${esc(r.keys.join(', '))})` : ''}.</p>`;
+        return;
+      }
+      sec.innerHTML = head(dept.length) + `<p class="hint">Yayını olmasa da bu hocaların bölüm ya da program adı firmanın konusuyla eşleşiyor (ör. Hibrit ve Elektrikli Taşıtlar, Üretimde Kalite Kontrol). Eşleşen kök: kalın.</p>
+        <div class="list ua-people">${dept.map(p => `<a class="row" href="${esc(safe(p.url) || '#')}" target="_blank" rel="noopener noreferrer">${logo('person', p, 'sm')}<span><strong>${esc(p.name)}</strong><small>${esc([p.title, p.university].filter(Boolean).join(' · '))}</small><small class="muted">${esc([p.faculty, p.department, p.program].filter(Boolean).join(' · '))} · <b>${esc(p.hit.join(', '))}</b></small></span></a>`).join('')}</div>`;
+      toast('success', 'Bölüm kadrosu', `${dept.length} hocanın bölüm/program adı firmanın alanıyla eşleşti.`);
+    } catch (err) {
+      if (my === seq && sec?.isConnected) { delete sec.dataset.wait; sec.innerHTML = head(0) + `<p class="hint">YÖK bölüm kadrosu okunamadı (${esc(err.message)}); yayın önerileri yukarıda.</p>`; }
+    }
   }
   function personCard(p, attrs, saved = false) {
     const reasons = saved ? `<span class="badge">Profil: ${p.papers ?? 0} yayın</span>` :
@@ -1988,6 +2067,8 @@
       else if (e.key === 'ArrowUp') { e.preventDefault(); (i <= 0 ? input : bs[i - 1]).focus(); }
       else if (e.key === 'Escape') { close(); input.focus(); }
     };
+    // Safari/WebKit butona tıklayınca odak vermez: liste kapanmasın diye tıklama girişten odağı almaz
+    list.onmousedown = e => e.preventDefault();
     box.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget)) close(); });
     paint();
   }

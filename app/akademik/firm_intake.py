@@ -42,7 +42,13 @@ def _same_company(wanted: str, found: str) -> bool:
     """Tek kelimelik ad o kelimeyle, çok kelimeli ad ilk iki ayırt edici kelimesiyle birlikte eşleşir."""
     b = set(re.findall(r"[a-z0-9]+", fold(found)))
     a = [x for x in re.findall(r"[a-z0-9]+", fold(wanted)) if x not in STOP and len(x) > 1]
-    return bool(a) and (set(a[:2]) <= b if len(a) > 1 else a[0] in b)
+    if not a:
+        return False
+    if (set(a[:2]) <= b if len(a) > 1 else a[0] in b):
+        return True
+    # bulunan ad uzun unvanın kısaltılmışı: ilk ayırt edici kelimeyi taşıyor ve fazladan kelimesi yok ("Aselsannet")
+    extra = {x for x in b if x not in STOP and x not in LEGAL and len(x) > 1}
+    return len(a[0]) >= 5 and a[0] in b and extra <= set(a)
 
 
 # ------------------------------------------------------------------ LinkedIn (giriş istemeyen ilan uçları)
@@ -274,7 +280,7 @@ async def linkedin_company_pages(name: str, city: str = "", logs: list | None = 
             if not title:
                 continue
             rows.append({"company": title, "linkedin_url": url,
-                         "about": clean(r.get("snippet") or r.get("body") or r.get("description") or "")[:300]})
+                         "about": _snippet_clean(r.get("snippet") or r.get("body") or r.get("description") or "", name)[:300]})
         if any(_same_company(name, x["company"]) for x in rows):
             break
     rows.sort(key=lambda x: not _same_company(name, x["company"]))
@@ -449,8 +455,29 @@ def normalize_site(url: str) -> str:
     return f"{parts.scheme.lower()}://{parts.netloc.lower()}{parts.path or '/'}"
 
 
-async def site_profile(url: str) -> dict:
-    """Ana sayfa + en çok MAX_SITE_PAGES iç sayfa. Engelli sayfa atlanır; tamamen engelliyse hata döner."""
+# Her sitede olan, firmanın işini anlatmayan kalıp satırlar (çerez/KVKK uyarısı, telif, bülten)
+_BOILER = re.compile(r"\b(cerez|cookie|kvkk|kisisel veri|gizlilik politika|aydinlatma metni|tum haklari sakli|all rights reserved|"
+                     r"copyright|bultenimize|newsletter|abone ol|javascript|tarayicinizi|browser does not support)")
+
+
+async def _render(url: str) -> tuple[int, str, str]:
+    """İçeriği JavaScript ile çizilen site: sıradan (gizlemesiz) başsız Chromium ile ana sayfa bir kez açılır.
+    Yalnız statik okuma engelsiz dönüp metin vermediğinde kullanılır; giriş/CAPTCHA/engel varsa sonuç atılır (aşılmaz)."""
+    from playwright.async_api import async_playwright
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True)
+        try:
+            page = await browser.new_page(locale="tr-TR")
+            resp = await page.goto(url, wait_until="load", timeout=20000)
+            await page.wait_for_timeout(2000)  # geç yüklenen içerik
+            return (resp.status if resp else 0), page.url, await page.content()
+        finally:
+            await browser.close()
+
+
+async def site_profile(url: str, render: bool = False) -> dict:
+    """Ana sayfa + en çok MAX_SITE_PAGES iç sayfa. Engelli sayfa atlanır; tamamen engelliyse hata döner.
+    render: ana sayfa statik okunur ama metin çıkmazsa (JS ile çiziliyorsa) sıradan tarayıcıyla bir kez açılır."""
     from .discover import registrable
     from .net import wall_reason
 
@@ -467,6 +494,15 @@ async def site_profile(url: str) -> dict:
     root = registrable(urlsplit(home.url).hostname or "")
     p = _Page()
     p.feed(home.html)
+    rendered = False
+    if render and not any(len(x) >= 40 for x in p.text) and not (p.meta.get("og:description") or p.meta.get("description")):
+        try:
+            r_status, r_url, r_html = await _render(home.url)
+        except Exception:  # noqa: BLE001 — tarayıcı yoksa ya da açılamazsa statik sonuçla devam
+            r_status, r_url, r_html = 0, "", ""
+        if r_html and 0 < r_status < 400 and not wall_reason(r_status, r_html):
+            p, rendered = _Page(), True
+            p.feed(r_html)
     facts = _schema(p)
     description = facts.get("description") or p.meta.get("og:description") or p.meta.get("description") or ""
     pages, seen_lines, chunks = [home.url], set(), []
@@ -475,7 +511,7 @@ async def site_profile(url: str) -> dict:
         out, size = [], 0
         for line in page.text:
             k = fold(line)
-            if len(line) < 40 or k in seen_lines:
+            if len(line) < 40 or k in seen_lines or _BOILER.search(k):
                 continue
             seen_lines.add(k)
             out.append(line)
@@ -639,7 +675,91 @@ async def wiki_profile(name: str) -> dict:
 NOT_OFFICIAL = ("linkedin.", "facebook.", "instagram.", "twitter.", "x.com", "youtube.", "wikipedia.", "wikidata.",
                 "kariyer.net", "secretcv", "yenibiris", "indeed.", "glassdoor.", "google.", "yandex.", "bing.", "bloomberg",
                 "zoominfo", "dnb.com", "crunchbase", "rocketreach", "tiktok.", "pinterest.", "eksisozluk", "sikayetvar",
-                "firmasec", "bulurum", "rehberi", "tobb.org.tr", "ticaretsicil", "opencorporates", "apollo.io", "tracxn")
+                "firmasec", "bulurum", "rehberi", "infobel", "kompass", "europages", "cylex", "firmabul", "turkiyefirmarehberi",
+                "ihaleler", "ekap", "biddetail", "findcompany", "b2bhint", "emis.com", "tobb.org.tr", "ticaretsicil", "opencorporates", "apollo.io", "tracxn")
+
+
+# Arama özetlerinde firmanın işini anlatmayan parçalar: iletişim, adres, iş ilanı, kariyer sayfası
+# (fold edilmiş metinde aranır: noktalama boşluk olur, "No:44" → "no 44", "E-Posta" → "e posta")
+_NOISE = re.compile(r"\+?\d[\d ()-]{8,}\d|\b(adres|telefon|tel\b|faks|fax|e ?posta|iletisim|is ilan|ilanini|basvur|kariyer|"
+                    r"calismak|cerez|cookie|mahallesi|bulvari|caddesi|sokak|no \d|posta kodu|vergi|ihale|benzer firma|"
+                    r"subesi|ilcesindeki|ilcesinde|ilinin|sicil|mersis|unvan|market conditions|company profile|firma rehber|"
+                    r"kurulus tarihi|faaliyet kodu|nace\b|mah\b|sk\b|cad\b|plaza|is a company|head office|yerleske|"
+                    r"headquartered in|based in turk|teknoloji gelistirme bolgesi|hizmet veren bir|firmasina ait|\d{5}\b)")
+# Başka bir firmanın unvanı: rehber/teknopark liste sayfasında komşu firmanın cümlesi
+_OTHER_FIRM = re.compile(r"\b(a s|ltd|sti|san|tic|inc|llc|gmbh|limited|anonim|sirketi)\b")
+
+# Ticaret unvanındaki hukuki/ticari ekler: aramada ve "özet bir şey anlatıyor mu" ölçümünde sayılmaz
+LEGAL = {"sanayi", "sanayii", "san", "ticaret", "tic", "insaat", "taahhut", "limited", "ltd", "sirketi", "sirket", "sti",
+         "anonim", "as", "a", "s", "ithalat", "ihracat", "ith", "ihr", "ve", "pazarlama", "dis", "ic", "musavirlik"}
+
+
+def short_name(name: str) -> str:
+    """"Aselsannet Elektronik Ve Haberleşme Sistemleri Sanayi Ticaret İnşaat Ve Taahhüt Limited Şirketi"
+    → "Aselsannet Elektronik Ve Haberleşme Sistemleri": ilk hukuki/ticari ekten sonrası atılır (en az bir kelime kalır)."""
+    words = re.sub(r"\s*\([^)]*\)", "", name).split()
+    for i, w in enumerate(words):
+        if i and fold(w).strip(".,") in LEGAL - {"ve", "a", "s", "dis", "ic"} or i and re.fullmatch(r"a\.?ş\.?|aş", w.lower()):
+            words = words[:i]
+            break
+    while len(words) > 1 and fold(words[-1]) in {"ve", "&", "-"}:
+        words.pop()
+    return " ".join(words) or name
+
+
+def _host_named(host: str, tokens: list[str]) -> bool:
+    """Alan adı firma adını taşıyor mu: bir etiket ilk kelimenin kendisi ya da ilk iki kelimenin bitişiği
+    ("man.com.tr", "manturkiye.com"); kısa kelime başka kelimenin içinde ("germanwings") eşleşmez."""
+    labels = re.split(r"[.-]", host.lower())
+    first, joined = tokens[0], "".join(tokens[:2])
+    return any(lb == first or lb == joined or len(first) >= 5 and lb.startswith(first) for lb in labels)
+
+
+# Firma adının başında olup tek başına ayırt etmeyen kelimeler ("New Mind", "Akıllı Sistem"): ikinci kelime de aranır
+GENERIC_NAME = {"new", "smart", "global", "digital", "best", "first", "one", "my", "yeni", "akilli", "dijital", "ileri",
+                "modern", "mega", "super", "grup", "teknik", "tek", "turk", "anadolu", "ankara", "istanbul", "izmir"}
+
+
+def _site_ok(tokens: list[str], prof: dict) -> bool:
+    """Site gerçekten bu firmanın mı: sayfa okunabildi ve başlık/tanım/metinde firma adı tam kelime olarak geçiyor
+    (ilk kelime kısa ya da genelse ikinci kelimesi de, ya da ikisinin bitişiği: "newmind")."""
+    if not tokens or not (prof.get("text") or prof.get("description")):
+        return False
+    hay = fold(" ".join((prof.get("title") or "", prof.get("description") or "", (prof.get("text") or "")[:4000])))
+    has = lambda w: bool(re.search(rf"\b{re.escape(w)}\b", hay))  # noqa: E731
+    if len(tokens) > 1 and (len(tokens[0]) < 4 or tokens[0] in GENERIC_NAME):
+        return has(tokens[0]) and has(tokens[1]) or has(tokens[0] + tokens[1])
+    return has(tokens[0])
+
+
+def _guess_sites(tokens: list[str]) -> list[str]:
+    """Son çare: firma adından alan adı tahmini (aselsannet.com.tr, aselsannet.com). Yalnız açılıp içinde firma adı
+    geçerse kabul edilir (_site_ok); kısa/genel adlarda tahmin yapılmaz."""
+    if not tokens or len(tokens[0]) < 5:
+        return []
+    return [f"https://www.{tokens[0]}.com.tr/", f"https://www.{tokens[0]}.com/"]
+
+
+def _snippet_clean(snippet: str, name: str = "") -> str:
+    """Özetten firmanın işini anlatan cümleler: iletişim/rehber/ihale parçaları ve yalnız firma adını tekrarlayan
+    parçalar ("ASELSANNET ... LİMİTED ŞİRKETİ HAB ORGANİZE SANAYİ ŞUBESİ") atılır."""
+    own = set(re.findall(r"[a-z0-9]+", fold(name))) | LEGAL | STOP
+    mine = [w for w in re.findall(r"[a-z0-9]+", fold(name)) if w not in STOP and w not in LEGAL and len(w) > 2][:2]
+    parts = re.split(r"\s*(?:\.\.\.|…|·|;|\|)\s*|(?<=[.!?:])\s+", clean(snippet))
+    keep = []
+    for p in parts:
+        fp = fold(p)
+        words = fp.split()
+        if len(p.strip()) <= 25 or "@" in p or p.strip().startswith("(") or _NOISE.search(fp):
+            continue
+        if len([w for w in re.findall(r"[a-z]{3,}", fp) if w not in own]) < 4:
+            continue  # yalnız firma adı ve unvan ekleri
+        if sum(w in tr_places._BY_NAME for w in words) >= 3:
+            continue  # il listesi ("Tokat, Trabzon, Tunceli, Uşak…")
+        if mine and _OTHER_FIRM.search(fp) and not any(w in words for w in mine):
+            continue  # başka firmanın unvanı geçiyor, bu firmanın adı geçmiyor
+        keep.append(p.strip(" ."))
+    return ". ".join(keep) + ("." if keep else "")
 
 
 async def web_lookup(name: str, city: str = "") -> dict:
@@ -662,23 +782,40 @@ async def web_lookup(name: str, city: str = "") -> dict:
             rows = []
         if rows and any(t in fold(r["title"] + " " + r["snippet"]) for r in rows for t in tokens[:1]):
             break  # adın geçtiği sonuç var; yoksa sıradaki sorgu denenir
-    site, snippets = "", []
+    if rows and not any(r.get("snippet") for r in rows):
+        # Brave arama sayfası özet vermez (motor sırası değişmez): özet ve e-posta alan adı için özetli motor bir kez
+        try:
+            extra = await websearch.web_results(query, log=log, k=10, providers=tuple(
+                p for p in websearch.provider_order() if p not in ("brave_page", "google")))
+        except Exception:  # noqa: BLE001
+            extra = []
+        known = {r["url"] for r in rows}
+        rows = rows + [r for r in extra if r["url"] not in known]
+    site, snippets, mail_sites, titled = "", [], [], ""
     for r in rows:
         host = (urlsplit(r["url"]).hostname or "").lower()
         hay = fold(r["title"] + " " + r["snippet"])
         named = bool(tokens) and all(t in hay for t in tokens[:2])
-        if not site and tokens and not any(x in host for x in NOT_OFFICIAL) and \
-                (tokens[0] in host.replace("-", "") or named and tokens[0] in fold(r["title"])):
-            site = normalize_site(f"{urlsplit(r['url']).scheme}://{host}/")
+        if tokens and not any(x in host for x in NOT_OFFICIAL):
+            # alan adında firma adı geçen sonuç önce; yalnız başlığında geçen (haber/rehber sayfası olabilir) yedek
+            if not site and _host_named(host, tokens):
+                site = normalize_site(f"{urlsplit(r['url']).scheme}://{host}/")
+            elif not titled and named and re.search(rf"\b{re.escape(tokens[0])}\b", fold(r["title"])):
+                titled = normalize_site(f"{urlsplit(r['url']).scheme}://{host}/")
+        if named:  # özetteki kurumsal e-posta alan adı (info@firma.com.tr) resmî site adayıdır
+            for dom in re.findall(r"[\w.+-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)", r["snippet"].lower()):
+                if not re.search(r"gmail|hotmail|yahoo|outlook|yandex|icloud|mail\.ru", dom) and _host_named(dom, tokens):
+                    mail_sites.append(normalize_site(f"https://www.{dom.removeprefix('www.')}/"))
         if named and r["snippet"]:
-            snippets.append(clean(r["snippet"]))
-    text = " ".join(dict.fromkeys(snippets))[:2500]
+            snippets.append(_snippet_clean(r["snippet"], name))
+    site = site or titled
+    text = " ".join(dict.fromkeys(s for s in snippets if s))[:2500]
     note = ""
     if not rows:
         note = "Web araması sonuç vermedi (resmî site bulunamadı). " + " · ".join(logs[-4:])
     elif not site and not text:
         note = f"Web aramasında \"{name}\" adının geçtiği sonuç ya da resmî site bulunamadı; site linkini elle yazabilirsiniz."
-    return {"site": site, "text": text, "note": note.strip(),
+    return {"site": site, "text": text, "note": note.strip(), "mail_sites": list(dict.fromkeys(mail_sites))[:2],
             "search_url": "https://duckduckgo.com/?" + urlencode({"q": query})}
 
 
@@ -694,10 +831,11 @@ async def preview(name: str, city: str = "", website: str = "", company: str = "
     from . import suggest
 
     name, city = clean(name)[:160], _province(city)
+    look = short_name(name)  # aramada ticaret unvanı ekleri ve "(Ar-Ge -1)" gibi parantezler olmadan
     linkedin_note = ""
     about, industry = clean(about)[:600], clean(industry)[:160]
     if auto_linkedin and not linkedin_url:
-        found = await linkedin_candidates(name, city)
+        found = await linkedin_candidates(look, city)
         best = next((g for g in found["items"] if g["match"]), None)
         if best:
             company, linkedin_url, jobs = best["company"], best["linkedin_url"], best["jobs"]
@@ -714,8 +852,8 @@ async def preview(name: str, city: str = "", website: str = "", company: str = "
         # Seçilen şirket sayfası herkese açıksa tanıtım/sektör/konum oradan (duvar varsa atlanır)
         return (await _company_page(linkedin_url, note=True, about_page=True) or {}) if linkedin_url else {}
 
-    wiki, li, web, lip = await asyncio.gather(wiki_profile(name), linkedin_profile(company or name, jobs) if jobs else nothing(),
-                                              web_lookup(name, city), li_page())
+    wiki, li, web, lip = await asyncio.gather(wiki_profile(look), linkedin_profile(company or look, jobs) if jobs else nothing(),
+                                              web_lookup(look, city), li_page())
     # Hakkında sayfasının tanımı aramadaki kısa özetten uzun ve doğrudur
     about = lip.get("about", "") if len(lip.get("about", "")) > len(about) else about
     industry = industry or lip.get("industry", "")
@@ -724,8 +862,25 @@ async def preview(name: str, city: str = "", website: str = "", company: str = "
                                                   ("Tür", lip.get("type"))) if v)
     if not city and lip.get("location"):
         city = _province(lip["location"])
-    site_url = normalize_site(website) or lip.get("website", "") or normalize_site(wiki.get("website", "")) or web.get("site", "")
-    site = await site_profile(site_url) if site_url else {}
+    # Site adayları sırayla denenir (yazılan, LinkedIn, Vikipedi/Wikidata, web araması, özetteki e-posta alan adı);
+    # açılan ve içinde firma adı geçen ilk site alınır. Eski/kapalı ya da başka firmaya ait adres kayda girmez.
+    tokens = [w for w in re.findall(r"[a-z0-9]+", fold(look)) if w not in STOP and len(w) > 1] or re.findall(r"[a-z0-9]+", fold(look))
+    cands = list(dict.fromkeys(u for u in (normalize_site(website), normalize_site(lip.get("website", "")),
+                                           normalize_site(wiki.get("website", "")), web.get("site", ""), *(web.get("mail_sites") or []),
+                                           *_guess_sites(tokens)) if u))
+    site, site_url, rejected = {}, "", []
+    trusted = {normalize_site(website), normalize_site(lip.get("website", ""))} - {""}
+    for u in cands[:7]:
+        # tarayıcıyla açma yalnız güvenilir adayda: yazılan, LinkedIn'deki ya da alan adı firma adını taşıyan
+        prof = await site_profile(u, render=u in trusted or bool(tokens) and _host_named(urlsplit(u).hostname or "", tokens))
+        if _site_ok(tokens, prof):
+            site, site_url = prof, u
+            break
+        rejected.append(u)
+    if not site_url and normalize_site(lip.get("website", "")):  # LinkedIn sayfasının kendi site alanı güvenilir (sayfa okunamasa da)
+        site_url = normalize_site(lip["website"])
+        rejected = [u for u in rejected if u != site_url]
+    site_note = (f"Şu site adresi kullanılmadı (açılmadı ya da içinde firma adı geçmiyor): {', '.join(rejected)}" if rejected else "")
     linkedin_url = _company_url(linkedin_url) or site.get("linkedin_url", "")
     sector = wiki.get("industry") or site.get("industry") or industry or next(iter(li.get("industries") or []), "")
     parts = [site.get("description", ""), wiki.get("summary", ""),
@@ -742,11 +897,14 @@ async def preview(name: str, city: str = "", website: str = "", company: str = "
         {"label": f"LinkedIn ilanları ({li.get('jobs', 0)})", "url": (jobs or [{}])[0].get("url", "")} if li.get("jobs") else None,
     ) if s and s["url"]]
     existing = [f for f in suggest.find_firms(name, "", 5) if _same_company(name, f["name"]) or fold(f["name"]) == fold(name)]
+    if not sector and existing:
+        sector = ", ".join(existing[0].get("sectors") or [])
     logo = _safe_url(lip.get("logo", "") or logo or site.get("logo", ""))
     return {"record": {"name": name, "city": city, "website": site.get("url") or site_url, "linkedin": linkedin_url, "logo": logo,
                        "sector": sector[:120], "text": text, "sources": sources},
             "parts": {"site": site, "wiki": wiki, "linkedin": {**li, "company": company}},
-            "notes": [n for n in (linkedin_note, web.get("note", ""), lip.get("note", ""), li.get("note", ""), site.get("note", ""), site.get("error", ""),
+            "notes": [n for n in (linkedin_note, site_note, web.get("note", ""), lip.get("note", "") if len(text) < 300 else "",
+                                  li.get("note", ""), site.get("note", ""), site.get("error", ""),
                                   wiki.get("error", "")) if n],
             "existing": existing}
 
@@ -790,3 +948,56 @@ def save(record: dict) -> dict:
     opportunities.source_info.cache_clear()
     firm = next((f for f in suggest.pool()[0] if f["id"] == suggest.firm_id_for(name)), None)
     return {"firm": suggest.firm_public(firm) if firm else None, "entry": entry}
+
+
+# ------------------------------------------------------------------ tanımı olmayan firma için kendiliğinden bilgi
+COLLECT_MAX_AGE = 60 * 24 * 3600   # toplanan bilgi 60 gün geçerli
+COLLECT_RETRY = 7 * 24 * 3600      # bulunamadıysa 7 gün yeniden denenmez
+
+
+def _collected() -> dict:
+    from .suggest import COLLECTED
+    try:
+        return json.loads(COLLECTED.read_text(encoding="utf-8")) if COLLECTED.exists() else {}
+    except ValueError:
+        return {}
+
+
+def collect_state(firm: dict) -> str:
+    """"" (gerek yok) | "due" (toplanmalı) | "fresh" (yakın zamanda toplandı/denendi)."""
+    from . import suggest
+    row = (_collected().get("firms") or {}).get(suggest.collected_key(firm))
+    if row:
+        age = time.time() - row.get("at", 0)
+        if age < (COLLECT_MAX_AGE if row.get("text") else COLLECT_RETRY):
+            return "fresh"
+    return "due" if suggest.thin(firm) else ""
+
+
+async def collect(firm: dict) -> dict:
+    """Firma Ekle'deki toplayıcının aynısı (LinkedIn şirket sayfası, resmî site, Vikipedi, web araması), kullanıcı
+    onayı beklemeden: tanımı olmayan firmanın metni data/firma_bilgi.json'a kaynak ve tarihle yazılır."""
+    from . import opportunities, suggest
+    name = re.sub(r"\s*\([^)]*\)", "", firm["name"]).strip() or firm["name"]  # "MAN Türkiye A.Ş. (Ar-Ge -1)" → "MAN Türkiye A.Ş."
+    out = await preview(name, (firm.get("cities") or [""])[0], (firm.get("links") or {}).get("website", ""), auto_linkedin=True)
+    rec = out.get("record") or {}
+    text = clean(rec.get("text") or "")
+    sector = " ".join(firm.get("sectors") or [])
+    if text and sector and fold(text).strip() == fold(sector).strip():
+        text = ""
+    data = _collected()
+    rows = data.setdefault("firms", {})
+    rows[suggest.collected_key(firm)] = {
+        "name": firm["name"], "text": text[:16000], "website": _safe_url(rec.get("website") or ""),
+        "linkedin": _safe_url(rec.get("linkedin") or ""), "logo": _safe_url(rec.get("logo") or ""),
+        "sources": [s for s in (out.get("sources") or rec.get("sources") or []) if isinstance(s, dict)][:10],
+        "date": time.strftime("%Y-%m-%d"), "at": time.time()}
+    data["note"] = ("Tanıtım metni olmayan firmalar için sistemin topladığı bilgi (LinkedIn, resmî site, Vikipedi, web "
+                    "araması). Her kayıtta kaynak ve tarih var; 60 gün sonra yenilenir.")
+    path = suggest.COLLECTED
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    suggest.pool.cache_clear()
+    opportunities.source_info.cache_clear()
+    return {"found": bool(text), "notes": out.get("notes") or [], "sources": rows[suggest.collected_key(firm)]["sources"]}

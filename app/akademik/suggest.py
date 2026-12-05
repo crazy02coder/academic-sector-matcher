@@ -140,6 +140,7 @@ def pool() -> tuple[list[dict], dict[str, float]]:
             directory=c.get("detail_url") or c.get("source_url"))
     _add_cordis(firms, add)
     _add_manual(add)
+    _add_collected(firms, add)
     out = []
     for key, f in firms.items():
         f["id"] = hashlib.sha1(key.encode()).hexdigest()[:12]
@@ -156,6 +157,49 @@ def pool() -> tuple[list[dict], dict[str, float]]:
     df = Counter(t for f in out for t in f["terms"])
     idf = {t: math.log(len(out) / n) for t, n in df.items()}
     return out, idf
+
+
+COLLECTED = DATA / "firma_bilgi.json"
+
+
+def _add_collected(firms: dict, add) -> None:
+    """data/firma_bilgi.json: tanıtım metni olmayan firmalar için sistemin topladığı metin (LinkedIn Hakkında,
+    resmî site, Vikipedi, web araması). Yalnız havuzda zaten olan firmaya eklenir; firmanın kendi kaynağı değişmez."""
+    if not COLLECTED.exists():
+        return
+    try:
+        rows = json.loads(COLLECTED.read_text(encoding="utf-8")).get("firms") or {}
+    except ValueError:
+        return
+    for key, c in rows.items():
+        f = firms.get(key)
+        if not f or not c.get("text"):
+            continue
+        f["text"].append(c["text"])
+        f["field_texts"].setdefault("about", []).append(c["text"])
+        for k in ("website", "linkedin", "logo"):
+            if c.get(k) and k not in f["links"]:
+                f["links"][k] = c[k]
+        f["links"]["collected"] = c.get("date", "")
+
+
+_UNVAN = {"sanayi", "sanayii", "ticaret", "anonim", "sirketi", "limited", "ltd", "sti", "san", "tic", "ve", "a.s"}
+
+
+def thin(firm: dict) -> bool:
+    """Firmanın kendi tanımı yok: çalışma alanı / hakkımızda alanı yok ya da yalnız firma adını, adresi tekrarlıyor
+    (12'den az farklı anlamlı kelime). Öneriler genel kalır; firma açılınca sistem bilgiyi kendisi toplar."""
+    own = set(fold(firm.get("name") or "").split()) | _UNVAN
+    for k in ("area", "about"):
+        for t in (firm.get("field_texts") or {}).get(k) or []:
+            words = {w for w in fold(t).split() if len(w) > 2 and w not in own and not any(c.isdigit() for c in w)}
+            if len(words) >= 12:
+                return False
+    return True
+
+
+def collected_key(firm: dict) -> str:
+    return _key(firm["name"])
 
 
 def _add_manual(add) -> None:

@@ -278,12 +278,12 @@ async def site_results(domain_url: str, query: str, log=None, k: int = 6,
     return []
 
 
-async def web_results(query: str, log=None, k: int = 10) -> list[dict]:
+async def web_results(query: str, log=None, k: int = 10, *, providers: tuple[str, ...] | None = None) -> list[dict]:
     """Site kapsamı olmayan genel arama; motor sırası site_results ile aynı (_plan). [{url, title, snippet}]"""
     query = " ".join(query.split())
     if not query:
         return []
-    for provider in _plan():
+    for provider in _plan() if providers is None else providers:
         out, seen = [], set()
         for row in await _provider(provider, query, log):
             try:

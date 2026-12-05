@@ -14,6 +14,11 @@ from urllib.parse import urlsplit
 import re
 
 import httpx
+import logging
+
+# httpx her isteğin tam adresini INFO'da yazar (OpenAlex api_key dahil): anahtar terminale/loga düşmesin
+for _name in ('httpx', 'httpcore'):
+    logging.getLogger(_name).setLevel(logging.WARNING)
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -23,6 +28,7 @@ from .akademik import firm_academics as akademik_firm, pipeline as akademik_pipe
 from .akademik import ai as akademik_ai, patents as akademik_patents, similarity as akademik_similarity
 from .akademik import universities as akademik_uni, yokdir as akademik_yok
 from .akademik.text import fold as akademik_fold
+from .akademik import text as akademik_text
 from .akademik import match as akademik_match
 from .akademik import opportunities as akademik_opps
 from .akademik import firm_intake as akademik_intake
@@ -217,8 +223,22 @@ def firm_detail(firm_id: str, fields: str = ''):
         raise HTTPException(404, 'Firma bulunamadı.')
     from app.akademik.concepts import turkish_keywords
     return akademik_suggest.firm_public(firm) | {'query': akademik_firm.default_query(firm, _fields(fields)),
+                                                 'collect': akademik_intake.collect_state(firm),
+                                                 'thin': akademik_suggest.thin(firm),
+                                                 'collected': firm['links'].get('collected', ''),
                                                  'fields': {k: len(v) for k, v in firm['field_texts'].items()},
                                                  'lab_keywords': turkish_keywords([firm['name'], *firm.get('texts', [])])}
+
+
+@app.post('/api/firms/{firm_id}/collect')
+def firm_collect(firm_id: str):
+    """Tanıtım metni olmayan firma: LinkedIn / site / Vikipedi / web aramasından bilgi topla ve eşleştirmeye kat."""
+    firm = _firm(firm_id)
+    try:
+        out = asyncio.run(akademik_intake.collect(firm))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'Firma bilgisi toplanamadı ({type(exc).__name__}).') from exc
+    return out | {'firm': firm_detail(firm_id)}
 
 
 def _firm(firm_id: str):
@@ -247,19 +267,167 @@ def firm_universities(firm_id: str, city: str = '', q: str = '', basis: str = ''
 
 
 @app.get('/api/firms/{firm_id}/academics')
-def firm_academics(firm_id: str, q: str = '', basis: str = '', fields: str = '', city: str = '', unis: str = ''):
+def firm_academics(firm_id: str, q: str = '', basis: str = '', fields: str = '', city: str = '', unis: str = '', nodept: int = 0):
     firm = akademik_suggest.firm_by_id(firm_id[:12])
     if not firm:
         raise HTTPException(404, 'Firma bulunamadı.')
     allowed = {'coauthor': 1, 'article': 1, 'proceeding': 1, 'book': 1, 'thesis': 1, 'patent': 1}
+    cities = akademik_suggest.split_list(city[:800])
     try:
         out = asyncio.run(akademik_firm.suggest(firm, q[:300] or akademik_firm.default_query(firm, _fields(fields)),
                                                 basis=akademik_suggest.parse_set(basis, allowed), fields=_fields(fields),
-                                                unis=_ids(unis), limit=200 if city else 40))
+                                                unis=_ids(unis), limit=200 if city or unis else 40,
+                                                only=_keep_unis(cities, _ids(unis))))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'OpenAlex okunamadı ({type(exc).__name__}).') from exc
-    out = _people_filter(out, akademik_suggest.split_list(city[:800]), _ids(unis))
-    return out | {'people': _with_city((out.get('people') or [])[:40]), 'saved': _with_city(out.get('saved') or [])}
+    out = _people_filter(out, cities, _ids(unis))
+    dept = []
+    if not nodept:  # arayüz bölüm kadrosunu ayrıca ister (/dept): yayın önerileri YÖK'ü beklemeden gelir
+        d = firm_dept(firm_id, unis=unis, q=q)
+        dept, out['notes'] = d['dept'], (out.get('notes') or []) + d['notes']
+    return out | {'people': _with_city((out.get('people') or [])[:40]), 'saved': _with_city(out.get('saved') or []), 'dept': dept}
+
+
+@app.get('/api/firms/{firm_id}/dept')
+def firm_dept(firm_id: str, unis: str = '', q: str = ''):
+    """Seçilen üniversitede bölüm/program adı firmanın alanında olan kadro (YÖK kurum dizini)."""
+    firm = akademik_suggest.firm_by_id(firm_id[:12])
+    if not firm:
+        raise HTTPException(404, 'Firma bulunamadı.')
+    picked = [u for u in (akademik_uni.by_id(x) for x in sorted(_ids(unis, 3) or [])) if u]
+    if not picked:
+        return {'dept': [], 'notes': [], 'keys': []}
+    default = akademik_firm.default_query(firm, None)
+    keys = _dept_keys(firm, q[:300] or default, default)
+    try:
+        dept, notes = asyncio.run(_dept_people([u['name'] for u in picked], keys))
+    except Exception as exc:  # noqa: BLE001 — YÖK'e ulaşılamazsa yayın önerileri yine gelir
+        dept, notes = [], [f'YÖK bölüm kadrosu okunamadı ({type(exc).__name__}).']
+    return {'dept': dept, 'notes': notes, 'keys': keys}
+
+
+# Firma terimi → YÖK bölüm/program adında aranacak Türkçe kök (ör. "Hibrit ve Elektrikli Taşıtlar", "Üretimde Kalite Kontrol")
+DEPT_EN_TR = {'vehicle': ['tasit', 'arac'], 'automotive': ['otomotiv', 'tasit'], 'bus': ['tasit', 'otomotiv'], 'truck': ['tasit', 'otomotiv'],
+              'electric': ['elektrik'], 'hybrid': ['hibrit'], 'powertrain': ['motor', 'tasit'], 'engine': ['motor'],
+              'software': ['yazilim', 'bilgisayar'], 'quality': ['kalite'], 'manufacturing': ['uretim', 'imalat'], 'production': ['uretim', 'imalat'],
+              'mechatronic': ['mekatronik'], 'machine': ['makine'], 'machinery': ['makine'], 'robot': ['robot', 'mekatronik'],
+              'defense': ['savunma'], 'aviation': ['havacilik', 'ucak'], 'aerospace': ['havacilik', 'uzay'], 'energy': ['enerji'],
+              'materials': ['malzeme'], 'welding': ['kaynak'], 'logistics': ['lojistik'], 'chemistry': ['kimya'], 'textile': ['tekstil'],
+              'electronics': ['elektronik'], 'electronic': ['elektronik'], 'communication': ['haberlesme'], 'telecommunication': ['haberlesme'],
+              'conveyor': ['makine'], 'transmission': ['makine'], 'mechanical': ['makine'], 'hydraulic': ['makine', 'hidrolik'],
+              'pneumatic': ['makine'], 'automation': ['otomasyon'], 'mechatronics': ['mekatronik'], 'computer': ['bilgisayar'],
+              'construction': ['insaat'], 'food': ['gida'], 'agriculture': ['tarim', 'ziraat'], 'medical': ['biyomedikal'],
+              'biomedical': ['biyomedikal'], 'pharmaceutical': ['eczaci'], 'chemical': ['kimya'], 'casting': ['dokum', 'metal'],
+              'steel': ['metal'], 'metallurgy': ['metalurji', 'metal'], 'polymer': ['polimer'], 'plastic': ['plastik', 'polimer'],
+              'ceramic': ['seramik'], 'furniture': ['mobilya'], 'electric': ['elektrik'], 'electrical': ['elektrik'],
+              'railway': ['rayli'], 'maritime': ['deniz'], 'shipbuilding': ['gemi'], 'optics': ['optik'], 'mapping': ['harita']}
+DEPT_SKIP = {'bolum', 'bolumu', 'program', 'programi', 'teknoloji', 'teknolojisi', 'teknolojileri', 'muhendisligi', 'fakultesi',
+             'meslek', 'yuksekokulu', 'anabilim', 'dali', 'bilimleri', 've', 'ile'}
+
+
+# Firma metnindeki Türkçe sanayi kelimesi → YÖK bölüm/program adında aranacak kök (yalnız alan adları; dolgu kelime girmez)
+TR_DEPT = {'otomotiv': 'otomotiv', 'otobus': 'tasit', 'kamyon': 'tasit', 'tasit': 'tasit', 'arac': 'arac', 'motor': 'motor',
+           'elektrik': 'elektrik', 'elektrikli': 'elektrik', 'hibrit': 'hibrit', 'uretim': 'uretim', 'imalat': 'imalat',
+           'kalite': 'kalite', 'yazilim': 'yazilim', 'bilgisayar': 'bilgisayar', 'mekatronik': 'mekatronik', 'makine': 'makine',
+           'makina': 'makine', 'otomasyon': 'otomasyon', 'kontrol': 'kontrol', 'robot': 'robot', 'robotik': 'robot',
+           'savunma': 'savunma', 'havacilik': 'havacilik', 'ucak': 'ucak', 'elektronik': 'elektronik', 'haberlesme': 'haberlesme',
+           'enerji': 'enerji', 'malzeme': 'malzeme', 'metal': 'metal', 'metalurji': 'metalurji', 'dokum': 'dokum',
+           'plastik': 'plastik', 'kompozit': 'kompozit', 'polimer': 'polimer', 'tekstil': 'tekstil', 'gida': 'gida',
+           'kimya': 'kimya', 'ilac': 'eczaci', 'lojistik': 'lojistik', 'insaat': 'insaat', 'rayli': 'rayli',
+           'denizcilik': 'deniz', 'gemi': 'gemi', 'biyomedikal': 'biyomedikal', 'medikal': 'biyomedikal',
+           'biyoteknoloji': 'biyotekno', 'tarim': 'tarim', 'harita': 'harita', 'seramik': 'seramik', 'mobilya': 'mobilya',
+           'iklimlendirme': 'iklimlendirme', 'sogutma': 'sogutma', 'optik': 'optik', 'telekom': 'haberlesme'}
+
+
+def _tr_dept(word: str) -> str:
+    """Ekli biçim de ("araçları", "üretiminde", "taşıtlar"); yalnız gerçek Türkçe ek atılır ("aracılık" araç olmaz)."""
+    for sfx in ('', *akademik_firm.TR_SUFFIX):
+        base = word[:len(word) - len(sfx)] if sfx else word
+        if (not sfx or word.endswith(sfx)) and len(base) >= 3 and base in TR_DEPT:
+            return TR_DEPT[base]
+    return ''
+
+
+def _dept_keys(firm: dict, q: str, default: str = '') -> list[str]:
+    """Bölüm/program adında aranacak kökler: firmanın sektörü ve tanıtım metnindeki sanayi kelimeleri + konu terimleri
+    (İngilizce terim Türkçe bölüm köküne çevrilir: vehicle → taşıt, araç; control → kontrol)."""
+    q_words = akademik_fold(q or '').split()
+    typed = set(q_words) - set(akademik_fold(default).split())  # kullanıcının kutuya kendi yazdığı kelimeler
+
+    def keys(w: str) -> tuple[list[str], str]:
+        tr = _tr_dept(w)
+        return [x for x in DEPT_EN_TR.get(w, DEPT_EN_TR.get(w.rstrip('s'), [])) or ([tr] if tr else []) or
+                ([_tr_dept(akademik_text.EN_TR[w])] if w in akademik_text.EN_TR else []) if x], tr
+
+    # tanıtım metninde bir kez geçen kelime ("kontrollü büyüme") bölüm kökü olmaz; en az iki kez geçen olur
+    seen: dict[str, int] = {}
+    for w in (w for t in firm.get('texts') or [] for w in akademik_fold(t).split()):
+        for x in keys(w)[0]:
+            seen[x] = seen.get(x, 0) + 1
+    words = {x for x, n in seen.items() if n >= 2}
+    for w in [*(w for t in firm.get('sectors') or [] for w in akademik_fold(t).split()), *q_words]:
+        found, tr = keys(w)
+        words.update(found)
+        if not tr and w in typed and w not in DEPT_EN_TR and w not in akademik_text.EN_TR and len(w) >= 4 \
+                and w not in DEPT_SKIP and not re.fullmatch(r'[a-z]+(tion|ing|ics|ity|al|ery|ive|able|s)', w):
+            words.add(w[:6] if len(w) > 6 else w)  # kullanıcının yazdığı Türkçe kelime olduğu gibi (hidrolik, kaynak…)
+    return sorted(words)
+
+
+# Bölüm taraması: YÖK'e yük bindirmemek için fakülteler sırayla okunur; önce önbellekte olanlar (istek yok), sonra adı
+# firmanın alanına en yakın olanlar. Bir aramada en çok DEPT_MAX_NEW yeni fakülte okunur (7 gün önbellekte kalır,
+# sonraki arama sıradakilerle devam eder). Sanayiyle ilgisi olmayan fakülteler (tıp, hukuk…) adı eşleşmedikçe okunmaz.
+DEPT_MAX_NEW = 6
+DEPT_FAC_GOOD = ('muhendislik', 'teknoloji', 'meslek yuksekokulu', 'teknik', 'fen fakultesi', 'mimarlik', 'uygulamali',
+                 'havacilik', 'denizcilik', 'ziraat', 'tarim', 'orman', 'tasarim', 'iktisadi')
+DEPT_FAC_SKIP = ('tip fakultesi', 'dis hekimligi', 'hukuk', 'ilahiyat', 'islami ilimler', 'egitim fakultesi', 'iletisim',
+                 'spor bilimleri', 'edebiyat', 'dil ve tarih', 'konservatuvar', 'siyasal', 'enstitu', 'rektorluk',
+                 'yabanci diller', 'veteriner', 'hemsirelik', 'turizm', 'guzel sanatlar', 'insan ve toplum')
+
+
+def _fac_rank(fac_raw: str, keys: list[str], cached: bool) -> int:
+    f = akademik_fold(fac_raw)
+    named = any(k in f for k in keys)
+    score = (20 if cached else 0) + (10 if named else 0) + (5 if any(g in f for g in DEPT_FAC_GOOD) else 0)
+    return score - (30 if any(s in f for s in DEPT_FAC_SKIP) and not named else 0)
+
+
+async def _dept_people(uni_names: list[str], keys: list[str]) -> tuple[list[dict], list[str]]:
+    out, notes = [], []
+    if not keys:
+        return out, notes
+    for name in uni_names:
+        d = await _yok_university(name)
+        if not d:
+            continue
+        facs = [(fac, akademik_yok.staff_cached(d['raw'], fac['raw'])) for fac in d['items']]
+        facs.sort(key=lambda x: -_fac_rank(x[0]['raw'], keys, x[1]))
+        new = left = 0
+        for fac, cached in facs:
+            if not cached:
+                if _fac_rank(fac['raw'], keys, False) < 0:
+                    continue
+                if new >= DEPT_MAX_NEW:
+                    left += 1
+                    continue
+                new += 1
+            try:
+                fd = await akademik_yok.faculty_detail(d['id'], fac['raw'])
+            except Exception:  # noqa: BLE001
+                fd = None
+            if fd is None and not cached:
+                notes.append(f'{d["name"]}: YÖK kadrosu şu an okunamadı; bölüm eşleşmesi eksik olabilir.')
+                break  # YÖK yanıt vermiyor: üst üste istek atılmaz
+            for p in (fd or {}).get('people') or []:
+                where = akademik_fold(' '.join((p.get('department_raw') or p.get('department') or '', p.get('program') or '')))
+                hit = [k for k in keys if k in where]
+                if hit:
+                    out.append({k: p.get(k, '') for k in ('name', 'title', 'university', 'faculty', 'department', 'program',
+                                                          'url', 'email', 'orcid')} | {'hit': hit})
+        if left:
+            notes.append(f'{d["name"]}: {left} fakülte daha var; bir sonraki aramada onlar da taranır.')
+    out.sort(key=lambda p: -len(p['hit']))
+    return out[:120], notes
 
 
 def _with_city(rows: list[dict]) -> list[dict]:
@@ -267,11 +435,18 @@ def _with_city(rows: list[dict]) -> list[dict]:
     return [p | {'city': (akademik_opps.match_university(p.get('institution') or '') or {}).get('city', '')} for p in rows]
 
 
+def _keep_unis(cities: set[str], unis: set[str] | None) -> set[str] | None:
+    """İl/üniversite süzgecinden geçen üniversite kimlikleri; süzgeç yoksa None."""
+    if not cities and not unis:
+        return None
+    return {u['id'] for u in akademik_uni.all_universities() if (not cities or u['city'] in cities) and (not unis or u['id'] in unis)}
+
+
 def _people_filter(out: dict, cities: set[str], unis: set[str] | None) -> dict:
     """Akademisyenler kurumlarına göre süzülür: kurum adı YÖK üniversitesine eşlenir (OpenAlex adı çoğu zaman İngilizce)."""
-    if not cities and not unis:
+    keep = _keep_unis(cities, unis)
+    if keep is None:
         return out
-    keep = {u['id'] for u in akademik_uni.all_universities() if (not cities or u['city'] in cities) and (not unis or u['id'] in unis)}
     ok = lambda p: (akademik_opps.match_university(p.get('institution') or '') or {}).get('id') in keep
     before = len(out.get('people') or []) + len(out.get('saved') or [])
     out = out | {'people': [p for p in out.get('people') or [] if ok(p)], 'saved': [p for p in out.get('saved') or [] if ok(p)]}
@@ -322,6 +497,7 @@ class IntakeSave(BaseModel):
 def intake_linkedin(name: str = '', city: str = ''):
     if len(akademik_fold(name)) < 2:
         raise HTTPException(422, 'Firma adını yazın (en az 2 harf).')
+    name = akademik_intake.short_name(name)  # ticaret unvanı ekleri ve "(Ar-Ge -1)" LinkedIn aramasına girmez
     return asyncio.run(akademik_intake.linkedin_candidates(name[:120], city[:60]))
 
 
@@ -612,11 +788,12 @@ akademik_asf.bind(
     uni_search=lambda q: akademik_uni.search(q, '')[:9],
     academic_search=lambda q: asyncio.run(akademik_yok.search_people(q, 9)),
     firm_detail=lambda fid: firm_detail(fid),
+    firm_collect=lambda fid: firm_collect(fid),
     uni_detail=_asf_uni_detail,
     academic_detail=_asf_academic_detail,
     # arayüzle aynı uç noktalar; boş parametre = arayüzdeki varsayılan (tüm temeller, firma alanlarının hepsi)
-    firm_academics=lambda fid, unis='': firm_academics(fid, unis=unis),
-    firm_universities=lambda fid, city='', own='': firm_universities(fid, city=city, unis=own),
+    firm_academics=lambda fid, unis='', q='': firm_academics(fid, q=q, unis=unis),
+    firm_universities=lambda fid, city='', own='', q='': firm_universities(fid, city=city, q=q, unis=own),
     uni_firms=lambda uid, city='', own='': university_firms(uid, city=city, firms=own),
     similarity=lambda a, b: similarity(SimilarityRequest(a=Side(**a), b=Side(**b))),
     firm_opps=lambda fid, kind: firm_opportunities(fid, kind),

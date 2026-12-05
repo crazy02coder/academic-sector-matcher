@@ -126,6 +126,7 @@ def _rows(page: str) -> list[dict]:
             "name": tr_title(clean(html.unescape(name.group(2)))),
             "title": YOK_TITLES.get(h6[0], tr_title(h6[0])) if h6 else "", "university": path[0] if path else "",
             "faculty": path[1] if len(path) > 1 else "", "department": path[2] if len(path) > 2 else "",
+            "program": path[3] if len(path) > 3 else "",
             "orcid": orcid.group(1) if orcid else "", "email": clean(mail.group(1)) if mail else "",
             "url": BASE + html.unescape(name.group(1)), "yok_id": yok_id.group(1) if yok_id else "",
             "photo": "", "source": "yok"})
@@ -189,6 +190,15 @@ async def faculty_staff(uni_names: list[str], faculty_name: str) -> dict | None:
     if not people:
         return None
     return {"university": uni["name"], "faculty": people[0]["faculty"], "people": people}
+
+
+def staff_cached(uni_raw: str, faculty_raw: str) -> bool:
+    """faculty_staff önbelleğinde bu fakültenin kadrosu var mı (YÖK'e istek atmadan bakılır)."""
+    want = _unit_tokens(faculty_raw)
+    if not want:
+        return False
+    key = "people-" + hashlib.sha1(f"{uni_raw}|{' '.join(sorted(want))}".encode()).hexdigest()[:12]
+    return _load(key) is not None
 
 
 def pick_department(people: list[dict], dept_name: str, site_people: list[dict] | None = None) -> list[dict]:
@@ -300,7 +310,8 @@ def public_person(p: dict, university: str = "") -> dict:
     """Arayüze giden satır: kurum yolu okunur yazımla, sıralama için unvan sırası değil unvanın kendisi."""
     dept = re.sub(r"\s*B[ÖO]L[ÜU]M[ÜU]$", "", p.get("department") or "")
     return p | {"university": display_uni(p.get("university") or university), "faculty": display_uni(p.get("faculty") or ""),
-                "department": display_uni(dept), "department_raw": p.get("department") or ""}
+                "department": display_uni(dept), "department_raw": p.get("department") or "",
+                "program": display_uni(re.sub(r"\s*(PR\.?|PROGRAMI)$", "", p.get("program") or ""))}
 
 
 def by_rank(people: list[dict]) -> list[dict]:

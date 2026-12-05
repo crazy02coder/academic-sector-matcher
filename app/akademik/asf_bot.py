@@ -95,7 +95,7 @@ async def _step(text: str) -> None:
         return
     stage = _S.get("stage", "")
     handler = {"flow": _flow, "name": _name, "confirm": _confirm, "option": _option, "extra_name": _extra_name,
-               "extra_confirm": _extra_confirm, "wait": _waiting, "done": _after, "person_pick": _person_pick,
+               "extra_confirm": _extra_confirm, "wait": _waiting, "focus": _focus, "done": _after, "person_pick": _person_pick,
                "person": _person}.get(stage)
     if handler:
         await handler(raw, low)
@@ -171,7 +171,46 @@ async def _confirm(raw: str, low: str) -> None:
     if src == "academic":
         await _start_profile(pick)
         return
+    if src == "firm":
+        await _ask_focus()
+        return
     await _ask_option()
+
+
+async def _ask_focus() -> None:
+    """Firmanın hangi odakla arandığı (arayüzdeki "Konu terimleri"): kullanıcı görür, isterse kendisi yazar."""
+    d = await _call("firm_detail", _S["subject"]["id"])
+    if d.get("collect") == "due":  # tanıtım metni yok: sistem kendisi toplar (arayüzdekiyle aynı)
+        await say("Bu firmanın tanıtım metni yok; LinkedIn, resmî site, Vikipedi ve web aramasından bilgi toplanıyor…")
+        try:
+            r = await _call("firm_collect", _S["subject"]["id"])
+            d = r.get("firm") or d
+            await say("Tanıtım metni toplandı." if r.get("found") else "Kaynaklarda tanıtım bulunamadı; sektöre göre aranacak.")
+        except Exception:  # noqa: BLE001
+            log.exception("ASF firma bilgisi")
+    _S["subject"]["detail"] = d
+    _S["q"] = ""
+    known = [x for x in (", ".join(d.get("sectors") or []), d.get("summary", "")[:160]) if x]
+    _S["stage"] = "focus"
+    await say(f"*{_S['subject']['name']}* şu odakla aranacak:\n_{d.get('query') or '—'}_\n"
+              + (f"(Elimizdeki bilgi: {' · '.join(known)})\n" if known else "")
+              + "\n1) Bu terimlerle devam\n2) Terimleri kendim yazacağım (ör. bus, truck, vehicle software, manufacturing quality; "
+              "üniversite seçerseniz Türkçe bölüm kelimeleri de: taşıt, kalite, üretim, yazılım)")
+
+
+async def _focus(raw: str, low: str) -> None:
+    if _S.get("focus_typing"):
+        _S["q"] = raw[:300]
+        _S["focus_typing"] = False
+        await say(f"Tamam, terimler: _{_S['q']}_")
+        await _ask_option()
+    elif _num(low) == 1:
+        await _ask_option()
+    elif _num(low) == 2:
+        _S["focus_typing"] = True
+        await say("Terimleri virgülle yazın:")
+    else:
+        await say("1 ya da 2 yazın.")
 
 
 # ------------------------------------------------------------------ 2. akışa göre seçenek
@@ -319,15 +358,20 @@ async def _run() -> None:
     if dst == "academic":
         where = f" ({_S['unis'][0]['name']})" if _S["unis"] else ""
         await say(f"Akademisyenler aranıyor{where}…")
-        out = await _call("firm_academics", subj["id"], _ids("unis"))
+        out = await _call("firm_academics", subj["id"], _ids("unis"), _S.get("q", ""))
         rows = [p | {"_saved": True} for p in out.get("saved") or []] + list(out.get("people") or [])
-        _S["results"]["academics"] = rows
+        dept = [p | {"institution": p.get("university", ""), "_dept": True} for p in out.get("dept") or []]
+        _S["results"]["academics"] = rows + dept
         lines = [f"{i}) {p['name']} · {p.get('institution') or ''}" + (f" · {_evidence(p)}" if _evidence(p) else "")
                  for i, p in enumerate(rows[:15], 1)]
-        title = f"*{subj['name']}* için {len(rows)} akademisyen{where}"
+        if dept:
+            lines.append(f"\n*Bölümü firmanın alanında ({len(dept)}, YÖK kadrosu):*")
+            lines += [f"{i}) {p['name']} · {p.get('department') or p.get('faculty')} · _{', '.join(p['hit'])}_"
+                      for i, p in enumerate(dept[:15], len(rows) + 1)]
+        title = f"*{subj['name']}* için {len(rows)} akademisyen{where}" + (f" + bölümü eşleşen {len(dept)} hoca" if dept else "")
     elif dst == "university":
         await say("Üniversiteler puanlanıyor (patent + yayın)…")
-        out = await _call("firm_universities", subj["id"], _S["city"], _ids("own"))
+        out = await _call("firm_universities", subj["id"], _S["city"], _ids("own"), _S.get("q", ""))
         mine = list(out.get("picked") or [])
         rows = mine + list(out.get("items") or [])
         _S["results"]["universities"] = rows
@@ -352,6 +396,8 @@ async def _run() -> None:
 
 
 def _evidence(p: dict) -> str:
+    if p.get("_dept"):
+        return f"bölüm: {p.get('department', '')}"
     if p.get("_saved"):
         return "profili çıkarılmış"
     return " · ".join(f"{k} {len(p.get(f) or [])}" for k, f in (("ortak yayın", "coauthor"), ("konu yayını", "topic"), ("patent", "patent"))
