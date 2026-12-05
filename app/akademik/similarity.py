@@ -228,14 +228,14 @@ async def analyse(side_a: dict, side_b: dict, refresh: bool = False) -> dict:
         except Exception as exc:  # noqa: BLE001
             res, note = _local(a, b), f"Gemini yanıt vermedi ({redact(str(exc))[:120]}); yerel analiz gösteriliyor."
     else:
-        res, note = _local(a, b), "GEMINI_API_KEY tanımlı değil; yerel analiz gösteriliyor."
+        res, note = _local(a, b), "Gemini anahtarı tanımlı değil (Ayarlar); yerel analiz gösteriliyor."
     ids_a, ids_b = {x["id"] for x in ia}, {x["id"] for x in ib}
     for t in res.get("themes") or []:
         t["evidence_a"], t["evidence_b"] = _evidence(t, ids_a, ids_b)
         t["strength"] = max(0, min(100, int(t.get("strength") or 0)))
     res["score"] = max(0, min(100, int(res.get("score") or 0)))
     out = {"a": _side_public(a, ia), "b": _side_public(b, ib), "analysis": res, "engine": engine, "note": note,
-           "model": ai.GEMINI_MODEL if engine == "gemini" else "", "elapsed": round(time.time() - started, 1)}
+           "model": ai.settings.gemini_model() if engine == "gemini" else "", "elapsed": round(time.time() - started, 1)}
     if engine == "gemini":
         CACHE.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")

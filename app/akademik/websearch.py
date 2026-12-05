@@ -278,6 +278,27 @@ async def site_results(domain_url: str, query: str, log=None, k: int = 6,
     return []
 
 
+async def web_results(query: str, log=None, k: int = 10) -> list[dict]:
+    """Site kapsamı olmayan genel arama; motor sırası site_results ile aynı (_plan). [{url, title, snippet}]"""
+    query = " ".join(query.split())
+    if not query:
+        return []
+    for provider in _plan():
+        out, seen = [], set()
+        for row in await _provider(provider, query, log):
+            try:
+                url = urldefrag(row.get("url") or row.get("href") or "")[0]
+            except (ValueError, TypeError):
+                continue
+            if urlparse(url).scheme not in ("http", "https") or url in seen:
+                continue
+            seen.add(url)
+            out.append({"url": url, "title": row.get("title") or "", "snippet": row.get("snippet") or row.get("body") or row.get("description") or ""})
+        if out:
+            return out[:k]
+    return []
+
+
 async def site_search(domain_url: str, query: str, log=None, k: int = 6,
                       *, providers: tuple[str, ...] | None = None) -> list[str]:
     return [r["url"] for r in await site_results(domain_url, query, log, k, providers=providers)]

@@ -809,3 +809,43 @@ svg.hovering .cs-edge.lit{filter:drop-shadow(0 0 4px rgba(103,232,249,.9))}
 .fx-others{margin:14px 0 4px}.fx-others summary{cursor:pointer;font-weight:650;color:var(--muted,#5b6475);padding:6px 0}.fx-others .cards{margin-top:10px;opacity:.85}
 
 #modemap>.mm-tabs{grid-column:1/-1;margin:0 0 -8px}
+
+.fx-name{display:flex;align-items:center;gap:10px}.fx-name input{flex:1;min-width:0}
+
+/* Firmalar / Üniversiteler: "ne önerilsin?" kartları */
+.goal-pick{margin:18px 0 6px}
+.goal-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+.goal{display:flex;flex-direction:column;gap:4px;text-align:left;padding:16px 18px;border-radius:14px;border:1.5px solid var(--line);background:#fff;cursor:pointer;font:inherit;transition:border-color .15s,box-shadow .15s,transform .15s}
+.goal b{font-size:16px;color:var(--ink)}.goal span{font-size:13px;color:var(--muted,#5b6475);line-height:1.45}
+.goal:hover{border-color:#a5b4fc;transform:translateY(-1px)}
+.goal.on{border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,.14)}
+.fx-add{width:100%;margin:12px 0 14px;display:flex;align-items:center;gap:12px;padding:12px 14px;text-align:left;border:1.5px dashed #a5b4fc;border-radius:12px;background:#f5f7ff;color:var(--ink);font:inherit;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+.fx-add:hover{background:#eef2ff;border-color:var(--brand);transform:translateY(-1px)}
+.fx-add b{flex:none;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--brand);color:#fff;font-size:18px;line-height:1}
+.fx-add span{display:flex;flex-direction:column;gap:1px}.fx-add strong{font-size:14px}.fx-add small{font-size:12px;color:#64748b}
+.ua-facs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip-btn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.chip-btn.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
+.ua-filter{width:100%;margin:6px 0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font:inherit}
+.ua-people{max-height:520px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px}
+.set-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.set-card{border:1px solid var(--line);border-radius:16px;padding:20px;background:#fff}
+.set-card h3{margin:0 0 4px}
+.set-form label,.set-card label{display:flex;flex-direction:column;gap:4px;margin:10px 0;font-size:13px}
+.set-form input{padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit}
+.set-card label.set-check{flex-direction:row;align-items:center;gap:8px}
+.set-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.set-code{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:10px;font-size:13px;user-select:all}
+.wa-qr{width:240px;max-width:100%;margin:10px 0;background:#fff;padding:8px;border:1px solid var(--line);border-radius:12px}.wa-qr img{width:100%;height:auto;display:block}
+@media (max-width:720px){.goal-btns{grid-template-columns:1fr}}
+/* İkincil düğme (Ayarlar, çekmece eylemleri): beyaz, ince çerçeveli; birincil .primary ile aynı yükseklik */
+.btn{height:40px;padding:0 16px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:border-color .15s,background .15s,transform .15s,box-shadow .15s}
+.btn:hover{border-color:#a5b4fc;background:#f5f7ff;transform:translateY(-1px);box-shadow:0 4px 12px -6px rgba(36,70,216,.35)}
+.btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.btn.danger{color:#b91c1c}.btn.danger:hover{border-color:#fca5a5;background:#fef2f2;box-shadow:none}
+
+.wa-guide{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}.wa-guide h4{margin:0 0 8px;font-size:14px}
+.wa-guide ol{margin:0 0 10px;padding-left:20px;display:grid;gap:7px;font-size:13px;line-height:1.5}
+.wa-guide code{background:#eef2ff;color:#3730a3;padding:1px 6px;border-radius:6px;font-size:12.5px}
+
+.wa-warn{margin:8px 0;padding:10px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;font-size:13px;line-height:1.5}

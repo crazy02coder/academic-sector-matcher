@@ -36,7 +36,12 @@ OPENALEX_PARAMS = {"mailto": CONTACT_MAIL} | ({"api_key": OPENALEX_API_KEY} if O
 
 def redact(text: str) -> str:
     """Kullanıcıya gösterilen hata metinlerinden (istek URL'leri) anahtarları siler."""
-    for secret in (OPENALEX_API_KEY, EPO_KEY, EPO_SECRET, GEMINI_API_KEY, SERPER_API_KEY):
+    try:
+        from .settings import load
+        extra = (load().get("gemini_key") or "",)
+    except Exception:  # noqa: BLE001
+        extra = ()
+    for secret in (OPENALEX_API_KEY, EPO_KEY, EPO_SECRET, GEMINI_API_KEY, SERPER_API_KEY, *extra):
         if secret:
             text = text.replace(secret, "***")
     return text

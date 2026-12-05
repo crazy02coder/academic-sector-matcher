@@ -172,7 +172,7 @@ def _add_manual(add) -> None:
         text, sector = c.get("text", ""), c.get("sector", "")
         add(c.get("name", ""), "ozel", c.get("city", ""), f"{text} {sector}".strip(),
             {"about": text, "sector": sector}, sector=sector, website=c.get("website"), info=c.get("source_url"),
-            linkedin=c.get("linkedin"))
+            linkedin=c.get("linkedin"), logo=c.get("logo"))
 
 
 def _cordis_name(raw: str) -> str:
@@ -307,7 +307,7 @@ def academic_terms(result: dict, basis: set[str] | None = None) -> Counter:
 def firm_public(f: dict) -> dict:
     return {"id": f["id"], "name": f["name"], "sources": [SOURCE_LABELS[s] for s in f["sources"]], "source_keys": f["sources"],
             "tier": tier_of(f["sources"]), "cities": f["cities"], "sectors": f.get("sectors", []), "parks": f["parks"],
-            "summary": f["summary"], "links": f["links"], "website": f["links"].get("website", "")}
+            "summary": f["summary"], "links": f["links"], "website": f["links"].get("website", ""), "logo": f["links"].get("logo", "")}
 
 
 def firm_id_for(name: str) -> str:
@@ -333,10 +333,10 @@ def _fuzzy_name(words: list[str], name: list[str]) -> bool:
     return all(any(n.startswith(w) or (len(w) >= 4 and (_near(w, n) or _near(w, n[:len(w)]))) for n in name) for w in words)
 
 
-def find_firms(q: str, city: str = "", limit: int = 40) -> list[dict]:
+def find_firms(q: str, city: str = "", limit: int = 40, list_all: bool = False) -> list[dict]:
     q = fold(q)
     hits = [f for f in pool()[0] if (not q or q in fold(f["name"])) and (not city or city in f["cities"])]
-    if not q and not city:
+    if not q and not city and not list_all:
         return []
     if q and not hits:  # yazım hatası: her kelime ad kelimesinin başı olmalı ya da en çok bir harf farklı ("eti maten")
         words = q.split()

@@ -26,6 +26,7 @@ from .akademik.text import fold as akademik_fold
 from .akademik import match as akademik_match
 from .akademik import opportunities as akademik_opps
 from .akademik import firm_intake as akademik_intake
+from .akademik import settings as akademik_settings, whatsapp as akademik_wa, asf_bot as akademik_asf
 from typing import Annotated, Literal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,6 +165,8 @@ def academic_patents(job_id: str):
 # ------------------------------------------------------------------ Firma → akademisyen
 @app.get('/api/firms/search')
 def firm_search(q: str = '', city: str = ''):
+    if not akademik_fold(q) and not city:  # Firmalar sayfası açılışı: tüm havuz öncelik sırasıyla
+        return {'items': akademik_suggest.find_firms('', '', 200, list_all=True)}
     if len(akademik_fold(q)) < 2 and not city:
         raise HTTPException(422, 'En az 2 harf yazın ya da bir il seçin.')
     return {'items': akademik_suggest.find_firms(q[:120], city[:50], 60)}
@@ -296,6 +299,7 @@ class IntakePreview(BaseModel):
     auto_linkedin: bool = False
     about: str = Field(default='', max_length=600)
     industry: str = Field(default='', max_length=160)
+    logo: str = Field(default='', max_length=600)
 
 
 class IntakeSource(BaseModel):
@@ -308,6 +312,7 @@ class IntakeSave(BaseModel):
     city: str = Field(default='', max_length=60)
     website: str = Field(default='', max_length=300)
     linkedin: str = Field(default='', max_length=300)
+    logo: str = Field(default='', max_length=600)
     sector: str = Field(default='', max_length=120)
     text: str = Field(default='', max_length=20000)
     sources: list[IntakeSource] = Field(default_factory=list, max_length=10)
@@ -326,7 +331,7 @@ def intake_preview(body: IntakePreview):
         raise HTTPException(422, 'Site adresi geçersiz.')
     return asyncio.run(akademik_intake.preview(body.name, body.city, body.website, body.company, body.linkedin_url,
                                                [j.model_dump() for j in body.jobs], body.auto_linkedin,
-                                               about=body.about, industry=body.industry))
+                                               about=body.about, industry=body.industry, logo=body.logo))
 
 
 _INTAKE_LOCK = threading.Lock()
@@ -500,6 +505,159 @@ def match_run(body: MatchRequest):
         return asyncio.run(akademik_match.match(body.terms, body.mode, _sources(body.sources), body.city, _fields(body.fields)))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'OpenAlex okunamadı ({type(exc).__name__}).') from exc
+
+
+# ------------------------------------------------------------------ Ayarlar (Gemini · WhatsApp)
+class GeminiSettings(BaseModel):
+    key: str = Field(default='', max_length=200)
+    model: str = Field(default='', max_length=80, pattern=r'^[a-zA-Z0-9.\-]*$')
+    clear: bool = False
+
+
+class WaSettings(BaseModel):
+    auto: bool = False
+
+
+@app.get('/api/settings')
+def settings_get():
+    return akademik_settings.public()
+
+
+@app.post('/api/settings/gemini')
+def settings_gemini(body: GeminiSettings):
+    change = {'gemini_model': body.model.strip()}
+    if body.clear:
+        change['gemini_key'] = None
+    elif body.key.strip():
+        change['gemini_key'] = body.key.strip()
+    akademik_settings.save(**change)
+    return akademik_settings.public()
+
+
+@app.post('/api/settings/wa')
+def settings_wa(body: WaSettings):
+    akademik_settings.save(wa_auto=body.auto or None)
+    return akademik_settings.public()
+
+
+def _wa_status() -> dict:
+    st = akademik_wa.status()
+    state = 'missing' if not st['available'] else {'ready': 'on', 'error': 'off'}.get(st['state'], st['state'])
+    return {'state': state, 'qr': st['qr'], 'error': st['error'] or (st['why'] if not st['available'] else ''),
+            'auto': akademik_settings.public()['wa_auto'], 'paired': st['paired']}
+
+
+# WhatsApp istemcisi uvicorn'un olay döngüsünde yaşar: bu uçlar async (asyncio.run ile her istekte kapanmaz)
+@app.get('/api/wa/status')
+async def wa_status():
+    return _wa_status()
+
+
+@app.post('/api/wa/connect')
+async def wa_connect():
+    await akademik_wa.connect()
+    return _wa_status()
+
+
+@app.post('/api/wa/logout')
+async def wa_logout():
+    await akademik_wa.logout()
+    return _wa_status()
+
+
+@app.post('/api/wa/test')
+async def wa_test():
+    try:
+        await akademik_wa.reply('Academic Sector Matcher bağlı. Öneri için @asf yazın.')
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from None
+    return _wa_status()
+
+
+@app.on_event('startup')
+async def _wa_auto():
+    # Yalnız kullanıcı Ayarlar'da "otomatik bağlan"ı açtıysa ve daha önce QR okutulduysa
+    if akademik_settings.public()['wa_auto'] and akademik_wa.available() and akademik_wa.paired():
+        asyncio.create_task(akademik_wa.connect())
+
+
+@app.on_event('shutdown')
+async def _wa_stop():
+    await akademik_wa.shutdown()
+
+
+def _asf_saved(p: dict) -> str:
+    """Bu YÖK kişisinin daha önce çıkarılmış profili (aynı ad ve kurum)."""
+    name, uni = akademik_fold(p.get('name', '')), akademik_fold(p.get('university', ''))
+    for x in akademik_pipeline.saved():
+        if akademik_fold(x.get('name', '')) == name and (not uni or not x.get('institution') or
+                                                       uni[:12] in akademik_fold(x['institution']) or akademik_fold(x['institution'])[:12] in uni):
+            return x['id']
+    return ''
+
+
+def _asf_uni_detail(uid: str) -> dict:
+    return _uni(uid)
+
+
+def _asf_academic_detail(jid: str) -> dict:
+    _, result = _academic_result(jid)
+    p = (result or {}).get('profile') or {}
+    return p | {'publications_n': (result or {}).get('unique_count'), 'patents_n': len(((result or {}).get('patents') or {}).get('items') or []),
+                'recent': [x.get('title') for x in ((result or {}).get('publications') or [])[:8]]}
+
+
+akademik_asf.bind(
+    firm_search=lambda q: akademik_suggest.find_firms(q, '', 9),
+    uni_search=lambda q: akademik_uni.search(q, '')[:9],
+    academic_search=lambda q: asyncio.run(akademik_yok.search_people(q, 9)),
+    firm_detail=lambda fid: firm_detail(fid),
+    uni_detail=_asf_uni_detail,
+    academic_detail=_asf_academic_detail,
+    # arayüzle aynı uç noktalar; boş parametre = arayüzdeki varsayılan (tüm temeller, firma alanlarının hepsi)
+    firm_academics=lambda fid, unis='': firm_academics(fid, unis=unis),
+    firm_universities=lambda fid, city='', own='': firm_universities(fid, city=city, unis=own),
+    uni_firms=lambda uid, city='', own='': university_firms(uid, city=city, firms=own),
+    similarity=lambda a, b: similarity(SimilarityRequest(a=Side(**a), b=Side(**b))),
+    firm_opps=lambda fid, kind: firm_opportunities(fid, kind),
+    academic_saved=_asf_saved,
+    academic_start=lambda p: academic_job(AcademicRequest(name=p['name'], yok_url=p['url'], university=p.get('university') or '',
+                                                          department=p.get('department') or p.get('faculty') or '',
+                                                          email=p.get('email') or ''))['id'],
+    academic_status=lambda jid: academic_status(jid),
+    academic_firms=lambda jid, city='', own='': academic_suggest(jid, city=city, firms=own))
+
+
+# ------------------------------------------------------------------ YÖK kurum dizini (Üniversiteler → akademisyen seç)
+async def _yok_university(name: str):
+    unis = await akademik_yok.university_list()
+    u = akademik_yok.match_university(unis, [name]) or akademik_yok.match_university(
+        [x | {'name': x['raw']} for x in unis], [name])
+    return await akademik_yok.university_detail(u['id']) if u else None
+
+
+@app.get('/api/yok/university')
+def yok_university(name: str = ''):
+    if len(akademik_fold(name)) < 3:
+        raise HTTPException(422, 'Üniversite adı eksik.')
+    try:
+        out = asyncio.run(_yok_university(name[:200]))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'YÖK kurum dizini okunamadı ({type(exc).__name__}).') from exc
+    if not out:
+        raise HTTPException(404, "Üniversite YÖK kurum dizininde eşleşmedi; ad ile arayın.")
+    return out
+
+
+@app.get('/api/yok/faculty')
+def yok_faculty(uid: str = '', faculty: str = ''):
+    try:
+        out = asyncio.run(akademik_yok.faculty_detail(uid[:160], faculty[:300]))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'YÖK kadrosu okunamadı ({type(exc).__name__}).') from exc
+    if not out:
+        raise HTTPException(404, 'Bu fakültenin kadrosu YÖK\'te bulunamadı.')
+    return out
 
 
 @app.get('/')

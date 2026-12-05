@@ -69,7 +69,8 @@ def _texts(selector, css: str) -> list[str]:
 
 
 def _company_url(href: str) -> str:
-    m = re.search(r"linkedin\.com/company/([^/?#]+)", href or "")
+    # "…/company/arca-savunma&trk=…" gibi arama motoru adreslerinde & sonrası takip parametresidir
+    m = re.search(r"linkedin\.com/company/([^/?#&]+)", href or "")
     return f"https://www.linkedin.com/company/{m.group(1)}/" if m else ""
 
 
@@ -115,29 +116,75 @@ def _guess_slugs(name: str) -> list[str]:
     return [x for x in dict.fromkeys(out) if len(x) >= 3][:4]
 
 
-async def _company_page(url: str) -> dict | None:
-    """Herkese açık LinkedIn şirket sayfası (statik). Giriş duvarı/engel varsa None: atlanır, aşılmaz."""
-    try:
-        page = await _fetch(url)
-    except Exception:  # noqa: BLE001
-        return None
-    if page.status >= 400 or _blocked(page) or not page.html or "/company/" not in (page.url or url):
-        return None
+def _about_field(html: str, key: str) -> str:
+    """Herkese açık şirket sayfasındaki "Hakkında" alanı: <div data-test-id="about-us__KEY"> … <dd>DEĞER</dd>."""
+    m = re.search(r'data-test-id="about-us__' + key + r'"[^>]*>(.*?)</(?:div|section)>', html, re.S)
+    if not m:
+        return ""
+    block = m.group(1)
+    dd = re.search(r"<dd[^>]*>(.*?)</dd>", block, re.S)
+    raw = dd.group(1) if dd else block
+    if key == "website":
+        href = re.search(r'href="([^"]+)"', raw)
+        if href:
+            from urllib.parse import parse_qs, unquote
+            u = html_lib.unescape(href.group(1))
+            q = parse_qs(urlsplit(u).query).get("url")  # linkedin.com/redir/redirect?url=…
+            return unquote(q[0]) if q else u
+    return clean(html_lib.unescape(re.sub(r"<[^>]+>", " ", raw)))
+
+
+def _ld_org(html: str) -> dict:
+    for m in re.finditer(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, re.S):
+        try:
+            data = json.loads(html_lib.unescape(m.group(1)))
+        except ValueError:
+            continue
+        for node in (data.get("@graph") or [data]) if isinstance(data, dict) else data if isinstance(data, list) else []:
+            if isinstance(node, dict) and "Organization" in str(node.get("@type", "")):
+                return node
+    return {}
+
+
+async def _company_page(url: str, note: bool = False, about_page: bool = False) -> dict | None:
+    """Herkese açık LinkedIn şirket sayfası (statik). about_page: önce /about/ (Hakkında: tanım, site, sektör,
+    büyüklük, genel merkez, kuruluş). Giriş duvarı/engel varsa sayfa atlanır, aşılmaz."""
+    base = _company_url(url) or url
+    tries = [base.rstrip("/") + "/about/", base] if about_page else [base]
+    page, status = None, 0
+    for k, u in enumerate(tries):
+        if k:
+            await asyncio.sleep(random.uniform(1.0, 1.5))
+        try:
+            got = await _fetch(u)
+        except Exception:  # noqa: BLE001
+            continue
+        status = got.status
+        if got.status < 400 and not _blocked(got) and got.html and "/company/" in (got.url or u):
+            page = got
+            break
+    if not page:
+        return {"note": f"LinkedIn şirket sayfası giriş olmadan okunamadı (HTTP {status}); sayfa atlandı.", "status": status} if note else None
     html = page.html
     title = _LI_TITLE.sub("", _meta(html, "og:title")).strip(" |-–—")
     if not title or _JUNK_TITLE.match(title):
-        return None
-    about = _meta(html, "og:description") or _meta(html, "description")
-    loc = ""
-    m = re.search(r'"addressLocality"\s*:\s*"([^"]+)"', html)
-    if m:
-        loc = clean(m.group(1))
-    industry = ""
-    m = re.search(r'data-test-id="about-us__industry"[^>]*>.*?<dd[^>]*>\s*([^<]+)', html, re.S)
-    if m:
-        industry = clean(m.group(1))
-    return {"company": title[:160], "linkedin_url": _company_url(page.url or url) or url, "about": about[:400],
-            "logo": _meta(html, "og:image"), "location": loc, "industry": industry}
+        return {"note": "LinkedIn şirket sayfası giriş sayfasına yönlendi; atlandı."} if note else None
+    org = _ld_org(html)
+    addr = org.get("address") if isinstance(org.get("address"), dict) else {}
+    about = _about_field(html, "description") or clean(str(org.get("description") or "")) or \
+        _meta(html, "og:description") or _meta(html, "description")
+    loc = _about_field(html, "headquarters") or ", ".join(x for x in (clean(str(addr.get("addressLocality") or "")),
+                                                                       clean(str(addr.get("addressRegion") or ""))) if x)
+    website = _about_field(html, "website") or str(org.get("sameAs") or org.get("url") or "")
+    if "linkedin.com" in website:
+        website = ""
+    emp = org.get("numberOfEmployees")
+    size = _about_field(html, "size") or (clean(str(emp.get("value") or "")) if isinstance(emp, dict) else "")
+    return {"company": title[:160], "linkedin_url": _company_url(page.url or base) or base, "about": about[:4000],
+            "logo": _meta(html, "og:image"), "location": loc[:120], "industry": _about_field(html, "industry")[:160],
+            "website": normalize_site(website) if website else "", "size": size[:60],
+            "founded": (_about_field(html, "foundedOn") or str(org.get("foundingDate") or ""))[:20],
+            "type": _about_field(html, "organizationType")[:60]}
 
 
 async def linkedin_candidates(name: str, city: str = "") -> dict:
@@ -146,7 +193,8 @@ async def linkedin_candidates(name: str, city: str = "") -> dict:
     LinkedIn'in kendi şirket araması giriş istediği için kullanılmaz (giriş/duvar aşılmaz)."""
     name, city = clean(name)[:120], clean(city)[:60]
     search_url = "https://www.linkedin.com/search/results/companies/?" + urlencode({"keywords": name})
-    found = await linkedin_company_pages(name, city)
+    logs: list[str] = []
+    found = await linkedin_company_pages(name, city, logs)
     known = {x["linkedin_url"] for x in found}
     guesses = [f"https://www.linkedin.com/company/{slug}/" for slug in _guess_slugs(name)]
     # Önce adı uyan arama sonuçları, sonra tahmin edilen adresler; LinkedIn'e en çok 6 istek, aralarında bekleme
@@ -157,8 +205,8 @@ async def linkedin_candidates(name: str, city: str = "") -> dict:
         if k:
             await asyncio.sleep(random.uniform(1.0, 1.5))
         got = await _company_page(url)
-        if got:
-            pages[url] = got
+        if got and got.get("company"):
+            pages[url] = got  # okunamayan (duvar/404) sayfa adayı silmez: LinkedIn girişsiz ziyaretçiye sık 404 döner
         if sum(_same_company(name, g["company"]) for g in pages.values()) >= 3:
             break
     items: list[dict] = []
@@ -178,7 +226,8 @@ async def linkedin_candidates(name: str, city: str = "") -> dict:
                     "jobs": [], "from_search": True, "match": _same_company(name, g["company"])})
     matched = [g for g in out if g["match"]]
     others = [g for g in out if not g["match"]][:8]
-    error = "" if matched else f"LinkedIn'de \"{name}\" adıyla şirket sayfası bulunamadı. LinkedIn olmadan devam edebilirsiniz."
+    error = "" if matched else f"LinkedIn'de \"{name}\" adıyla şirket sayfası bulunamadı. LinkedIn olmadan devam edebilirsiniz." + \
+        ("" if found else " (Arama: " + " · ".join(logs[-4:] or ["motor yanıt vermedi"]) + ")")
     return {"items": matched[:12], "others": others, "search_url": search_url, "error": error}
 
 
@@ -192,7 +241,7 @@ _JUNK_TITLE = re.compile(r"^(join now|sign in|sign up|log in|login|linkedin|kat�
 
 def _slug_name(url: str) -> str:
     """linkedin.com/company/arca-savunma/ → "Arca Savunma" (başlık işe yaramazsa ad adresten çıkarılır)."""
-    m = re.search(r"/company/([^/?#]+)", url or "")
+    m = re.search(r"/company/([^/?#&]+)", url or "")
     if not m:
         return ""
     from urllib.parse import unquote
@@ -200,7 +249,7 @@ def _slug_name(url: str) -> str:
     return " ".join(w[:1].upper() + w[1:] for w in words)[:160]
 
 
-async def linkedin_company_pages(name: str, city: str = "") -> list[dict]:
+async def linkedin_company_pages(name: str, city: str = "", logs: list | None = None) -> list[dict]:
     """LinkedIn şirket sayfalarını genel web aramasıyla (site:linkedin.com) bulur; LinkedIn'e istek gitmez,
     yalnız arama motorunun başlık, özet ve adresi kullanılır. Hata olursa boş döner, ilan araması yine çalışır."""
     from . import websearch
@@ -208,7 +257,10 @@ async def linkedin_company_pages(name: str, city: str = "") -> list[dict]:
     queries = [f'"{name}" company', f"{name} {city}".strip(), f"{name} linkedin company"]
     for query in dict.fromkeys(q for q in queries if q.strip()):
         try:
-            got = await websearch.site_results("https://www.linkedin.com", query, k=10)
+            async def log(msg: str):
+                if logs is not None:
+                    logs.append(msg)
+            got = await websearch.site_results("https://www.linkedin.com", query, log=log, k=10)
         except Exception:  # noqa: BLE001 — arama motoru hatası adayları boşaltmasın
             got = []
         for r in got:
@@ -583,13 +635,61 @@ async def wiki_profile(name: str) -> dict:
 
 
 # ------------------------------------------------------------------ önizleme ve kayıt
+# Resmî site sayılmayacak alan adları (sosyal ağ, rehber, haber, ilan siteleri)
+NOT_OFFICIAL = ("linkedin.", "facebook.", "instagram.", "twitter.", "x.com", "youtube.", "wikipedia.", "wikidata.",
+                "kariyer.net", "secretcv", "yenibiris", "indeed.", "glassdoor.", "google.", "yandex.", "bing.", "bloomberg",
+                "zoominfo", "dnb.com", "crunchbase", "rocketreach", "tiktok.", "pinterest.", "eksisozluk", "sikayetvar",
+                "firmasec", "bulurum", "rehberi", "tobb.org.tr", "ticaretsicil", "opencorporates", "apollo.io", "tracxn")
+
+
+async def web_lookup(name: str, city: str = "") -> dict:
+    """Genel web araması: firmanın resmî sitesi (adı alan adında ya da başlıkta geçen ilk uygun sonuç),
+    firma adının geçtiği arama özetleri (il tahmini yapılmaz: yanlış il yazmasın). Hata olursa boş döner; diğer kaynaklar yine çalışır."""
+    from . import websearch
+    logs: list[str] = []
+
+    async def log(msg: str):
+        logs.append(msg)
+
+    tokens = [w for w in re.findall(r"[a-z0-9]+", fold(name)) if w not in STOP and len(w) > 2] or \
+        [w for w in re.findall(r"[a-z0-9]+", fold(name)) if len(w) > 2]
+    rows, query = [], ""
+    for query in dict.fromkeys(q.strip() for q in (f'"{name}" {city}', f"{name} {city}", f"{name} firma")):
+        try:
+            rows = await websearch.web_results(query, log=log, k=10)
+        except Exception as exc:  # noqa: BLE001
+            logs.append(f"Arama hatası: {type(exc).__name__}")
+            rows = []
+        if rows and any(t in fold(r["title"] + " " + r["snippet"]) for r in rows for t in tokens[:1]):
+            break  # adın geçtiği sonuç var; yoksa sıradaki sorgu denenir
+    site, snippets = "", []
+    for r in rows:
+        host = (urlsplit(r["url"]).hostname or "").lower()
+        hay = fold(r["title"] + " " + r["snippet"])
+        named = bool(tokens) and all(t in hay for t in tokens[:2])
+        if not site and tokens and not any(x in host for x in NOT_OFFICIAL) and \
+                (tokens[0] in host.replace("-", "") or named and tokens[0] in fold(r["title"])):
+            site = normalize_site(f"{urlsplit(r['url']).scheme}://{host}/")
+        if named and r["snippet"]:
+            snippets.append(clean(r["snippet"]))
+    text = " ".join(dict.fromkeys(snippets))[:2500]
+    note = ""
+    if not rows:
+        note = "Web araması sonuç vermedi (resmî site bulunamadı). " + " · ".join(logs[-4:])
+    elif not site and not text:
+        note = f"Web aramasında \"{name}\" adının geçtiği sonuç ya da resmî site bulunamadı; site linkini elle yazabilirsiniz."
+    return {"site": site, "text": text, "note": note.strip(),
+            "search_url": "https://duckduckgo.com/?" + urlencode({"q": query})}
+
+
 def _province(city: str) -> str:
     spot = tr_places.place(city or "")
     return spot["province"] or ""
 
 
 async def preview(name: str, city: str = "", website: str = "", company: str = "", linkedin_url: str = "",
-                  jobs: list[dict] | None = None, auto_linkedin: bool = False, about: str = "", industry: str = "") -> dict:
+                  jobs: list[dict] | None = None, auto_linkedin: bool = False, about: str = "", industry: str = "",
+                  logo: str = "") -> dict:
     """Üç kaynaktan düzenlenebilir firma kaydı. auto_linkedin: aday seçilmediyse adı uyan ve en çok ilanı olanı al."""
     from . import suggest
 
@@ -602,31 +702,51 @@ async def preview(name: str, city: str = "", website: str = "", company: str = "
         if best:
             company, linkedin_url, jobs = best["company"], best["linkedin_url"], best["jobs"]
             about, industry = about or best.get("about", ""), industry or best.get("industry", "")
+            logo = logo or best.get("logo", "")
         linkedin_note = found.get("error", "") if not best else ""
 
     async def nothing():
         return {}
 
-    wiki, li = await asyncio.gather(wiki_profile(name), linkedin_profile(company or name, jobs) if jobs else nothing())
-    site_url = normalize_site(website) or normalize_site(wiki.get("website", ""))
+    linkedin_url = _company_url(linkedin_url)
+
+    async def li_page():
+        # Seçilen şirket sayfası herkese açıksa tanıtım/sektör/konum oradan (duvar varsa atlanır)
+        return (await _company_page(linkedin_url, note=True, about_page=True) or {}) if linkedin_url else {}
+
+    wiki, li, web, lip = await asyncio.gather(wiki_profile(name), linkedin_profile(company or name, jobs) if jobs else nothing(),
+                                              web_lookup(name, city), li_page())
+    # Hakkında sayfasının tanımı aramadaki kısa özetten uzun ve doğrudur
+    about = lip.get("about", "") if len(lip.get("about", "")) > len(about) else about
+    industry = industry or lip.get("industry", "")
+    facts = "; ".join(f"{k}: {v}" for k, v in (("Sektör", lip.get("industry")), ("Büyüklük", lip.get("size")),
+                                                  ("Genel merkez", lip.get("location")), ("Kuruluş", lip.get("founded")),
+                                                  ("Tür", lip.get("type"))) if v)
+    if not city and lip.get("location"):
+        city = _province(lip["location"])
+    site_url = normalize_site(website) or lip.get("website", "") or normalize_site(wiki.get("website", "")) or web.get("site", "")
     site = await site_profile(site_url) if site_url else {}
     linkedin_url = _company_url(linkedin_url) or site.get("linkedin_url", "")
     sector = wiki.get("industry") or site.get("industry") or industry or next(iter(li.get("industries") or []), "")
     parts = [site.get("description", ""), wiki.get("summary", ""),
-             f"Ürünler: {wiki['products']}" if wiki.get("products") else "", site.get("text", ""), about, li.get("text", "")]
+             f"Ürünler: {wiki['products']}" if wiki.get("products") else "", site.get("text", ""), about, facts, li.get("text", ""),
+             web.get("text", "") if len(" ".join([site.get("text", ""), wiki.get("summary", ""), about])) < 600 else ""]
     text = re.sub(r"\s+", " ", " ".join(dict.fromkeys(p for p in parts if p))).strip()[:16000]
+    web["used"] = bool(web.get("text")) and web["text"] in text
     sources = [s for s in (
         {"label": "Resmî site", "url": site.get("url", "")} if site.get("text") or site.get("description") else None,
         {"label": "Vikipedi", "url": wiki.get("url", "")} if wiki.get("url") else None,
         {"label": "Wikidata", "url": wiki.get("wikidata", "")} if wiki.get("wikidata") else None,
         {"label": "LinkedIn şirket sayfası", "url": linkedin_url} if linkedin_url else None,
+        {"label": "Web araması özetleri", "url": web.get("search_url", "")} if web.get("text") and web.get("used") else None,
         {"label": f"LinkedIn ilanları ({li.get('jobs', 0)})", "url": (jobs or [{}])[0].get("url", "")} if li.get("jobs") else None,
     ) if s and s["url"]]
     existing = [f for f in suggest.find_firms(name, "", 5) if _same_company(name, f["name"]) or fold(f["name"]) == fold(name)]
-    return {"record": {"name": name, "city": city, "website": site.get("url") or site_url, "linkedin": linkedin_url,
+    logo = _safe_url(lip.get("logo", "") or logo or site.get("logo", ""))
+    return {"record": {"name": name, "city": city, "website": site.get("url") or site_url, "linkedin": linkedin_url, "logo": logo,
                        "sector": sector[:120], "text": text, "sources": sources},
             "parts": {"site": site, "wiki": wiki, "linkedin": {**li, "company": company}},
-            "notes": [n for n in (linkedin_note, li.get("note", ""), site.get("note", ""), site.get("error", ""),
+            "notes": [n for n in (linkedin_note, web.get("note", ""), lip.get("note", ""), li.get("note", ""), site.get("note", ""), site.get("error", ""),
                                   wiki.get("error", "")) if n],
             "existing": existing}
 
@@ -651,6 +771,7 @@ def save(record: dict) -> dict:
                for s in (record.get("sources") or [])[:10] if isinstance(s, dict) and _safe_url(s.get("url"))]
     website, linkedin = _safe_url(normalize_site(record.get("website") or "")), _safe_url(record.get("linkedin") or "")
     entry = {"name": name, "city": _province(record.get("city") or ""), "website": website, "linkedin": linkedin,
+             "logo": _safe_url(record.get("logo") or ""),
              "sector": sector, "text": text,
              "source_url": next((s["url"] for s in sources), website or linkedin),
              "sources": sources, "added": time.strftime("%Y-%m-%d")}
