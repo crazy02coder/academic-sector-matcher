@@ -29,10 +29,33 @@ Ardından **http://127.0.0.1:8765** adresini aç.
 `run.sh` ilk çalıştırmada her şeyi kurar: Python ortamı, Scrapling tarayıcıları, REA (npm). Sonraki çalıştırmalarda
 yalnızca sunucuyu başlatır.
 
-**Anahtar gerekmez.** İsteğe bağlı olarak proje kökünde `.env` dosyasına `OPENALEX_API_KEY=...` yazılırsa OpenAlex
-kişisel kotayla çalışır (ücretsiz: https://openalex.org). Yazılmazsa ortak kota kullanılır.
+**Anahtar gerekmez.** İsteğe bağlı anahtarlar (OpenAlex, EPO, Serper.dev, Gemini) uygulamadaki **Ayarlar** sayfasından
+girilir; yeniden başlatmadan kullanılır ve yalnız bu bilgisayarda (`.runtime/settings.json`) saklanır. `.env` de
+çalışır; Ayarlar'da girilen değer `.env`'dekinin önüne geçer.
 
 Port değiştirmek için: `PORT=9000 bash run.sh`
+
+### Windows masaüstü uygulaması
+
+Kurulum dosyası uygulamayı kendi penceresinde açar (Edge WebView2; tarayıcı gerekmez). Tarama için gereken Chromium ilk
+açılışta bir kez iner. Üretmek için:
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt pyinstaller pywebview pillow
+npm install
+.venv\Scripts\python packaging\make_icon.py
+.venv\Scripts\python -m PyInstaller packaging\academic-sector-matcher.spec --noconfirm --distpath dist --workpath build
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" packaging\academic-sector-matcher.iss
+```
+
+Çıktı: `dist\AcademicSectorMatcher-Kurulum.exe`.
+
+### Rehber
+
+Sağ alttaki **Rehber** düğmesi uygulamayı adım adım anlatır (driver.js): ana ekran, Firmalar (örnek: HAVELSAN),
+Üniversiteler, Eşleştir, Firma ekle ve Ayarlar. Rehber menüler arasında kendisi dolaşır; kullanıcı yalnız **İleri**'ye
+basar. Turlar `static/tour.js` içindedir.
 
 ---
 
@@ -174,7 +197,9 @@ ve kanıt yayınlarla listelenir. Puanlama diğer ekranlarla aynıdır.
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
 | `PORT` | `8765` | Sunucu portu (`run.sh`) |
-| `OPENALEX_API_KEY` | — | İsteğe bağlı OpenAlex anahtarı (`.env`) |
+| `OPENALEX_API_KEY` | — | İsteğe bağlı OpenAlex anahtarı (Ayarlar ya da `.env`) |
+| `EPO_KEY`, `EPO_SECRET` | — | EPO patentleri (Ayarlar ya da `.env`) |
+| `SERPER_API_KEY` | — | Serper.dev Google sonuçları (Ayarlar ya da `.env`) |
 | `PAYLASIM_ALANLARI` | `.trycloudflare.com` | Yerel dışında kabul edilen alan adları (ör. Cloudflare Tunnel ile paylaşım) |
 | `CRAWL_MAX_PAGES` | `90` | Kurum sitesinde en çok sayfa |
 | `CRAWL_CONCURRENCY` | `8` | Eşzamanlı sayfa |

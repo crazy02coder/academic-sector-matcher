@@ -149,8 +149,8 @@
       lead: 'YÖK\'te ara; yayınlar ve EPO patentleri açık kaynaklardan toplanır. Öneriler Ar-Ge/Tasarım Merkezleri, TSKGV ve teknopark firmaları arasından, öncelik sırasıyla gelir.'},
     firms: {eyebrow: 'FİRMALAR', title: 'Firmayı seç.<span> Akademisyen ya da üniversite öner.</span>',
       lead: 'Firmayı listeden seçin; sonra firmaya akademisyen mi üniversite mi önerileceğini seçin. Listede olmayan firmayı "Firma ekle" ile ekleyebilirsiniz.'},
-    settings: {eyebrow: 'AYARLAR', title: 'Ayarlar.<span> Gemini ve WhatsApp.</span>',
-      lead: 'Benzerlik analizinde kullanılan Gemini anahtarı ve modeli; WhatsApp\'ta kendinize @asf yazarak firma, üniversite ve akademisyen önerisi.'},
+    settings: {eyebrow: 'AYARLAR', title: 'Ayarlar.<span> Anahtarlar, Gemini ve WhatsApp.</span>',
+      lead: 'OpenAlex, EPO patent ve Serper.dev arama anahtarları; benzerlik analizinde kullanılan Gemini anahtarı ve modeli; WhatsApp\'ta kendinize @asf yazarak firma, üniversite ve akademisyen önerisi.'},
     match: {eyebrow: 'METİN → AKADEMİSYEN · FİRMA', title: 'Sorunu ya da çağrıyı yapıştır.<span> Doğru kişileri ve firmaları bul.</span>',
       lead: 'Metinden arama terimleri çıkarılır; terimleri düzenleyin, uygun akademisyenler ve firmalar eşleşen terimler ve kanıt yayınlarla gelsin.'},
     firmadd: {eyebrow: 'FİRMA EKLE', title: 'Listede olmayan firmayı ekle.<span> LinkedIn, site ve Vikipedi\'den.</span>',
@@ -634,6 +634,7 @@
       <p class="hint">Anahtarlar bu bilgisayarda <code>.runtime/settings.json</code> dosyasında durur; ekrana ve kayıtlara yazılmaz.</p>
       <p class="hint">WhatsApp yalnız siz "Bağlan" deyince açılır. Kendinize <b>@asf</b> yazınca bot ne önermek istediğinizi sorar.</p>`;
     content(`<div class="set-grid">
+      <section class="set-card" id="set-keys"><h3>Servis anahtarları</h3><p class="muted small">Hepsi ücretsiz alınır ve isteğe bağlıdır; girilince yeniden başlatmadan kullanılır.</p><div id="keys-body">${skeleton(1)}</div></section>
       <section class="set-card" id="set-gem"><h3>Gemini</h3><p class="muted small">Benzerlik analizinde kullanılır.</p><div id="gem-body">${skeleton(1)}</div></section>
       <section class="set-card" id="set-wa"><h3>WhatsApp</h3><p class="muted small">Telefonunuzdan, kendi numaranıza ("Kendine mesaj" sohbeti) yazarak öneri alın.</p><div id="wa-body">${skeleton(1)}</div>
         <div class="wa-guide"><h4>Nasıl kullanılır?</h4><ol>
@@ -645,7 +646,29 @@
           <li>Sonuçtan sonra: <b>1</b> ayrıntılı PDF (künye, öneriler, tamamlayıcı firma, konsorsiyum, düzenleme, laboratuvar) · hoca seçip <b>hocanın PDF\'i</b> · <b>2</b> firmaya diğer öneri (akademisyen ↔ üniversite) · <b>3</b> yeni arama.</li>
           <li><code>iptal</code> kapatır, <code>@asf yardım</code> tüm adımları yazar.</li></ol>
           <p class="muted small">Bot yalnız <b>@asf</b> ile başlayan konuşmaya cevap verir; diğer notlarınızı okumaz. 30 dk yazmazsanız konuşma kapanır. Akademisyenin profili daha önce çıkarılmadıysa birkaç dakika sürer, bitince haber verir.</p></div></section></div>`);
-    loadGemini(); loadWa();
+    loadKeys(); loadGemini(); loadWa();
+  }
+  const KEY_FIELDS = [
+    ['openalex_key', 'OpenAlex API anahtarı', 'Yayın aramalarında kişisel kota (anahtarsız ortak günlük kota kullanılır).', 'https://openalex.org/settings/api'],
+    ['epo_key', 'EPO Consumer Key', 'Patentler (Espacenet verisi). Key ve Secret birlikte gerekir.', 'https://developers.epo.org/'],
+    ['epo_secret', 'EPO Consumer Secret', 'developers.epo.org → My Apps → uygulamanızın Secret değeri.', 'https://developers.epo.org/'],
+    ['serper_key', 'Serper.dev API anahtarı', 'Google sonuçları; kurum sitesinde akademisyen ararken kullanılır.', 'https://serper.dev/api-keys'],
+  ];
+  async function loadKeys() {
+    let d; try { d = await api('/api/settings'); } catch (err) { $('#keys-body').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
+    const k = d.keys || {};
+    $('#keys-body').innerHTML = `<form id="keys-form" class="set-form">${KEY_FIELDS.map(([id, label, hint, url]) => `
+      <label><span>${label} · <b>${k[id] ? 'kayıtlı ✓' : 'yok'}</b>${k[id] === 'env' ? ' <span class="muted">(.env)</span>' : ''}${k[id] === 'file' ? ` <button type="button" class="link-btn" data-key-del="${id}">sil</button>` : ''}</span>
+        <input data-key="${id}" type="password" autocomplete="off" maxlength="300" placeholder="${k[id] ? 'Değiştirmek için yazın' : 'Anahtarı yapıştırın'}">
+        <small class="muted">${hint} <a href="${url}" target="_blank" rel="noopener">Anahtar al</a></small></label>`).join('')}
+      <div class="set-acts"><button class="primary" type="submit">Kaydet</button></div></form>`;
+    $('#keys-form').onsubmit = async e => {
+      e.preventDefault();
+      const keys = Object.fromEntries($$('[data-key]').map(i => [i.dataset.key, i.value.trim()]).filter(([, v]) => v));
+      if (!Object.keys(keys).length) return toast('info', 'Anahtarlar', 'Değiştirilecek anahtar yazılmadı.');
+      try { await api('/api/settings/keys', {keys}); await session(); toast('success', 'Anahtarlar', 'Kaydedildi.'); loadKeys(); } catch (err) { toast('error', 'Anahtarlar', err.message); }
+    };
+    $$('[data-key-del]').forEach(b => b.onclick = async () => { try { await api('/api/settings/keys', {clear: [b.dataset.keyDel]}); toast('info', 'Anahtarlar', 'Anahtar silindi.'); loadKeys(); } catch (err) { toast('error', 'Anahtarlar', err.message); } });
   }
   async function loadGemini() {
     let d; try { d = await api('/api/settings'); } catch (err) { $('#gem-body').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }

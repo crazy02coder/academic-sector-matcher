@@ -15,7 +15,7 @@ from urllib.parse import quote, unquote, urldefrag, urlparse
 
 import httpx
 
-from .config import PROJECT, ROOT
+from .config import PROJECT, ROOT, hidden_process
 from .discover import registrable
 from .text import content_tokens
 
@@ -85,7 +85,7 @@ async def _ddgs_worker(query: str, backend: str) -> list[dict]:
     proc = await asyncio.create_subprocess_exec(
         sys.executable, "-m", "app.akademik.search_worker",
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        cwd=str(PROJECT))
+        cwd=str(PROJECT), **hidden_process())
     try:
         stdout, _ = await proc.communicate(json.dumps({"query": query, "backend": backend}).encode())
         if proc.returncode:

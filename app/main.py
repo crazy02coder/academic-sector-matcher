@@ -690,6 +690,11 @@ class GeminiSettings(BaseModel):
     clear: bool = False
 
 
+class KeySettings(BaseModel):
+    keys: dict[str, str] = {}
+    clear: list[str] = []
+
+
 class WaSettings(BaseModel):
     auto: bool = False
 
@@ -706,6 +711,14 @@ def settings_gemini(body: GeminiSettings):
         change['gemini_key'] = None
     elif body.key.strip():
         change['gemini_key'] = body.key.strip()
+    akademik_settings.save(**change)
+    return akademik_settings.public()
+
+
+@app.post('/api/settings/keys')
+def settings_keys(body: KeySettings):
+    change = {k: v.strip()[:300] for k, v in body.keys.items() if k in akademik_settings.KEYS and v.strip()}
+    change |= {k: None for k in body.clear if k in akademik_settings.KEYS}
     akademik_settings.save(**change)
     return akademik_settings.public()
 

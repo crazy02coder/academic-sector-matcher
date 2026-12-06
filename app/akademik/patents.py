@@ -19,7 +19,8 @@ import time
 import httpx
 
 from . import yokdir
-from .config import EPO_KEY, EPO_SECRET, PROJECT, ROOT
+from . import config
+from .config import PROJECT, ROOT
 from .text import fold, lower_tr, name_score, name_tokens, strip_titles
 
 OPS = "https://ops.epo.org/3.2"
@@ -37,7 +38,7 @@ class PatentError(Exception):
 
 
 def enabled() -> bool:
-    return bool(EPO_KEY and EPO_SECRET)
+    return bool(config.EPO_KEY and config.EPO_SECRET)
 
 
 def _client() -> httpx.AsyncClient:
@@ -47,10 +48,10 @@ def _client() -> httpx.AsyncClient:
 async def _token(client) -> str:
     if _TOKEN["value"] and time.time() < _TOKEN["exp"] - 60:
         return _TOKEN["value"]
-    r = await client.post(f"{OPS}/auth/accesstoken", auth=(EPO_KEY, EPO_SECRET),
+    r = await client.post(f"{OPS}/auth/accesstoken", auth=(config.EPO_KEY, config.EPO_SECRET),
                           data={"grant_type": "client_credentials"})
     if r.status_code in (400, 401, 403):
-        raise PatentError("EPO anahtarı geçersiz (.env: EPO_KEY / EPO_SECRET)")
+        raise PatentError("EPO anahtarı geçersiz (Ayarlar → EPO)")
     r.raise_for_status()
     d = r.json()
     _TOKEN.update(value=d["access_token"], exp=time.time() + int(d.get("expires_in") or 1200))
