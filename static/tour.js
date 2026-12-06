@@ -89,7 +89,7 @@
   ];
 
   const settings = () => [
-    { pre: mode("settings"), sel: "#set-keys", must: true, wait: 6000, side: "bottom", title: "Servis anahtarları", text: "OpenAlex, EPO ve Serper.dev anahtarları. Hepsi ücretsiz alınır ve isteğe bağlıdır; her kutunun altındaki <b>Anahtar al</b> bağlantısı ilgili siteye gider. Anahtarlar yalnızca bu bilgisayarda saklanır." },
+    { pre: mode("settings"), sel: "#set-keys", must: true, wait: 6000, side: "bottom", title: "Servis anahtarları", text: "OpenAlex, EPO ve Serper.dev anahtarları. Hepsi ücretsiz alınır ve isteğe bağlıdır. Her servisin kendi <b>Kaydet</b>, <b>Bağlantıyı dene</b> ve <b>Sil</b> düğmesi vardır; <b>Anahtar al</b> bağlantısı ilgili siteye gider. Anahtarlar yalnızca bu bilgisayarda saklanır." },
     { sel: '[data-key="openalex_key"]', side: "bottom", title: "OpenAlex", text: "Yayın aramalarında kişisel kota sağlar. Girilmezse ortak günlük kota kullanılır; yoğun kullanımda kota dolabilir." },
     { sel: '[data-key="epo_key"]', side: "bottom", title: "EPO", text: "Patentler için Consumer Key ve Secret birlikte gerekir (developers.epo.org → My Apps)." },
     { sel: '[data-key="serper_key"]', side: "bottom", title: "Serper.dev", text: "Google sonuçlarını verir; akademisyeni kurum sitesinde ararken kullanılır." },

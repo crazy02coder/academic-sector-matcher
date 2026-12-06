@@ -24,6 +24,8 @@ Bakanlık Ar-Ge / Tasarım Merkezi listesi · TSKGV · Teknopark firma dizinleri
 bash run.sh
 ```
 
+Windows'ta: `run.bat` (Git Bash ile `run.sh`'yi çalıştırır).
+
 Ardından **http://127.0.0.1:8765** adresini aç.
 
 `run.sh` ilk çalıştırmada her şeyi kurar: Python ortamı, Scrapling tarayıcıları, REA (npm). Sonraki çalıştırmalarda

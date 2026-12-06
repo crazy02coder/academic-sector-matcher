@@ -648,27 +648,43 @@
           <p class="muted small">Bot yalnız <b>@asf</b> ile başlayan konuşmaya cevap verir; diğer notlarınızı okumaz. 30 dk yazmazsanız konuşma kapanır. Akademisyenin profili daha önce çıkarılmadıysa birkaç dakika sürer, bitince haber verir.</p></div></section></div>`);
     loadKeys(); loadGemini(); loadWa();
   }
-  const KEY_FIELDS = [
-    ['openalex_key', 'OpenAlex API anahtarı', 'Yayın aramalarında kişisel kota (anahtarsız ortak günlük kota kullanılır).', 'https://openalex.org/settings/api'],
-    ['epo_key', 'EPO Consumer Key', 'Patentler (Espacenet verisi). Key ve Secret birlikte gerekir.', 'https://developers.epo.org/'],
-    ['epo_secret', 'EPO Consumer Secret', 'developers.epo.org → My Apps → uygulamanızın Secret değeri.', 'https://developers.epo.org/'],
-    ['serper_key', 'Serper.dev API anahtarı', 'Google sonuçları; kurum sitesinde akademisyen ararken kullanılır.', 'https://serper.dev/api-keys'],
+  // Her servis ayrı kaydedilir, ayrı denenir, ayrı silinir.
+  const KEY_GROUPS = [
+    ['openalex', 'OpenAlex', [['openalex_key', 'API anahtarı']], 'Yayın aramalarında kişisel kota (anahtarsız ortak günlük kota kullanılır).', 'https://openalex.org/settings/api'],
+    ['epo', 'EPO patentleri', [['epo_key', 'Consumer Key'], ['epo_secret', 'Consumer Secret']], 'developers.epo.org → My Apps → uygulama ekle; Key ve Secret birlikte gerekir.', 'https://developers.epo.org/'],
+    ['serper', 'Serper.dev', [['serper_key', 'API anahtarı']], 'Google sonuçları; kurum sitesinde akademisyen ararken kullanılır.', 'https://serper.dev/api-keys'],
   ];
   async function loadKeys() {
     let d; try { d = await api('/api/settings'); } catch (err) { $('#keys-body').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
     const k = d.keys || {};
-    $('#keys-body').innerHTML = `<form id="keys-form" class="set-form">${KEY_FIELDS.map(([id, label, hint, url]) => `
-      <label><span>${label} · <b>${k[id] ? 'kayıtlı ✓' : 'yok'}</b>${k[id] === 'env' ? ' <span class="muted">(.env)</span>' : ''}${k[id] === 'file' ? ` <button type="button" class="link-btn" data-key-del="${id}">sil</button>` : ''}</span>
-        <input data-key="${id}" type="password" autocomplete="off" maxlength="300" placeholder="${k[id] ? 'Değiştirmek için yazın' : 'Anahtarı yapıştırın'}">
-        <small class="muted">${hint} <a href="${url}" target="_blank" rel="noopener">Anahtar al</a></small></label>`).join('')}
-      <div class="set-acts"><button class="primary" type="submit">Kaydet</button></div></form>`;
-    $('#keys-form').onsubmit = async e => {
-      e.preventDefault();
-      const keys = Object.fromEntries($$('[data-key]').map(i => [i.dataset.key, i.value.trim()]).filter(([, v]) => v));
-      if (!Object.keys(keys).length) return toast('info', 'Anahtarlar', 'Değiştirilecek anahtar yazılmadı.');
-      try { await api('/api/settings/keys', {keys}); await session(); toast('success', 'Anahtarlar', 'Kaydedildi.'); loadKeys(); } catch (err) { toast('error', 'Anahtarlar', err.message); }
-    };
-    $$('[data-key-del]').forEach(b => b.onclick = async () => { try { await api('/api/settings/keys', {clear: [b.dataset.keyDel]}); toast('info', 'Anahtarlar', 'Anahtar silindi.'); loadKeys(); } catch (err) { toast('error', 'Anahtarlar', err.message); } });
+    $('#keys-body').innerHTML = KEY_GROUPS.map(([svc, title, fields, hint, url]) => {
+      const saved = fields.every(([id]) => k[id]), own = fields.some(([id]) => k[id] === 'file');
+      return `<form class="set-form key-group" data-svc="${svc}" autocomplete="off">
+        <h4>${title} · <b>${saved ? 'kayıtlı ✓' : 'yok'}</b>${saved && !own ? ' <span class="muted">(.env)</span>' : ''}</h4>
+        ${fields.map(([id, label]) => `<label><span>${label}</span><input data-key="${id}" type="password" autocomplete="new-password" maxlength="300" placeholder="${k[id] ? 'Kayıtlı; değiştirmek için yazın' : 'Anahtarı yapıştırın'}"></label>`).join('')}
+        <small class="muted">${hint} <a href="${url}" target="_blank" rel="noopener">Anahtar al</a></small>
+        <div class="set-acts"><button class="primary" type="submit">Kaydet</button><button type="button" class="btn" data-key-test>Bağlantıyı dene</button>${own ? '<button type="button" class="btn danger" data-key-del>Sil</button>' : ''}</div>
+        <p class="muted small" data-key-status role="status"></p></form>`;
+    }).join('');
+    $$('#keys-body .key-group').forEach(form => {
+      const svc = form.dataset.svc, ids = KEY_GROUPS.find(g => g[0] === svc)[2].map(f => f[0]);
+      const status = t => { $('[data-key-status]', form).textContent = t; };
+      form.onsubmit = async e => {
+        e.preventDefault();
+        const keys = Object.fromEntries($$('[data-key]', form).map(i => [i.dataset.key, i.value.trim()]).filter(([, v]) => v));
+        if (!Object.keys(keys).length) return status('Anahtarı yazın.');
+        if (svc === 'epo' && Object.keys(keys).length < 2 && !ids.every(id => k[id])) return status('Consumer Key ve Consumer Secret ikisi de gerekli.');
+        status('Kaydediliyor…');
+        try { await api('/api/settings/keys', {keys}); await session(); toast('success', 'Anahtarlar', 'Kaydedildi.'); loadKeys(); } catch (err) { status(err.message); }
+      };
+      $('[data-key-test]', form).onclick = async e => {
+        const btn = e.currentTarget; btn.disabled = true; status('Deneniyor…');
+        try { const r = await api('/api/settings/keys/test', {service: svc}); status((r.ok ? '✓ ' : '✗ ') + r.message); } catch (err) { status(err.message); }
+        finally { btn.disabled = false; }
+      };
+      const del = $('[data-key-del]', form);
+      if (del) del.onclick = async () => { try { await api('/api/settings/keys', {clear: ids}); await session(); toast('info', 'Anahtarlar', 'Anahtar silindi.'); loadKeys(); } catch (err) { status(err.message); } };
+    });
   }
   async function loadGemini() {
     let d; try { d = await api('/api/settings'); } catch (err) { $('#gem-body').innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }

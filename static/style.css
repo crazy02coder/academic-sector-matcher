@@ -835,6 +835,7 @@ svg.hovering .cs-edge.lit{filter:drop-shadow(0 0 4px rgba(103,232,249,.9))}
 .set-form input{padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit}
 .set-card label.set-check{flex-direction:row;align-items:center;gap:8px}
 .set-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.key-group{padding:14px 0;border-top:1px solid var(--line)}.key-group:first-child{border-top:0;padding-top:4px}.key-group h4{margin:0 0 2px;font-size:14px}.key-group [data-key-status]{margin:8px 0 0;min-height:1em}
 .set-code{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:10px;font-size:13px;user-select:all}
 .wa-qr{width:240px;max-width:100%;margin:10px 0;background:#fff;padding:8px;border:1px solid var(--line);border-radius:12px}.wa-qr img{width:100%;height:auto;display:block}
 @media (max-width:720px){.goal-btns{grid-template-columns:1fr}}

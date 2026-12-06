@@ -720,7 +720,51 @@ def settings_keys(body: KeySettings):
     change = {k: v.strip()[:300] for k, v in body.keys.items() if k in akademik_settings.KEYS and v.strip()}
     change |= {k: None for k in body.clear if k in akademik_settings.KEYS}
     akademik_settings.save(**change)
+    if {'epo_key', 'epo_secret'} & set(change):
+        akademik_patents._TOKEN.update(value='', exp=0)  # yeni anahtarla yeniden kimlik alınır
     return akademik_settings.public()
+
+
+class KeyTest(BaseModel):
+    service: Literal['openalex', 'epo', 'serper']
+
+
+@app.post('/api/settings/keys/test')
+async def settings_keys_test(body: KeyTest):
+    """Kayıtlı anahtarla küçük bir istek: anahtar geçerli mi."""
+    from .akademik import config as akademik_config
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            if body.service == 'openalex':
+                keyed = 'api_key' in akademik_config.OPENALEX_PARAMS
+                r = await client.get('https://api.openalex.org/works', params={'per-page': 1, 'select': 'id', **akademik_config.OPENALEX_PARAMS})
+                if r.status_code in (401, 403):
+                    return {'ok': False, 'message': 'OpenAlex anahtarı geçersiz.'}
+                if r.status_code == 429:
+                    return {'ok': False, 'message': 'OpenAlex günlük istek sınırı doldu.'}
+                if r.status_code != 200:
+                    return {'ok': False, 'message': f'OpenAlex HTTP {r.status_code} döndürdü.'}
+                return {'ok': True, 'message': 'Bağlantı başarılı; anahtar geçerli.' if keyed else 'Bağlantı başarılı; anahtar yok, ortak kota kullanılıyor.'}
+            if body.service == 'epo':
+                if not akademik_patents.enabled():
+                    return {'ok': False, 'message': 'Consumer Key ve Consumer Secret ikisi de kayıtlı olmalı.'}
+                akademik_patents._TOKEN.update(value='', exp=0)
+                try:
+                    await akademik_patents._token(client)
+                except akademik_patents.PatentError as exc:
+                    return {'ok': False, 'message': str(exc)}
+                return {'ok': True, 'message': 'Bağlantı başarılı; EPO anahtarı geçerli.'}
+            if not akademik_config.SERPER_API_KEY:
+                return {'ok': False, 'message': 'Serper.dev anahtarı kayıtlı değil.'}
+            r = await client.post('https://google.serper.dev/search', json={'q': 'ODTÜ', 'num': 1},
+                                  headers={'X-API-KEY': akademik_config.SERPER_API_KEY})
+            if r.status_code in (401, 403):
+                return {'ok': False, 'message': 'Serper.dev anahtarı geçersiz ya da kredisi bitmiş.'}
+            if r.status_code != 200:
+                return {'ok': False, 'message': f'Serper.dev HTTP {r.status_code} döndürdü.'}
+            return {'ok': True, 'message': 'Bağlantı başarılı; Serper.dev anahtarı geçerli.'}
+    except httpx.HTTPError as exc:
+        return {'ok': False, 'message': f'Servise ulaşılamadı ({type(exc).__name__}).'}
 
 
 @app.post('/api/settings/wa')
