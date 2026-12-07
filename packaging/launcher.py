@@ -1,4 +1,4 @@
-"""Academic Sector Matcher masaüstü başlatıcısı (Windows exe'nin giriş noktası; PyInstaller ile paketlenir).
+"""Academic Sector Matcher masaüstü başlatıcısı (Windows exe'nin ve Mac .app'in giriş noktası; PyInstaller ile paketlenir).
 
 Açılınca:
   1. Sunucuyu (FastAPI + uvicorn) arka planda, boş bir yerel portta başlatır.
@@ -42,13 +42,70 @@ def _worker_mode() -> bool:
 if _worker_mode():
     sys.exit(0)
 
+MAC = sys.platform == "darwin"
+
+
+def _prepare_mac_home(home: Path) -> None:
+    """Mac .app'i paketin içine yazamaz (yazarsa paket bozulur): uygulamanın verisi kullanıcının klasöründe tutulur.
+    data/ paketten kopyalanır. Yeni sürümde paketteki dosya değiştiyse kopya yenilenir; kullanıcının uygulamada
+    değiştirdiği dosya (ör. elle eklenen firmalar) korunur. node_modules (REA) paketten bağlanır."""
+    import hashlib
+    import json
+    import shutil
+
+    def digest(p: Path) -> str:
+        return hashlib.sha1(p.read_bytes()).hexdigest()
+
+    (home / ".runtime").mkdir(parents=True, exist_ok=True)
+    sums_file = home / ".runtime" / "bundle-data.json"  # son kopyalanan paket dosyalarının özeti
+    try:
+        sums = json.loads(sums_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        sums = {}
+    src_root = BASE / "data"
+    for src in (p for p in src_root.rglob("*") if p.is_file()) if src_root.is_dir() else ():
+        rel = src.relative_to(src_root).as_posix()
+        dst = home / "data" / rel
+        new = digest(src)
+        if dst.exists():
+            cur = digest(dst)
+            if cur == new:
+                sums[rel] = new
+                continue
+            if cur != sums.get(rel):
+                continue  # kullanıcı uygulamada değiştirmiş: dokunulmaz
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        sums[rel] = new
+    try:
+        sums_file.write_text(json.dumps(sums), encoding="utf-8")
+    except OSError:
+        pass
+    modules, link = BASE / "node_modules", home / "node_modules"
+    if modules.is_dir() and (not link.exists() or link.is_symlink()) and (not link.is_symlink() or link.resolve() != modules.resolve()):
+        try:
+            if link.is_symlink():
+                link.unlink()
+            link.symlink_to(modules, target_is_directory=True)
+        except OSError:
+            pass
+
+
+if FROZEN and MAC:
+    HOME = Path.home() / "Library" / "Application Support" / "AcademicSectorMatcher"
+    _prepare_mac_home(HOME)
+    os.environ["ASM_HOME"] = str(HOME)  # app/akademik/config.py PROJECT
+else:
+    HOME = BASE
+
 os.chdir(BASE)
 # PyInstaller'ın Playwright kancası tarayıcıları paketin içinde arar (PLAYWRIGHT_BROWSERS_PATH=0); paket Chromium
 # taşımadığı için bilgisayarın ortak klasörü kullanılır. İlk açılıştaki indirme de buraya yapılır.
-os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "ms-playwright")
+os.environ["PLAYWRIGHT_BROWSERS_PATH"] = (str(Path.home() / "Library" / "Caches" / "ms-playwright") if MAC
+                                          else str(Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "ms-playwright"))
 if str(BASE) not in sys.path:
     sys.path.insert(0, str(BASE))
-LOGS = BASE / ".runtime"
+LOGS = HOME / ".runtime"
 LOGS.mkdir(parents=True, exist_ok=True)
 if FROZEN or sys.stdout is None:
     # Pencereli exe'nin konsolu yok: sunucu kayıtları dosyaya yazılır.
@@ -65,9 +122,9 @@ import webbrowser  # noqa: E402
 
 TITLE = "Academic Sector Matcher"
 DEFAULT_PORT = 8765
-WINDOW_FILE = BASE / ".runtime" / "window.json"  # pencerenin son boyutu ve yeri
+WINDOW_FILE = HOME / ".runtime" / "window.json"  # pencerenin son boyutu ve yeri
 # Uygulama penceresinin kalıcı verisi (yerel depolama, çerezler): her açılışta silinmesin diye diskte tutulur.
-WEBVIEW_DATA = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "AcademicSectorMatcher" / "webview"
+WEBVIEW_DATA = HOME / "webview" if MAC else Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "AcademicSectorMatcher" / "webview"
 
 SPLASH = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><style>
 :root{--bg:#fff;--text:#0a0a0b;--muted:#6b6b73;--line:#e9e9ec;--accent:#2446d8;color-scheme:light dark}
@@ -277,7 +334,7 @@ def _app_window(server, url: str, state: dict) -> None:
     WEBVIEW_DATA.mkdir(parents=True, exist_ok=True)
     icon = BASE / "packaging" / "asm.ico"  # Windows (WinForms) yalnız .ico kabul eder; PNG uygulamayı çökertir
     webview.start(boot, debug=False, private_mode=False, storage_path=str(WEBVIEW_DATA),
-                  icon=str(icon) if icon.exists() else None)
+                  icon=str(icon) if icon.exists() and not MAC else None)  # Mac: simge .app paketinden (.icns)
 
 
 def _tk_window(server, error: str = "", state: dict | None = None) -> None:

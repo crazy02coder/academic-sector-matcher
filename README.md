@@ -53,6 +53,22 @@ npm install
 
 Çıktı: `dist\AcademicSectorMatcher-Kurulum.exe`.
 
+### Mac uygulaması (DMG)
+
+Aynı başlatıcı Mac'te WKWebView penceresiyle açılır. Veri paketin içine değil `~/Library/Application Support/AcademicSectorMatcher`
+klasörüne yazılır; yeni sürüm üstüne kurulunca kullanıcının eklediği firmalar ve önbellek korunur. Paket **sertifikayla
+imzalanmaz** ve notarize edilmez (yalnız Apple Silicon'un zorunlu tuttuğu ad-hoc imza vardır). Üretmek için:
+
+```bash
+.venv/bin/python -m pip install -r requirements.txt pyinstaller pywebview pillow
+npm install
+bash packaging/build_mac.sh
+```
+
+Çıktı: `dist/AcademicSectorMatcher-<sürüm>-<mimari>.dmg` (derlendiği Mac'in mimarisi: arm64 ya da x86_64).
+İlk açılışta macOS "doğrulanamadı" der: uygulamaya **sağ tık → Aç → Aç** (ya da Sistem Ayarları → Gizlilik ve
+Güvenlik → **Yine de Aç**). Bir kez yeterlidir.
+
 ### Rehber
 
 Sağ alttaki **Rehber** düğmesi uygulamayı adım adım anlatır (driver.js): ana ekran, Firmalar (örnek: HAVELSAN),

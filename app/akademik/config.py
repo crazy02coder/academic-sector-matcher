@@ -7,7 +7,9 @@ import platform
 import shutil
 from pathlib import Path
 
-PROJECT = Path(__file__).resolve().parents[2]  # academic-sector-matcher kökü
+# academic-sector-matcher kökü. Mac uygulaması (.app) paketin içine yazamaz: başlatıcı ASM_HOME ile kullanıcının
+# ~/Library/Application Support/AcademicSectorMatcher klasörünü verir (data, .runtime, .env orada).
+PROJECT = Path(os.environ.get("ASM_HOME") or Path(__file__).resolve().parents[2])
 ROOT = PROJECT / ".runtime" / "akademik"  # profil çıkarıcının yazdığı her şey (tarifler, önbellek, profiller)
 RUNS_DIR = ROOT / "runs"
 CACHE_DIR = ROOT / "cache"
@@ -66,8 +68,9 @@ def rea_command() -> list[str] | None:
     if explicit and Path(explicit).exists():
         return [explicit]
     script = PROJECT / "node_modules" / "rea-agents" / "scripts" / "rea.mjs"
-    if os.name == "nt" and script.exists():
-        # Windows: .bin/rea bir kabuk betiğidir; betik Node ile çağrılır. Node yoksa (masaüstü paketi) Playwright'ın Node'u.
+    if script.exists() and (os.name == "nt" or not shutil.which("node")):
+        # Windows: .bin/rea bir kabuk betiğidir; betik Node ile çağrılır. Node yoksa (masaüstü paketi, Windows ya da
+        # Mac) Playwright'ın Node'u.
         node = shutil.which("node")
         if not node:
             try:
