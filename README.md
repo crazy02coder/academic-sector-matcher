@@ -210,6 +210,20 @@ ve kanıt yayınlarla listelenir. Puanlama diğer ekranlarla aynıdır.
 - `POST /api/match/terms` gövde `{"text": "..."}` (20–20.000 karakter) → `{"terms": [...]}`
 - `POST /api/match` gövde `{"terms": [...], "mode": "problem"|"call", "sources": "", "city": "", "fields": ""}`
 
+## İş birliği formu (UİF-01)
+
+Menüdeki **Formlar** bölümü Üniversite İş Birliği Başvuru / Ön Değerlendirme Formu'nu yönetir. Şablon
+`data/templates/universite-isbirligi-formu.xlsx` dosyasıdır; biçimi, açılır listeleri ve THS formülleri korunur, yalnız sarı
+hücreler doldurulur.
+
+- Firma sayfasındaki ya da akademisyen / üniversite kartlarındaki **İş birliği formu ›** düğmesi formu sistem verisiyle açar:
+  üniversite / fakülte / birim, yürütücü ve ORCID, e-posta, uygulama alanı, firma konuları, form tarihi. Sistemin doldurduğu
+  alanlar yeşil zeminlidir ve kaynağı gösterilir. Telefon, proje adı, özet ve değerlendirme alanlarını kullanıcı yazar.
+- **Kaydet** formu `.runtime/forms/<kimlik>.json` dosyasına yazar; liste durumu gösterir (Taslak, Gönderildi, Yanıt geldi,
+  Değerlendirildi).
+- **Excel indir** formu şablondaki biçimiyle indirir (masaüstü uygulamasında İndirilenler klasörüne kaydedip açar).
+- **Excel'den içe aktar** / **Yanıtı içe aktar** doldurulup geri gelen formu okur; şablondaki ipucu metinleri boş sayılır.
+
 ## Ayarlar
 
 | Değişken | Varsayılan | Açıklama |

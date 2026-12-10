@@ -2,6 +2,7 @@
 # Tek komut: bash run.sh  → http://127.0.0.1:8765   (Windows: run.bat)
 set -euo pipefail
 cd "$(dirname "$0")"
+export PYTHONUTF8=1   # exe ile aynı: dosyalar UTF-8 okunur (Türkçe Windows varsayılanı cp1254)
 if [ ! -d .venv ]; then
   if command -v py >/dev/null; then py -3.12 -m venv .venv || py -3 -m venv .venv; else python3 -m venv .venv; fi
 fi

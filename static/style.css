@@ -858,3 +858,23 @@ svg.hovering .cs-edge.lit{filter:drop-shadow(0 0 4px rgba(103,232,249,.9))}
 .focus-fields{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .ff{font-size:12.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--line)}.ff.ok{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}.ff.no{color:#94a3b8}
 .focus-warn{margin:8px 0 0;font-size:13px;line-height:1.5;color:#78350f}
+/* İş birliği formu (UİF-01) */
+.ib-acts{display:grid;gap:8px;margin:12px 0 4px}.ib-acts .fx-add{margin:0}
+.ib-sec{margin-top:14px;padding:16px 20px 18px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.ib-sec .fx-form{margin:12px 0 0}
+.ib-grid textarea{min-height:88px}
+.ib-grid .ib-auto{background:var(--teal-soft);border-color:#9fdccf}
+.ib-swatch{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border:1px solid #9fdccf;border-radius:3px;background:var(--teal-soft)}
+.ib-group{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 20px;min-width:0;margin:0;padding:0;border:0}
+.ib-group legend{padding:0;margin-bottom:4px;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.03em}
+.ib-yn{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line2);font-size:13px}
+.ib-yn select{flex:none;width:100px;height:34px}
+.ib-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.ib-table{width:100%;min-width:720px;border-collapse:collapse;font-size:13px}
+.ib-table th{padding:8px 10px;text-align:left;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);background:var(--bg);border-bottom:1px solid var(--line)}
+.ib-table td{padding:6px;border-bottom:1px solid var(--line2)}.ib-table tr:last-child td{border-bottom:0}
+.ib-table input:not([type]){height:34px}.ib-table td:first-child{width:92px}.ib-table td:nth-child(3){width:84px}
+.ib-bar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:18px -24px -24px;padding:12px 150px 12px 24px;border-top:1px solid var(--line);border-radius:0 0 var(--r) var(--r);background:rgba(255,255,255,.96);backdrop-filter:blur(8px)}
+.entity-links .uif-btn{margin-top:0}.link-btn+.uif-btn{margin-left:14px}
+.badge.ok{background:#ecfdf5;color:var(--green)}
+.primary:disabled,.btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}

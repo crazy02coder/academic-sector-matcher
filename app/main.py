@@ -4,13 +4,14 @@
 Firma havuzu: Ar-Ge/Tasarım Merkezleri, TSKGV şirketleri ve teknopark firmaları (data/).
 """
 import asyncio
+import base64
 import os
 import sys
 import secrets
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import re
 
@@ -34,6 +35,7 @@ from .akademik import match as akademik_match
 from .akademik import opportunities as akademik_opps
 from .akademik import firm_intake as akademik_intake
 from .akademik import settings as akademik_settings, whatsapp as akademik_wa, asf_bot as akademik_asf
+from .akademik import forms as akademik_forms
 from typing import Annotated, Literal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -773,21 +775,43 @@ class PdfIn(BaseModel):
     title: str = Field('rapor', max_length=200)
 
 
+def _local_only(request: Request):
+    """Dosya yazıp açan işler yalnız uygulamanın çalıştığı bilgisayardan (paylaşım bağlantısından değil)."""
+    if (request.url.hostname or '') not in ('127.0.0.1', 'localhost', '::1'):
+        raise HTTPException(403, 'Bu işlem yalnız uygulamanın çalıştığı bilgisayarda yapılabilir.')
+
+
+def _download_path(title: str, ext: str) -> Path:
+    name = re.sub(r'[\\/:*?"<>|\s]+', ' ', title).strip()[:120] or 'rapor'
+    folder = Path.home() / 'Downloads'
+    if not folder.is_dir():
+        folder = Path.home()
+    path, n = folder / f'{name}.{ext}', 1
+    while path.exists():
+        n += 1
+        path = folder / f'{name} ({n}).{ext}'
+    return path
+
+
+def _open_file(path: Path):
+    try:
+        if os.name == 'nt':
+            os.startfile(path)  # noqa: S606
+        else:
+            import subprocess
+            subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)])
+    except OSError:
+        pass
+
+
 @app.post('/api/pdf')
 async def make_pdf(body: PdfIn, request: Request):
     """Masaüstü penceresi (WebView2 / WebKit) yazdırma penceresi açamaz: rapor sunucuda başsız Chromium ile PDF'e
     çevrilir, İndirilenler klasörüne kaydedilip açılır. Tarayıcıda arayüz kendi yazdırma penceresini kullanır."""
+    _local_only(request)
     from playwright.async_api import async_playwright
     html = re.sub(r'<head>', f'<head><base href="{request.base_url}">', body.html, count=1)  # logolar, /static
-    name = re.sub(r'[\\/:*?"<>|\s]+', ' ', body.title).strip()[:120] or 'rapor'
-    folder = Path.home() / 'Downloads'
-    if not folder.is_dir():
-        folder = Path.home()
-    path = folder / f'{name}.pdf'
-    n = 1
-    while path.exists():
-        n += 1
-        path = folder / f'{name} ({n}).pdf'
+    path = _download_path(body.title, 'pdf')
     try:
         async with async_playwright() as pw:
             browser = await pw.chromium.launch(headless=True)
@@ -799,15 +823,116 @@ async def make_pdf(body: PdfIn, request: Request):
                 await browser.close()
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(500, f'PDF üretilemedi ({type(exc).__name__}). Tarama bileşenleri ilk açılışta iniyor olabilir; biraz sonra deneyin.')
+    _open_file(path)
+    return {'name': path.name, 'folder': str(path.parent)}
+
+
+# ------------------------------------------------------------------ Üniversite iş birliği formu (UİF-01)
+_FORMS_LOCK = threading.Lock()
+XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+
+class FormParty(BaseModel):
+    id: str = Field('', max_length=120)
+    name: str = Field('', max_length=300)
+
+
+class FormSave(BaseModel):
+    id: str = Field('', max_length=12)
+    status: Literal['Taslak', 'Gönderildi', 'Yanıt geldi', 'Değerlendirildi'] = 'Taslak'
+    firm: FormParty = Field(default_factory=FormParty)
+    person: FormParty = Field(default_factory=FormParty)
+    fields: dict[str, Annotated[str, Field(max_length=4000)]] = Field(default_factory=dict, max_length=200)
+    sources: dict[str, Annotated[str, Field(max_length=80)]] = Field(default_factory=dict, max_length=200)
+
+
+class FormPrefill(BaseModel):
+    firm_id: str = Field('', max_length=12)
+    job_id: str = Field('', max_length=24)
+    uni_id: str = Field('', max_length=120)
+    person: dict[str, Annotated[str, Field(max_length=300)]] = Field(default_factory=dict, max_length=12)
+
+
+class FormFile(BaseModel):
+    data: str = Field(min_length=8, max_length=8_000_000)  # base64 .xlsx
+
+
+@app.get('/api/forms')
+def forms_list():
+    return {'items': akademik_forms.all_forms()}
+
+
+@app.post('/api/forms/prefill')
+def forms_prefill(body: FormPrefill):
+    result = _academic_result(body.job_id)[1] if body.job_id else None
+    return akademik_forms.prefill(akademik_suggest.firm_by_id(body.firm_id) if body.firm_id else None, body.person,
+                                  result, akademik_uni.by_id(body.uni_id) if body.uni_id else None)
+
+
+@app.post('/api/forms/import')
+def forms_import(body: FormFile):
     try:
-        if os.name == 'nt':
-            os.startfile(path)  # noqa: S606
-        else:
-            import subprocess
-            subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)])
-    except OSError:
-        pass
-    return {'name': path.name, 'folder': str(folder)}
+        data = base64.b64decode(body.data.split(',', 1)[-1])
+    except ValueError:
+        raise HTTPException(422, 'Dosya okunamadı.') from None
+    try:
+        return {'fields': akademik_forms.read(data)}
+    except akademik_forms.FormError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post('/api/forms')
+def forms_save(body: FormSave):
+    try:
+        with _FORMS_LOCK:
+            return akademik_forms.save(body.model_dump())
+    except KeyError:
+        raise HTTPException(404, 'Form bulunamadı.') from None
+
+
+def _form(fid: str) -> dict:
+    try:
+        return akademik_forms.get(fid)
+    except KeyError:
+        raise HTTPException(404, 'Form bulunamadı.') from None
+
+
+@app.get('/api/forms/{fid}')
+def forms_get(fid: str):
+    return _form(fid)
+
+
+@app.post('/api/forms/{fid}/delete')
+def forms_delete(fid: str):
+    _form(fid)
+    with _FORMS_LOCK:
+        akademik_forms.delete(fid)
+    return {'ok': True}
+
+
+def _form_xlsx(fid: str) -> tuple[bytes, str]:
+    if fid == 'bos':  # boş şablon
+        return akademik_forms.TEMPLATE.read_bytes(), 'UİF-01 Üniversite İş Birliği Formu'
+    rec = _form(fid)
+    return akademik_forms.fill(rec.get('fields') or {}), akademik_forms.filename(rec)
+
+
+@app.get('/api/forms/{fid}/xlsx')
+def forms_xlsx(fid: str):
+    data, name = _form_xlsx(fid)
+    return Response(data, media_type=XLSX, headers={
+        'Content-Disposition': f"attachment; filename=\"UIF-01.xlsx\"; filename*=UTF-8''{quote(name)}.xlsx"})
+
+
+@app.post('/api/forms/{fid}/export')
+def forms_export(fid: str, request: Request):
+    """Masaüstü penceresi: Excel İndirilenler klasörüne kaydedilip açılır."""
+    _local_only(request)
+    data, name = _form_xlsx(fid)
+    path = _download_path(name, 'xlsx')
+    path.write_bytes(data)
+    _open_file(path)
+    return {'name': path.name, 'folder': str(path.parent)}
 
 
 @app.post('/api/settings/wa')
