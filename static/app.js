@@ -2103,6 +2103,12 @@
     await printHTML(html, title);
   }
   async function printHTML(html, title) {
+    if (window.pywebview) {  // masaüstü penceresinde yazdırma penceresi yok: PDF sunucuda üretilir
+      toast('info', 'PDF', 'PDF hazırlanıyor…', 3000);
+      try { const r = await api('/api/pdf', {html, title}); toast('success', 'PDF', `İndirilenler klasörüne kaydedildi: ${r.name}`, 5000); }
+      catch (err) { toast('error', 'PDF', err.message); }
+      return;
+    }
     const frame = document.createElement('iframe');
     frame.className = 'print-frame'; frame.setAttribute('aria-hidden', 'true'); frame.title = title;
     document.body.appendChild(frame);

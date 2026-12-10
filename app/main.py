@@ -5,6 +5,7 @@ Firma havuzu: Ar-Ge/Tasarım Merkezleri, TSKGV şirketleri ve teknopark firmalar
 """
 import asyncio
 import os
+import sys
 import secrets
 import threading
 import time
@@ -765,6 +766,48 @@ async def settings_keys_test(body: KeyTest):
             return {'ok': True, 'message': 'Bağlantı başarılı; Serper.dev anahtarı geçerli.'}
     except httpx.HTTPError as exc:
         return {'ok': False, 'message': f'Servise ulaşılamadı ({type(exc).__name__}).'}
+
+
+class PdfIn(BaseModel):
+    html: str = Field(max_length=8_000_000)
+    title: str = Field('rapor', max_length=200)
+
+
+@app.post('/api/pdf')
+async def make_pdf(body: PdfIn, request: Request):
+    """Masaüstü penceresi (WebView2 / WebKit) yazdırma penceresi açamaz: rapor sunucuda başsız Chromium ile PDF'e
+    çevrilir, İndirilenler klasörüne kaydedilip açılır. Tarayıcıda arayüz kendi yazdırma penceresini kullanır."""
+    from playwright.async_api import async_playwright
+    html = re.sub(r'<head>', f'<head><base href="{request.base_url}">', body.html, count=1)  # logolar, /static
+    name = re.sub(r'[\\/:*?"<>|\s]+', ' ', body.title).strip()[:120] or 'rapor'
+    folder = Path.home() / 'Downloads'
+    if not folder.is_dir():
+        folder = Path.home()
+    path = folder / f'{name}.pdf'
+    n = 1
+    while path.exists():
+        n += 1
+        path = folder / f'{name} ({n}).pdf'
+    try:
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch(headless=True)
+            try:
+                page = await browser.new_page()
+                await page.set_content(html, wait_until='networkidle', timeout=30000)
+                await page.pdf(path=str(path), print_background=True, prefer_css_page_size=True, format='A4')
+            finally:
+                await browser.close()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, f'PDF üretilemedi ({type(exc).__name__}). Tarama bileşenleri ilk açılışta iniyor olabilir; biraz sonra deneyin.')
+    try:
+        if os.name == 'nt':
+            os.startfile(path)  # noqa: S606
+        else:
+            import subprocess
+            subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)])
+    except OSError:
+        pass
+    return {'name': path.name, 'folder': str(folder)}
 
 
 @app.post('/api/settings/wa')
