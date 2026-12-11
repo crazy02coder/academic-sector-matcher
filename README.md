@@ -212,17 +212,21 @@ ve kanıt yayınlarla listelenir. Puanlama diğer ekranlarla aynıdır.
 
 ## İş birliği formu (UİF-01)
 
-Menüdeki **Formlar** bölümü Üniversite İş Birliği Başvuru / Ön Değerlendirme Formu'nu yönetir. Şablon
-`data/templates/universite-isbirligi-formu.xlsx` dosyasıdır; biçimi, açılır listeleri ve THS formülleri korunur, yalnız sarı
-hücreler doldurulur.
+Formu sistem doldurur; ekranda form açılmaz. Önerilen akademisyen ya da üniversite kartındaki (ve eşleşen firma
+kartlarındaki) iki düğme seçilen ikilinin sistemdeki bilgisini yazar:
 
-- Firma sayfasındaki ya da akademisyen / üniversite kartlarındaki **İş birliği formu ›** düğmesi formu sistem verisiyle açar:
-  üniversite / fakülte / birim, yürütücü ve ORCID, e-posta, uygulama alanı, firma konuları, form tarihi. Sistemin doldurduğu
-  alanlar yeşil zeminlidir ve kaynağı gösterilir. Telefon, proje adı, özet ve değerlendirme alanlarını kullanıcı yazar.
-- **Kaydet** formu `.runtime/forms/<kimlik>.json` dosyasına yazar; liste durumu gösterir (Taslak, Gönderildi, Yanıt geldi,
-  Değerlendirildi).
-- **Excel indir** formu şablondaki biçimiyle indirir (masaüstü uygulamasında İndirilenler klasörüne kaydedip açar).
-- **Excel'den içe aktar** / **Yanıtı içe aktar** doldurulup geri gelen formu okur; şablondaki ipucu metinleri boş sayılır.
+- **⤓ Formu doldur**: sistemdeki şablon `data/templates/universite-isbirligi-formu.xlsx` (Üniversite İş Birliği
+  Başvuru / Ön Değerlendirme Formu) doldurulur: başlıktaki kurum adı, üniversite / fakülte / birim, yürütücü ve ORCID,
+  e-posta, uygulama alanı, gerekli uzmanlıklar (firma konuları), üniversite temsilcisi, form tarihi. Biçim, açılır
+  listeler ve formüller korunur.
+- **⤒ Excel yükle, doldursun**: seçtiğiniz başka bir Excel formunda etiketler okunur (Adı Soyadı, Unvan, Yürütücü /
+  Araştırmacı, Üniversite, Fakülte, Bölüm, E-posta, ORCID, Firma adı, Sektör, Uzmanlık, Tarih) ve etiketin sağındaki
+  boş hücreye (başlık satırıysa altındaki hücreye) yazılır. Firma bölümündeki ad / e-posta alanlarına akademisyen
+  bilgisi yazılmaz.
+
+Dolu hücreye dokunulmaz; sistemde olmayan bilgi (telefon, proje adı, özet …) boş kalır. Masaüstü uygulamasında dosya
+İndirilenler klasörüne kaydedilip açılır, tarayıcıda indirilir. Firma sayfasındaki **⤓ Formu doldur** yalnız firma
+bilgisini yazar.
 
 ## Ayarlar
 

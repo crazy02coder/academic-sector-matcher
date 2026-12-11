@@ -48,7 +48,7 @@
     { must: true, title: "Bu uygulama ne yapar?",
       text: "Üniversite ile sanayiyi eşleştirir: <b>firmaya</b> uygun akademisyen ve üniversite, <b>akademisyene</b> uygun firma önerir. Her öneri gerekçesiyle gelir: eşleşen terimler, ortak yayınlar, patentler, kaynak bağlantıları. Puanlama kurallıdır; aynı girdi her seferinde aynı sonucu verir." },
     { sel: ".topbar .brand", side: "bottom", title: "Logo", text: "Bu logoya basınca uygulama baştan açılır." },
-    { sel: ".modes", side: "bottom", title: "Ana menü", text: "Beş bölüm: <b>Firmalar</b>, <b>Üniversiteler</b>, <b>Eşleştir</b>, <b>Formlar</b> ve <b>Ayarlar</b>. Her birini sırayla anlatacağız." },
+    { sel: ".modes", side: "bottom", title: "Ana menü", text: "Dört bölüm: <b>Firmalar</b>, <b>Üniversiteler</b>, <b>Eşleştir</b> ve <b>Ayarlar</b>. Her birini sırayla anlatacağız." },
     { sel: "#top-status", side: "bottom", title: "Durum göstergesi", text: "Gemini (benzerlik analizi) ve EPO (patentler) anahtarlarının hazır olup olmadığını gösterir. Yeşil nokta hazır demektir; anahtarlar Ayarlar'dan girilir." },
     { sel: ".hero", side: "bottom", title: "Başlık ve sayılar", text: "Bulunduğunuz bölümün kısa tanıtımı; sağda havuzdaki firma, üniversite ve il sayısı." },
     { sel: "#modemap:not([hidden])", side: "bottom", wait: 4000, title: "Türkiye haritası", text: "İl başına sütunlar. Önce firma havuzunun dağılımını gösterir; öneri gelince önerilenlerin hangi illerde olduğunu gösterir. Bir ile basınca o ile süzülür." },
@@ -63,7 +63,7 @@
     { pre: openFirm, sel: "#subject", must: true, wait: 9000, side: "bottom", title: "Firma sayfası: HAVELSAN", text: "Örnek olarak HAVELSAN'ı açtık. Üstte firmanın logosu, kaynağı (hangi listede olduğu), ili, sektörü ve tanıtım metni yer alır." },
     { sel: "#fp-btn", side: "bottom", title: "EPO patentleri", text: "Firmanın başvuru sahibi olduğu patentler (Avrupa Patent Ofisi verisi). Ayarlar'da EPO anahtarı girilmiş olmalıdır." },
     { sel: "#fx-btn", side: "bottom", title: "Bilgi topla", text: "Firmanın tanıtımı zayıfsa LinkedIn, resmî site ve Vikipedi'den bilgi toplar; toplanan metin eşleştirmeye katılır." },
-    { sel: "#uif-btn", side: "bottom", title: "İş birliği formu", text: "Bu firma için Üniversite İş Birliği Formu'nu (UİF-01) açar; firma bilgileri sistemden gelir. Akademisyen ve üniversite kartlarındaki aynı düğme karşı tarafın bilgilerini de doldurur." },
+    { sel: "#uif-btn", side: "bottom", title: "İş birliği formu", text: "Üniversite İş Birliği Formu'nu (UİF-01) firma bilgileriyle doldurup Excel olarak verir. Önerilen akademisyen ya da üniversite kartındaki <b>⤓ Formu doldur</b> karşı tarafın bilgilerini de yazar; <b>⤒ Excel yükle, doldursun</b> kendi Excel formunuzu aynı bilgilerle doldurur." },
     { sel: ".focus-box", side: "bottom", title: "Sistem bu firmayı nasıl görüyor?", text: "Eşleştirmede kullanılan bilgi alanları ve arama terimleri. Alanlar boşsa öneriler sektöre göre genel kalır; uyarı da burada çıkar." },
     { sel: ".goal-pick", side: "top", title: "Ne önerilsin?", text: "<b>Akademisyen öner</b>: firmanın alanında yayını, firmayla ortak yayını ya da patenti olan akademisyenler. <b>Üniversite öner</b>: patentleri ve yayın hacmi firmanın alanına uyan üniversiteler. Seçince süzgeçler ve öneriler açılır." },
     { sel: "#opps", side: "top", wait: 6000, title: "Fırsatlar", text: "Firma için ek fırsatlar: tamamlayıcı firmalar, konsorsiyum ortakları, ilgili düzenlemeler ve akredite laboratuvarlar." },
@@ -89,14 +89,6 @@
     { must: true, title: "Önizle ve kaydet", text: "Bulunan bilgiler (tanım, sektör, ilanlar, Vikipedi) önizlemede gösterilir. Düzeltip kaydedince firma hemen eşleştirmeye girer ve listede <b>Elle eklenen firmalar</b> altında görünür." },
   ];
 
-  const forms = () => [
-    { pre: mode("forms"), sel: "#ib-list", must: true, wait: 6000, side: "right", title: "İş birliği formları", text: "Üniversite İş Birliği Başvuru / Ön Değerlendirme Formu (UİF-01). Kaydedilen formlar durumlarıyla burada listelenir: <b>Taslak</b>, <b>Gönderildi</b>, <b>Yanıt geldi</b>, <b>Değerlendirildi</b>." },
-    { sel: "#ib-new", side: "right", title: "Yeni form", text: "Boş form açar; alanları ekranda siz doldurursunuz." },
-    { sel: "#ib-import", side: "right", title: "Excel'den içe aktar", text: "Üniversitenin doldurup geri gönderdiği UİF-01 Excel dosyasını seçin; değerler forma işlenir, durum <b>Yanıt geldi</b> olur." },
-    { sel: "#ib-blank", side: "right", title: "Boş şablon", text: "Şablonu boş hâliyle indirir." },
-    { must: true, title: "Formu sistem doldurur", text: "Firma sayfasındaki ve akademisyen / üniversite kartlarındaki <b>İş birliği formu ›</b> düğmesi formu açar ve sistemdeki verilerle doldurur: üniversite ve birim, yürütücü ve ORCID, e-posta, uygulama alanı, firma konuları. Sistemin doldurduğu alanlar yeşil zeminlidir. Kalanını tamamlayıp <b>Kaydet</b>'e, sonra <b>Excel indir</b>'e basın; dosya şablondaki biçimiyle iner." },
-  ];
-
   const settings = () => [
     { pre: mode("settings"), sel: "#set-keys", must: true, wait: 6000, side: "bottom", title: "Servis anahtarları", text: "OpenAlex, EPO ve Serper.dev anahtarları. Hepsi ücretsiz alınır ve isteğe bağlıdır. Her servisin kendi <b>Kaydet</b>, <b>Bağlantıyı dene</b> ve <b>Sil</b> düğmesi vardır; <b>Anahtar al</b> bağlantısı ilgili siteye gider. Anahtarlar yalnızca bu bilgisayarda saklanır." },
     { sel: '[data-key="openalex_key"]', side: "bottom", title: "OpenAlex", text: "Yayın aramalarında kişisel kota sağlar. Girilmezse ortak günlük kota kullanılır; yoğun kullanımda kota dolabilir." },
@@ -113,7 +105,6 @@
     { id: "unis", title: "Üniversiteler ve akademisyenler", sub: "Üniversite seçme, akademisyene firma önerisi", build: unis },
     { id: "match", title: "Eşleştir", sub: "Sorun ya da çağrı metninden eşleştirme", build: match },
     { id: "firmadd", title: "Firma ekle", sub: "LinkedIn, site ve Vikipedi'den", build: firmadd },
-    { id: "forms", title: "Formlar: iş birliği başvurusu", sub: "UİF-01: otomatik doldurma, Excel indir ve içe aktar", build: forms },
     { id: "settings", title: "Ayarlar", sub: "OpenAlex, EPO, Serper, Gemini, WhatsApp", build: settings },
   ];
 

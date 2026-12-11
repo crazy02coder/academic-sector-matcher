@@ -156,8 +156,6 @@
       lead: 'Metinden arama terimleri çıkarılır; terimleri düzenleyin, uygun akademisyenler ve firmalar eşleşen terimler ve kanıt yayınlarla gelsin.'},
     firmadd: {eyebrow: 'FİRMA EKLE', title: 'Listede olmayan firmayı ekle.<span> LinkedIn, site ve Vikipedi\'den.</span>',
       lead: 'Ad ve il yazın; LinkedIn şirket sayfalarında firma aranır (ilanı olmasa da bulunur). Site linki verirseniz tanım siteden de okunur. Önizlemeyi düzeltip kaydedin; firma hemen eşleştirmeye girer.'},
-    forms: {eyebrow: 'İŞ BİRLİĞİ FORMU · UİF-01', title: 'Formu sistem doldursun.<span> Ekranda tamamla, Excel olarak gönder.</span>',
-      lead: 'Üniversite İş Birliği Başvuru / Ön Değerlendirme Formu: üniversite, birim, yürütücü, ORCID, e-posta ve firma konuları sistemden gelir. Kalanını ekranda doldurun, şablondaki Excel biçimiyle indirin; geri gelen formu içe aktarıp durumunu izleyin.'},
     unis: {eyebrow: 'ÜNİVERSİTELER', title: 'Üniversiteyi seç.<span> Firma öner ya da akademisyenine geç.</span>',
       lead: 'Üniversiteyi listeden seçin; patentlerine uyan firmaları görün ya da üniversitenin bir akademisyenini seçip ona firma önerin.'},
   };
@@ -176,7 +174,7 @@
     document.body.dataset.mode = m;
     const atlas = $('#atlas'); if (atlas) atlas.hidden = true;  // Eşleştir ve 4 eşleştirme menüsünde atlas yok
     const mm = $('#modemap'); if (mm) { mm.hidden = !MAP_MODES.has(m); if (!mm.hidden) modeMapDefault(); }
-    ({academic: academicSide, firms: firmSide, unis: uniSide, match: matchSide, firmadd: firmAddSide, settings: settingsSide, forms: formsSide})[m](opts);
+    ({academic: academicSide, firms: firmSide, unis: uniSide, match: matchSide, firmadd: firmAddSide, settings: settingsSide})[m](opts);
   }
   function moveInk() {
     const b = $('.modes button.active'), ink = $('.modes-ink');
@@ -287,7 +285,7 @@
         ${(f.evidence || []).length ? `<p class="evidence">${esc(f.evidence[0])}</p>` : ''}
         ${(f.topics || []).length ? `<p class="evidence">Yayın konusu: ${esc(f.topics.join(' · '))}</p>` : ''}
         ${(f.patents || []).length ? `<button type="button" class="link-btn pats">Eşleşen ${f.patents.length} patent ›</button>` : ''}
-        ${f.id ? '<button type="button" class="link-btn uif-btn">İş birliği formu ›</button>' : ''}
+        ${f.id ? UIF_BTNS : ''}
       </div>${f.id || f.kind ? scoreBtn(f.score, '') : ''}</article>`;
   }
   /** Kartlardaki puan düğmesi benzerlik ölçümünü, patent düğmesi patent çekmecesini açar. */
@@ -298,8 +296,7 @@
       if (s) s.onclick = () => measure(subject, toSide(item), $('#subject .logo'), el.querySelector('.logo'), kind === 'person' ? {kind: 'person', name: item.name} : {kind, ...item});
       const pb = el.querySelector('.pats');
       if (pb) pb.onclick = () => showPatents(item.name, {items: item.patents || item.patent || []});
-      const ub = el.querySelector('.uif-btn');
-      if (ub) ub.onclick = () => openUif(uifPair(subject, toSide(item)));
+      bindUif(el, uifPair(subject, toSide(item)));
     });
   }
 
@@ -365,7 +362,7 @@
         <p class="muted">${esc([...f.cities, ...f.parks].join(' · '))}</p>
         <div class="chips">${chips(f.sectors)}</div>
         ${f.summary ? `<p class="summary">${esc(f.summary)}</p>` : ''}
-        <div class="entity-links">${link(f.website, host(f.website) || 'Web sitesi')}${link(f.links?.directory, 'Teknopark kaydı')}<button type="button" class="link-btn" id="fp-btn">EPO patentleri ›</button><button type="button" class="link-btn" id="fx-btn" title="LinkedIn ilanları, resmî site ve Vikipedi'den tanım topla; düzeltip kaydedin">Bilgi topla ›</button><button type="button" class="link-btn" id="uif-btn" title="Üniversite İş Birliği Formu (UİF-01): firma bilgileri sistemden gelir">İş birliği formu ›</button><button type="button" class="pdf-btn main" id="exec-btn" title="Üst yönetim için tek sayfa: kiminle çalışılmalı, hangi patentler, hangi üniversite, fırsatlar">⤓ Yönetici özeti</button></div></div></div>
+        <div class="entity-links">${link(f.website, host(f.website) || 'Web sitesi')}${link(f.links?.directory, 'Teknopark kaydı')}<button type="button" class="link-btn" id="fp-btn">EPO patentleri ›</button><button type="button" class="link-btn" id="fx-btn" title="LinkedIn ilanları, resmî site ve Vikipedi'den tanım topla; düzeltip kaydedin">Bilgi topla ›</button><button type="button" class="link-btn" id="uif-btn" title="Üniversite İş Birliği Formu (UİF-01) firma bilgileriyle doldurulup indirilir; önerilen akademisyen ya da üniversite kartındaki düğme karşı tarafı da yazar">⤓ Formu doldur</button><button type="button" class="pdf-btn main" id="exec-btn" title="Üst yönetim için tek sayfa: kiminle çalışılmalı, hangi patentler, hangi üniversite, fırsatlar">⤓ Yönetici özeti</button></div></div></div>
       ${focusBox(f)}
       <div class="goal-pick" role="group" aria-label="Öneri türü"><div class="filters-title"><span class="step">02</span><h3>Bu firmaya akademisyen mi üniversite mi önermek istiyorsunuz?</h3></div>
         <div class="goal-btns"><button type="button" class="goal" data-goal="academic" aria-pressed="false"><b>Akademisyen öner</b><span>Firmanın alanında yayını, ortak yayını ya da patenti olan akademisyenler</span></button>
@@ -379,7 +376,7 @@
     };
     $$('[data-focus-fx]').forEach(b => b.onclick = () => $('#fx-btn').click());
     $('#exec-btn').onclick = () => exportExec(f, LAST_ACAD[f.id] || null);
-    $('#uif-btn').onclick = () => openUif({firm_id: f.id});
+    $('#uif-btn').onclick = () => uifMake({firm_id: f.id});
     $('#fx-btn').onclick = () => setMode('firmadd', {prefill: {name: f.name, city: f.cities[0] || '', website: f.website || ''}, auto: true});
     const FILTERS = {academic: () => `<div class="filters-title"><span class="step">03</span><h3>Akademisyen önerisi</h3></div>${pickerHTML('fa-city', 'İl — akademisyenin kurumu', 'İl ekle…')}${pickerHTML('fa-unis', 'Üniversite', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri — sistem firmayı bu odakla arar; değiştirebilirsiniz (İngilizce yayın terimleri; üniversite seçiliyse Türkçe bölüm kelimeleri de: taşıt, kalite, üretim, yazılım)</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fa-basis', 'Akademisyenlerin hangi çalışmalarına göre', [['patent', 'Patent'], ['article', 'Makale'], ['proceeding', 'Bildiri'], ['book', 'Kitap'], ['thesis', 'Tez'], ['coauthor', 'Firmayla ortak yayın']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Akademisyen öner</button>`,
       university: () => `<div class="filters-title"><span class="step">03</span><h3>Üniversite önerisi</h3></div>${pickerHTML('fu-city', 'İl', 'İl ekle…')}${pickerHTML('fu-unis', 'Sizin önerdiğiniz üniversiteler — sonuçlara eklenir', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fu-basis', 'Üniversitelerin', [['patent', 'Patentleri'], ['publication', 'Yayın hacmi']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Üniversite öner</button>`};
@@ -427,7 +424,7 @@
         const side = saved ? {kind: 'academic', id: p.id, name: p.name} : {kind: 'author', id: p.openalex || ('pat:' + p.name), name: p.name, institution: p.institution};
         el.querySelector('.score').onclick = () => measure(subject, side, $('#subject .logo'), el.querySelector('.logo'), {kind: 'person', name: p.name});
         const pb = el.querySelector('.pats'); if (pb) pb.onclick = () => showPatents(p.name, {items: p.patent});
-        el.querySelector('.uif-btn').onclick = () => openUif(saved ? {firm_id: f.id, job_id: p.id} : {firm_id: f.id, person: {name: p.name, university: p.institution || '', orcid: p.orcid || '', src: p.openalex ? 'OpenAlex' : 'EPO patenti'}});
+        bindUif(el, saved ? {firm_id: f.id, job_id: p.id} : {firm_id: f.id, person: {name: p.name, university: p.institution || '', orcid: p.orcid || ''}});
       });
       toast('success', 'Öneriler hazır', `${people.length + (d.saved?.length || 0)} akademisyen${wantDept ? '; bölüm kadrosu okunuyor…' : '.'}`);
       if (wantDept) loadDept(f, q, unis, box, my, ctx);
@@ -545,7 +542,7 @@
       <div class="badges">${reasons}</div>${(p.matched || []).length ? `<div class="chips">${chips(p.matched.slice(0, 6), 'hit')}</div>` : ''}
       ${works ? `<ul class="works">${works}</ul>` : ''}
       ${p.patent?.length ? `<button type="button" class="link-btn pats">${p.patent.length} ilgili patent ›</button>` : ''}
-      <div class="entity-links">${link(p.openalex, 'OpenAlex')}${p.orcid ? link(p.orcid.startsWith('http') ? p.orcid : 'https://orcid.org/' + p.orcid, 'ORCID') : ''}<button type="button" class="link-btn uif-btn">İş birliği formu ›</button></div></div>
+      <div class="entity-links">${link(p.openalex, 'OpenAlex')}${p.orcid ? link(p.orcid.startsWith('http') ? p.orcid : 'https://orcid.org/' + p.orcid, 'ORCID') : ''}${UIF_BTNS}</div></div>
       ${scoreBtn(p.score / (saved ? 1 : 3), '')}</article>`;
   }
   async function firmUniversities(f, subject) {
@@ -574,7 +571,7 @@
       ${(u.matched || []).length ? `<div class="chips">${chips(u.matched.slice(0, 6), 'hit')}</div>` : ''}
       ${(u.works || []).length ? `<p class="ev-h">Yayın</p><ul class="works">${u.works.slice(0, 2).map(w => `<li>${link(w.url, w.title)} <span class="muted">${esc(w.year || '')}${w.authors?.length ? ' · ' + esc(w.authors.join(', ')) : ''}</span></li>`).join('')}</ul>${u.works.length > 2 ? `<button type="button" class="link-btn wks">Eşleşen ${u.works.length} yayın ›</button>` : ''}` : ''}
       ${(u.patents || []).length ? `<p class="ev-h">Patent</p><ul class="works">${u.patents.slice(0, 2).map(p => `<li>${esc(p.title)} <span class="muted">${esc(p.year)}</span></li>`).join('')}</ul><button type="button" class="link-btn pats">Eşleşen ${u.patents.length} patent ›</button>` : ''}
-      <button type="button" class="link-btn uif-btn">İş birliği formu ›</button></div>${scoreBtn(u.score, '')}</article>`;
+      ${UIF_BTNS}</div>${scoreBtn(u.score, '')}</article>`;
   }
 
   /* ============================================================ ÜNİVERSİTE → FİRMA */
@@ -876,179 +873,38 @@
     };
   }
 
-  /* ============================================================ İŞ BİRLİĞİ FORMU (UİF-01) */
-  // Şablondaki bölümler: [alan, etiket, tür, seçenekler]. Tür: '' metin · full · long (çok satır) · num · sel · ths · list (öneri listesi) · yn / vy (Evet-Hayır / Var-Yok grubu)
-  const THS = ['Temel ilkeler gözlendi ve raporlandı', 'Teknoloji konsepti / uygulaması formüle edildi', 'Kritik işlev veya özellik analitik/deneysel olarak kanıtlandı',
-    'Bileşenler entegre edildi; laboratuvar prototipi doğrulandı', 'Prototip, ilgili çevresel koşulları temsil eden ortamda doğrulandı', 'Sistem/alt sistem prototipi ilgili çevresel ortamda gösterildi',
-    'Prototip gerçek operasyonel ortamda gösterildi', 'Sistem tamamlandı; test, gösterim ve üretim hazırlıkları doğrulandı', 'Sistem gerçek kullanımda doğrulandı ve ürün/ticarileşme aşamasına ulaştı'];
-  const THS_SETS = ['Genel/ Mühendislik /Sistem Geliştirme', 'Yazılım', 'Tıbbi Cihaz', 'İlaç ve Tedavi', 'Tanı/Tanı Kiti', 'Tarla-Bahçe Biyoteknolojisi', 'Bitki Koruma / Toprak Besleme', 'Hayvan Yetiştirme/Besleme'];
-  const UIF = [
-    ['Kurum ve proje bilgileri', [['unit', 'Üniversite / Fakülte / Birim', 'full'], ['project', 'Proje / teknoloji adı'], ['lead', 'Proje yürütücüsü / ORCID'], ['contact', 'E-posta / telefon'],
-      ['area', 'Teknoloji / uygulama alanı'], ['privacy', 'Gizlilik durumu', 'sel', ['Açık', 'Gizli', 'NDA gerekli']], ['funding', 'Başvuru / çağrı / fon bilgisi (açık çağrılardan seçebilirsiniz)', 'list']]],
-    ['Proje özeti', [['aim', 'Amaç: çözülmek istenen problem ve temel amaç (2-3 cümle)', 'long'], ['scope', 'Kapsam: temel faaliyetler, dahil / hariç unsurlar ve kullanım senaryosu', 'long'],
-      ['output', 'Beklenen çıktı: prototip, yazılım, yöntem, test sonucu, rapor vb.', 'long']]],
-    ['İş-zaman planı', null],
-    ['Proje ekibi ve Ar-Ge merkezinden talep', [['uni_people', 'Üniversite kişi sayısı', 'num'], ['firm_people', 'Ar-Ge kişi sayısı', 'num'], ['expertise', 'Gerekli uzmanlıklar / roller', 'full'],
-      ['constraint', 'Kritik kişi / kaynak kısıtı', 'full'],
-      ['support', 'Talep edilen destek türleri', 'yn', ['Teknik uzmanlık / danışmanlık', 'Altyapı / cihaz / laboratuvar', 'Veri / saha / kullanım senaryosu', 'Yazılım / yapay zekâ geliştirme', 'Prototipleme / entegrasyon', 'Test / doğrulama / sertifikasyon', 'Fon / çağrı / proje yazımı', 'Ticarileşme / iş geliştirme']],
-      ['request', 'Talebin kısa açıklaması: beklenen katkı, erişim ve sorumluluklar', 'long']]],
-    ['Teknoloji hazırlık seviyesi (THS)', [['ths_set', 'TÜBİTAK soru seti (listede yoksa yazın)', 'list'], ['ths_start', 'Başlangıç THS', 'ths'], ['ths_target', 'Hedef THS', 'ths']]],
-    ['Fikri mülkiyet ve kalite / sertifikasyon', [['ip', 'Fikri mülkiyet hakları', 'yn', ['Patent tescili var', 'Patent başvurusu var', 'Faydalı model / tasarım', 'Yazılım / telif', 'Know-how / ticari sır', 'Başvuru / tescil yok']],
-      ['quality', 'Kalite / sertifikasyon durumu', 'yn', ['Tamamlandı', 'Devam ediyor', 'Planlandı', 'Başlanmadı', 'Uygulanamaz']],
-      ['ip_owner', 'Hak sahipliği / üçüncü taraf yükümlülüğü: kurum, oran ve kısıtlar', 'full'], ['standard', 'Standart / sertifika / test adı (ör. ISO, CE, MIL-STD, akreditasyon)', 'full']]],
-    ['Final çıktı, ticarileşme ve pazar', [['out', 'Final çıktı türleri', 'yn', ['Prototip', 'Ürün', 'Yazılım', 'Yöntem / süreç', 'Test / doğrulama', 'Patent / FMH', 'Rapor / yayın']],
-      ['market', 'Ticarileşme / ürün / pazar potansiyeli: hedef kullanıcı, değer önerisi, rekabet avantajı, ölçeklenebilirlik, pazara çıkış süresi', 'long']]],
-    ['Ekler ve onay', [['attach', 'İsteğe bağlı ek dokümanlar', 'vy', ['Prototip / demo / görsel', 'Gantt / iş-zaman planı', 'İş paketleri / adam-gün', 'Tahmini bütçe / kaynak', 'Teknik rapor / test sonucu', 'Patent / yayın / literatür', 'Pazar / rakip analizi', 'Diğer']],
-      ['rep_name', 'Üniversite temsilcisi: ad soyad / unvan'], ['rep_date', 'İmza tarihi (gg.aa.yyyy)']]],
-    ['Değerlendirme (Ar-Ge merkezi kullanımı)', [['eval_result', 'Değerlendirme sonucu', 'sel', ['Görüşmeye alınsın', 'Teknik inceleme', 'Revizyon talebi', 'Uygun değil']], ['evaluator', 'Değerlendiren'],
-      ['eval_date', 'Tarih (gg.aa.yyyy)'], ['eval_note', 'Kısa not', 'long']]],
-  ];
-  const UIF_STATUS = {'Taslak': '', 'Gönderildi': 'gold', 'Yanıt geldi': 'teal', 'Değerlendirildi': 'ok'};
-  let UIF_CUR = null;  // açık form: {id, firm, person, sources, dirty}
-  const openUif = q => setMode('forms', {prefill: q});
-  // Kartın iki tarafı → ön doldurma isteği (firma, kayıtlı akademisyen profili, üniversite)
+  /* ============================================================ İŞ BİRLİĞİ FORMU */
+  // Kartta seçilen ikili (firma × akademisyen / üniversite) formu kendisi doldurur: sistemdeki UİF-01 şablonu ya da
+  // kullanıcının seçtiği Excel. Masaüstü penceresinde dosya İndirilenler'e yazılıp açılır, tarayıcıda iner.
+  const UIF_BTNS = '<button type="button" class="link-btn uif-btn" title="Üniversite İş Birliği Formu (UİF-01) bu seçimin bilgileriyle doldurulup indirilir">⤓ Formu doldur</button><button type="button" class="link-btn uif-own" title="Kendi Excel formunuzu seçin; sistem etiketleri okuyup yanlarındaki boş hücreleri doldurur">⤒ Excel yükle, doldursun</button>';
   const uifPair = (...sides) => Object.fromEntries(sides.map(s => [{firm: 'firm_id', academic: 'job_id', university: 'uni_id'}[s?.kind], s?.id]).filter(([k, v]) => k && v));
-  const uifIntro = () => content(empty('▤', 'Üniversite İş Birliği Formu (UİF-01)', 'Firma sayfasındaki ya da akademisyen / üniversite kartlarındaki <b>İş birliği formu ›</b> düğmesi formu sistemdeki verilerle doldurur: üniversite ve birim, yürütücü ve ORCID, e-posta, uygulama alanı, firma konuları. Kalanını burada tamamlayın, kaydedin ve şablondaki Excel biçimiyle indirin. Doldurulup geri gelen formu <b>Excel\'den içe aktar</b> ile okuyun.'));
-  // Kaydedilmemiş değişiklik varsa ilk tıklama uyarır, ikinci tıklama bırakır
-  const uifLeave = () => { if (!UIF_CUR?.dirty) return true; UIF_CUR.dirty = false; toast('warn', 'Kaydedilmemiş değişiklik', 'Açık formda kaydedilmemiş değişiklik var. Kaydet\'e basın ya da bırakmak için yeniden tıklayın.', 5000); return false; };
-  function uifField([k, label, type = '', opts]) {
-    if (type === 'yn' || type === 'vy') {
-      const vals = type === 'yn' ? ['Evet', 'Hayır'] : ['Var', 'Yok'];
-      return `<fieldset class="full ib-group"><legend>${esc(label)}</legend>${opts.map((l, i) => `<label class="ib-yn"><span>${esc(l)}</span><select name="${k}${i + 1}"><option value="">—</option>${vals.map(v => `<option>${v}</option>`).join('')}</select></label>`).join('')}</fieldset>`;
-    }
-    const choice = type === 'sel' ? opts.map(o => [o, o]) : type === 'ths' ? THS.map((t, i) => [i + 1, `${i + 1} · ${t}`]) : null;
-    const input = type === 'long' ? `<textarea name="${k}" rows="3" maxlength="4000"></textarea>`
-      : choice ? `<select name="${k}"><option value="">Seçiniz</option>${choice.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`
-      : `<input name="${k}" maxlength="${type === 'num' ? 5 : 600}"${type === 'num' ? ' inputmode="numeric"' : ''}${type === 'list' ? ` list="ib-${k}" autocomplete="off"` : ''}>`;
-    return `<label class="grow${type === 'long' || type === 'full' ? ' full' : ''}"><span>${esc(label)}</span>${input}</label>`;
+  function bindUif(el, q) {
+    const a = el.querySelector('.uif-btn'), b = el.querySelector('.uif-own');
+    if (a) a.onclick = () => uifMake(q);
+    if (b) b.onclick = () => uifMake(q, true);
   }
-  const uifPlan = () => `<div class="full ib-table-wrap"><table class="ib-table"><thead><tr><th>İş paketi</th><th>Kısa faaliyet / kilometre taşı</th><th>Süre (ay)</th><th>Üniversite rolü</th><th>Ar-Ge merkezi rolü</th></tr></thead>
-    <tbody>${[1, 2, 3, 4].map(i => `<tr><td><input name="wp${i}_name" maxlength="40" placeholder="İP-${i}" aria-label="İş paketi ${i}: ad"></td><td><input name="wp${i}_task" maxlength="600" aria-label="İş paketi ${i}: faaliyet"></td><td><input name="wp${i}_months" maxlength="2" inputmode="numeric" aria-label="İş paketi ${i}: süre (ay)"></td><td><input name="wp${i}_uni" maxlength="600" aria-label="İş paketi ${i}: üniversite rolü"></td><td><input name="wp${i}_firm" maxlength="600" aria-label="İş paketi ${i}: Ar-Ge merkezi rolü"></td></tr>`).join('')}</tbody></table></div>
-    ${uifField(['total_months', 'Toplam tahmini süre (ay)', 'num'])}${uifField(['workload', 'Öngörülen çalışma yükü (kişi-gün)', 'num'])}`;
-  function uifFill(form, f) {
-    for (const [k, v] of Object.entries(f)) {
-      const el = form.elements[k];
-      if (!el || el instanceof RadioNodeList) continue;
-      if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === String(v))) el.add(new Option(v, v));  // içe aktarılan, listede olmayan değer
-      el.value = v;
-    }
-  }
-  function formsSide(opts = {}) {
-    $('#side').innerHTML = `<div class="side-head"><span class="step">01</span><h2>İş birliği formları</h2></div>
-      <div class="ib-acts"><button type="button" class="fx-add" id="ib-new"><b>＋</b><span><strong>Yeni form</strong><small>Boş UİF-01; alanları siz doldurursunuz</small></span></button>
-      <button type="button" class="fx-add" id="ib-import"><b>⤒</b><span><strong>Excel'den içe aktar</strong><small>Doldurulup geri gelen formu okur</small></span></button></div>
-      <p class="hint">Formu sistem verisiyle doldurmak için firma sayfasındaki ya da öneri kartlarındaki <b>İş birliği formu ›</b> düğmesini kullanın. <button type="button" class="link-btn" id="ib-blank">Boş şablonu indir ›</button></p>
-      <div id="ib-list" class="list">${skeleton(3)}</div>`;
-    $('#ib-new').onclick = () => uifLeave() && uifEditor({status: 'Taslak', fields: {form_date: new Date().toLocaleDateString('tr-TR')}});
-    $('#ib-import').onclick = async () => {
-      if (!uifLeave()) return;
-      try { const f = await uifPick(); if (f) uifEditor({status: 'Yanıt geldi', firm: {name: f.org || ''}, person: {name: (f.lead || '').split('/')[0].trim()}, fields: f}, true); }
-      catch (err) { toast('error', 'İçe aktarma', err.message); }
-    };
-    $('#ib-blank').onclick = () => uifDownload('bos').catch(err => toast('error', 'Excel', err.message));
-    UIF_CUR = null;
-    uifList();
-    if (opts.prefill) uifPrefill(opts.prefill); else uifIntro();
-  }
-  async function uifList() {
-    let d;
-    try { d = await api('/api/forms'); } catch (err) { const b = $('#ib-list'); if (b) b.innerHTML = `<p class="muted pad">${esc(err.message)}</p>`; return; }
-    const box = $('#ib-list'); if (!box) return;
-    box.innerHTML = d.items.length ? d.items.map(x => `<button type="button" class="row${x.id === UIF_CUR?.id ? ' sel' : ''}" data-id="${esc(x.id)}">${logo('firm', {name: x.firm || x.person || 'UİF'}, 'sm')}<span><strong>${esc([x.firm, x.person].filter(Boolean).join(' × ') || 'Adsız form')}</strong><small>${esc(x.project || x.unit || '')}</small><small><span class="badge ${UIF_STATUS[x.status] ?? ''}">${esc(x.status)}</span> ${esc([x.result, x.updated].filter(Boolean).join(' · '))}</small></span></button>`).join('') : '<p class="muted pad">Henüz kayıtlı form yok.</p>';
-    $$('.row', box).forEach(b => b.onclick = async () => {
-      if (b.dataset.id === UIF_CUR?.id || !uifLeave()) return;
-      try { uifEditor(await api('/api/forms/' + b.dataset.id)); } catch (err) { toast('error', 'Form', err.message); }
-    });
-  }
-  async function uifPrefill(q) {
-    const my = seq;
-    content(skeleton(4));
+  async function uifMake(q, own = false) {
     try {
-      const d = await api('/api/forms/prefill', q);
-      if (my !== seq) return;
-      uifEditor({status: 'Taslak', ...d});
-      toast('success', 'Form hazır', `${Object.keys(d.fields).length} alan sistem verisiyle dolduruldu; kalanını tamamlayıp kaydedin.`, 5000);
-    } catch (err) { if (my === seq) { uifIntro(); toast('error', 'Form hazırlanamadı', err.message); } }
+      const data = own ? await pickXlsx() : '';
+      if (own && !data) return;
+      const r = await api('/api/forms/fill', {...q, data, save: !!window.pywebview});
+      if (r.data) {
+        const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), c => c.charCodeAt(0))], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+        const a = Object.assign(document.createElement('a'), {href: url, download: r.name + '.xlsx'});
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }
+      toast('success', 'Form dolduruldu', `${r.filled.length} alan: ${r.filled.join(', ')}${r.folder ? `. İndirilenler'e kaydedildi: ${r.name}` : ''}`, 8000);
+    } catch (err) { toast('error', 'Form doldurulamadı', err.message, 7000); }
   }
-  /** Masaüstü penceresinde dosya sunucuda İndirilenler'e yazılıp açılır; tarayıcıda normal indirme. */
-  async function uifDownload(id) {
-    if (window.pywebview) {
-      const r = await api(`/api/forms/${id}/export`, {});
-      toast('success', 'Excel', `İndirilenler klasörüne kaydedildi: ${r.name}`, 5000);
-      return;
-    }
-    const a = Object.assign(document.createElement('a'), {href: `/api/forms/${encodeURIComponent(id)}/xlsx`, download: ''});
-    document.body.append(a); a.click(); a.remove();
-    toast('success', 'Excel', 'Form şablondaki biçimiyle indirildi.');
-  }
-  /** Seçilen dolu UİF-01 dosyası sunucuda okunur; şablondaki ipucu metinleri boş sayılır. */
-  async function uifPick() {
+  /** Seçilen .xlsx dosyası base64 olarak döner; vazgeçilirse null. */
+  async function pickXlsx() {
     const inp = Object.assign(document.createElement('input'), {type: 'file', accept: '.xlsx', hidden: true});
     document.body.append(inp);
     const file = await new Promise(res => { inp.onchange = () => res(inp.files[0]); inp.oncancel = () => res(null); inp.click(); });
     inp.remove();
     if (!file) return null;
-    if (file.size > 5e6) throw new Error('Dosya 5 MB\'tan büyük; UİF-01 formu olmayabilir.');
-    const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Dosya okunamadı.')); r.readAsDataURL(file); });
-    return (await api('/api/forms/import', {data})).fields;
-  }
-  function uifEditor(rec, dirty = false) {
-    const cur = UIF_CUR = {id: rec.id || '', firm: rec.firm || {}, person: rec.person || {}, sources: {...(rec.sources || {})}, dirty};
-    const who = [cur.firm.name, cur.person.name].filter(Boolean).join(' × ');
-    content(`<form id="ib-form" novalidate>
-      <div class="entity" id="ib-editor">${logo('firm', {name: cur.firm.name || cur.person.name || 'UİF'}, 'xl')}<div class="entity-main"><p class="eyebrow">UİF-01 · Üniversite İş Birliği Başvuru / Ön Değerlendirme Formu</p><h2>${esc(who || 'Yeni form')}</h2>
-        <p class="muted small"><span id="ib-when">${rec.updated ? `Son kayıt ${esc(rec.updated)}` : 'Henüz kaydedilmedi'}</span>${cur.firm.id ? ' · <button type="button" class="link-btn" id="ib-back">Firmaya dön ›</button>' : ''}</p></div></div>
-      ${(rec.notes || []).map(n => `<p class="hint">△ ${esc(n)}</p>`).join('')}
-      ${Object.keys(cur.sources).length ? '<p class="hint"><span class="ib-swatch"></span>Yeşil zeminli alanları sistem doldurdu; kaynağı üzerine gelince görünür. Değiştirdiğiniz alan sizin olur.</p>' : ''}
-      <div class="fx-form ib-grid"><label class="grow"><span>Formu alan kurum (Excel başlığındaki ad)</span><input name="org" maxlength="120" placeholder="ASELSANNET"></label>
-        <label class="grow"><span>Form tarihi</span><input name="form_date" maxlength="10" placeholder="gg.aa.yyyy"></label>
-        <label class="grow"><span>Durum</span><select name="status">${Object.keys(UIF_STATUS).map(s => `<option>${s}</option>`).join('')}</select></label></div>
-      ${UIF.map(([title, items], i) => `<section class="ib-sec"><div class="filters-title"><span class="step">${String(i + 1).padStart(2, '0')}</span><h3>${esc(title)}</h3></div><div class="fx-form ib-grid"${items ? '' : ' id="ib-wp"'}>${items ? items.map(uifField).join('') : uifPlan()}</div></section>`).join('')}
-      <datalist id="ib-ths_set">${THS_SETS.map(s => `<option value="${esc(s)}">`).join('')}</datalist><datalist id="ib-funding"></datalist>
-      <div class="ib-bar"><button type="submit" class="primary">Kaydet</button><button type="button" class="btn" id="ib-xlsx">⤓ Excel indir</button><button type="button" class="btn" id="ib-reply" title="Doldurulup geri gelen UİF-01 Excel dosyasındaki değerleri bu forma işler">⤒ Yanıtı içe aktar</button><button type="button" class="btn danger" id="ib-del"${cur.id ? '' : ' hidden'}>Sil</button></div>
-    </form>`);
-    const form = $('#ib-form');
-    uifFill(form, rec.fields || {});
-    form.elements.status.value = rec.status || 'Taslak';
-    for (const [k, s] of Object.entries(cur.sources)) { const el = form.elements[k]; if (el?.value) { el.classList.add('ib-auto'); el.title = 'Sistemden: ' + s; } }
-    $$('#ib-list .row').forEach(b => b.classList.toggle('sel', b.dataset.id === cur.id));
-    const mine = el => { if (el.classList?.contains('ib-auto')) { el.classList.remove('ib-auto'); el.title = ''; delete cur.sources[el.name]; } };
-    form.addEventListener('input', e => { cur.dirty = true; mine(e.target); });
-    const save = async (quiet = false) => {
-      const out = {};
-      for (const [k, v] of new FormData(form)) { const t = String(v).trim(); if (t) out[k] = t; }
-      const {status = 'Taslak', ...fields} = out;
-      const r = await api('/api/forms', {id: cur.id, status, firm: cur.firm, person: cur.person, fields, sources: cur.sources});
-      cur.id = r.id; cur.dirty = false;
-      $('#ib-when').textContent = `Son kayıt ${r.updated}`; $('#ib-del').hidden = false;
-      if (!quiet) toast('success', 'Form kaydedildi', who || 'UİF-01');
-      uifList();
-      return r;
-    };
-    form.onsubmit = async e => {
-      e.preventDefault();
-      const btn = form.querySelector('[type=submit]'); btn.disabled = true;
-      try { await save(); } catch (err) { toast('error', 'Kaydedilemedi', err.message); } finally { btn.disabled = false; }
-    };
-    $('#ib-xlsx').onclick = async () => { try { await uifDownload((await save(true)).id); } catch (err) { toast('error', 'Excel', err.message); } };
-    $('#ib-reply').onclick = async () => {
-      try {
-        const f = await uifPick(); if (!f) return;
-        Object.keys(f).forEach(k => { const el = form.elements[k]; if (el && !(el instanceof RadioNodeList) && el.value !== f[k]) mine(el); });
-        uifFill(form, f); form.elements.status.value = 'Yanıt geldi'; cur.dirty = true;
-        toast('success', 'Yanıt içe aktarıldı', `${Object.keys(f).length} alan forma işlendi; kontrol edip kaydedin.`, 5000);
-      } catch (err) { toast('error', 'İçe aktarma', err.message); }
-    };
-    const del = $('#ib-del');
-    del.onclick = async () => {
-      if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Silmek için tekrar basın'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Sil'; }, 4000); return; }
-      try { await api(`/api/forms/${cur.id}/delete`, {}); toast('success', 'Form silindi'); UIF_CUR = null; uifIntro(); uifList(); }
-      catch (err) { toast('error', 'Silinemedi', err.message); }
-    };
-    const back = $('#ib-back'); if (back) back.onclick = () => { if (uifLeave()) { setMode('firms'); openFirm(cur.firm.id); } };
-    api('/api/match/calls').then(d => {  // TÜBİTAK ve Horizon Europe açık çağrıları (Eşleştir'deki liste)
-      const dl = $('#ib-funding'); if (dl) dl.innerHTML = (d.items || []).map(c => `<option value="${esc(`${c.source}: ${c.code ? c.code + ' · ' : ''}${c.title}${c.date ? ` (${c.date})` : ''}`)}">`).join('');
-    }).catch(() => { /* öneri listesi olmadan da yazılır */ });
+    if (file.size > 5e6) throw new Error('Dosya 5 MB\'tan büyük.');
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Dosya okunamadı.')); r.readAsDataURL(file); });
   }
 
   /* ============================================================ BENZERLİK ÖLÇÜMÜ */

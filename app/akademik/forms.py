@@ -1,56 +1,52 @@
-"""Üniversite İş Birliği Başvuru / Ön Değerlendirme Formu (UİF-01).
+"""İş birliği formunu seçilen ikilinin (firma × akademisyen / üniversite) sistemdeki bilgisiyle doldurur.
 
-Şablon (data/templates/universite-isbirligi-formu.xlsx) olduğu gibi kullanılır: biçim, açılır listeler ve formüller
-korunur, yalnız doldurulacak (sarı) hücrelere yazılır. Aynı hücre haritasıyla doldurulup geri gelen form okunur.
-Form kayıtları .runtime/forms/<kimlik>.json dosyalarında tutulur.
+- Şablon (UİF-01, data/templates/universite-isbirligi-formu.xlsx): bilinen hücrelere yazılır; biçim, açılır listeler ve
+  formüller korunur.
+- Kullanıcının yüklediği başka bir Excel formu: etiketler okunur ("Üniversite", "Yürütücü", "E-posta", "ORCID" …) ve
+  yanlarındaki boş hücreye (başlık satırıysa altına) yazılır.
+Dolu hücreye dokunulmaz; sistemde olmayan bilgi boş kalır.
 """
 from __future__ import annotations
 
 import io
-import json
-import os
 import re
 import time
-import uuid
 from copy import copy
 
 from openpyxl import load_workbook
+from openpyxl.cell.cell import MergedCell
 
 from . import config
 
 TEMPLATE = config.PROJECT / "data" / "templates" / "universite-isbirligi-formu.xlsx"
-DIR = config.PROJECT / ".runtime" / "forms"
 SHEET = "Başvuru Formu"
-ORG = "ASELSANNET"  # şablondaki kurum adı; formun "org" alanıyla değiştirilir
+ORG = "ASELSANNET"  # şablondaki kurum adı; firma adıyla değiştirilir
 ORG_CELLS = ("A1", "J21", "A87")
-INK = "FF1F2937"  # dolu hücrenin yazı rengi (şablondaki ipucu metinleri gri)
-
-# Alan → hücre (birleşik aralıkların sol üst hücresi).
-CELLS = {
-    "form_date": "L4",
-    "unit": "C7", "project": "I7", "lead": "C8", "contact": "I8", "area": "C9", "privacy": "C10", "funding": "I10",
-    "aim": "C13", "scope": "C15", "output": "C17",
-    "total_months": "C26", "workload": "H26",
-    "uni_people": "C31", "firm_people": "F31", "expertise": "C33", "constraint": "C36", "request": "I39",
-    "ths_set": "C43", "ths_start": "I43", "ths_target": "L43",
-    "ip_owner": "C64", "standard": "I64", "market": "C72",
-    "rep_name": "I78", "rep_date": "I79",
-    "eval_result": "C88", "evaluator": "I88", "eval_date": "L88", "eval_note": "C89",
-}
-for _i, _r in enumerate(range(22, 26), 1):  # 4 iş paketi
-    CELLS |= {f"wp{_i}_name": f"A{_r}", f"wp{_i}_task": f"B{_r}", f"wp{_i}_months": f"F{_r}",
-              f"wp{_i}_uni": f"G{_r}", f"wp{_i}_firm": f"J{_r}"}
-# Evet/Hayır ve Var/Yok seçimleri (etiketleri arayüzde)
-for _key, _cells in {"support": [f"L{r}" for r in range(31, 39)], "ip": [f"F{r}" for r in range(58, 64)],
-                     "quality": [f"L{r}" for r in range(58, 63)],
-                     "out": ["C69", "F69", "I69", "L69", "C70", "F70", "I70"],
-                     "attach": [f"F{r}" for r in range(78, 86)]}.items():
-    CELLS |= {f"{_key}{n}": c for n, c in enumerate(_cells, 1)}
-# Excel'de sayı olması gerekenler (THS işaretleri ve toplam kişi formülü sayıyla karşılaştırır)
-NUMBERS = {"total_months", "workload", "uni_people", "firm_people", "ths_start", "ths_target",
-           *(f"wp{i}_months" for i in range(1, 5))}
-KEYS = set(CELLS) | {"org"}
-STATUSES = ("Taslak", "Gönderildi", "Yanıt geldi", "Değerlendirildi")
+INK = "FF1F2937"  # yazılan hücrenin rengi (şablondaki ipucu metinleri gri)
+# UİF-01 alanı → (hücre, bildirimdeki ad)
+UIF = {"form_date": ("L4", "tarih"), "unit": ("C7", "birim"), "lead": ("C8", "yürütücü"), "contact": ("I8", "e-posta"),
+       "area": ("C9", "uygulama alanı"), "expertise": ("C33", "uzmanlıklar"), "rep_name": ("I78", "temsilci")}
+# Başka formda etiket → değer; ilk eşleşen kural geçerli. "@" ile bitenler kişinin: firma bölümünde yazılmaz.
+RULES = [(re.compile(p), k) for p, k in (
+    (r"orc[iı]d", "orcid"),
+    (r"e-?posta|e-?ma[iı]l", "email@"),
+    (r"(firma|şirket|kuruluş)\w*\s*(ad[ıi]?\b|unvan|ism)|^(firma|şirket|kuruluş)$", "firm"),
+    (r"sektör|faaliyet (alan|konu)", "sectors"),
+    (r"üniversite.*(fakülte|bölüm|birim)|(fakülte|bölüm|birim).*üniversite", "unit"),
+    (r"üniversite", "university"),
+    (r"fakülte|enstitü|yüksekokul", "faculty"),
+    (r"bölüm|anabilim", "department"),
+    (r"unvan.*ad[ıi]? ?soyad|ad[ıi]? ?soyad.*unvan|yürütücü|araştırmacı|akademisyen|öğretim üyesi|danışman(?!lık)",
+     "fullname@"),
+    (r"ad[ıi]? ?soyad|^ad[ıi]?$|^isim", "name@"),
+    (r"unvan", "title@"),
+    (r"uzmanlık|ilgi alan|araştırma alan|çalışma alan", "interests"),
+    (r"^(form |başvuru |düzenleme )?tarih", "date"),
+)]
+SKIP = re.compile(r"adres|telefon|faks|vergi|imza|numara|\bno\b|iban|kimlik|bütçe|tutar|ücret|sayı|süre|oran|bilgi|"
+                  r"formu|protokol|sözleşme")
+FIRM_W = re.compile(r"firma|şirket|kuruluş|yatırımcı|işletme")
+UNI_W = re.compile(r"üniversite|akademisyen|öğretim|araştırmacı|yürütücü|fakülte|danışman")
 
 
 class FormError(Exception):
@@ -61,65 +57,16 @@ def _sheet(wb):
     return wb[SHEET] if SHEET in wb.sheetnames else wb.worksheets[0]
 
 
-def fill(fields: dict) -> bytes:
-    """Şablonu verilen alanlarla doldurur; boş alanlar şablondaki ipucu metniyle kalır."""
-    wb = load_workbook(TEMPLATE)
-    ws = _sheet(wb)
-    org = str(fields.get("org") or "").strip()
-    if org:
-        for ref in ORG_CELLS:
-            ws[ref].value = ws[ref].value.replace(ORG, org)
-    for key, ref in CELLS.items():
-        value = str(fields.get(key) or "").strip()
-        if not value:
-            continue
-        cell = ws[ref]
-        cell.value = int(value) if key in NUMBERS and value.isdigit() else value
-        font = copy(cell.font)
-        font.color = INK
-        cell.font = font
-    out = io.BytesIO()
-    wb.save(out)
-    return out.getvalue()
+def _norm(s) -> str:
+    return re.sub(r"\s+", " ", str(s).replace("İ", "i").replace("I", "ı").lower()).strip(" :*.-")
 
 
-def read(data: bytes) -> dict:
-    """Doldurulmuş UİF-01 formunu okur. Şablondaki ipucu metni duran hücre boş sayılır."""
-    try:
-        ws = _sheet(load_workbook(io.BytesIO(data), data_only=True))
-    except Exception as exc:  # noqa: BLE001 — bozuk ya da Excel olmayan dosya
-        raise FormError("Dosya okunamadı; Excel (.xlsx) olmalı.") from exc
-    if "Üniversite / Fakülte / Birim" not in str(ws["A7"].value or "") or "İŞBİRLİĞİ" not in str(ws["D1"].value or ""):
-        raise FormError("Bu dosya Üniversite İş Birliği Formu (UİF-01) değil.")
-    hints = _sheet(load_workbook(TEMPLATE))
-    fields = {}
-    for key, ref in CELLS.items():
-        value = ws[ref].value
-        if value is None or value == hints[ref].value:
-            continue
-        fields[key] = (str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)).strip()
-    org = str(ws["A1"].value or "").split("\n")[0].strip()
-    if org and org != ORG:
-        fields["org"] = org
-    return {k: v for k, v in fields.items() if v}
-
-
-# ------------------------------------------------------------------ sistem verisiyle ön doldurma
-def prefill(firm: dict | None = None, person: dict | None = None, result: dict | None = None,
-            uni: dict | None = None) -> dict:
-    """Yalnız sistemde olan bilgi yazılır; her alanın kaynağı ayrıca döner. Telefon, proje adı, özet ve
-    değerlendirme alanları kullanıcıya kalır."""
+def facts(firm=None, person=None, result=None, uni=None) -> dict:
+    """Seçilen ikilinin sistemdeki bilgisi; olmayan alan hiç dönmez."""
     from .concepts import turkish_keywords
     from .firm_intake import short_name
     from .industry import match as brand
     from .opportunities import match_university
-
-    fields, sources, notes = {"form_date": time.strftime("%d.%m.%Y")}, {"form_date": "Bugün"}, []
-
-    def put(key, value, source):
-        value = re.sub(r"\s+", " ", str(value or "")).strip(" /,")
-        if value and key not in fields:
-            fields[key], sources[key] = value, source
 
     p = {k: v for k, v in (person or {}).items() if v}
     prof = (result or {}).get("profile") or {}
@@ -129,91 +76,91 @@ def prefill(firm: dict | None = None, person: dict | None = None, result: dict |
              "university": inp.get("university") or prof.get("institution"),
              "department": prof.get("department") or inp.get("department"),
              "email": (prof.get("yok") or {}).get("email") or inp.get("email"), "orcid": prof.get("orcid"),
-             "src": "Kayıtlı profil"} | p
-    src = p.get("src") or "Seçilen kişi"
-    uni_name = p.get("university") or ""
+             "interests": ", ".join((prof.get("interests") or [])[:5])} | p
+    uni_name = p.get("university") or (uni or {}).get("name") or ""
     uni_name = (match_university(uni_name) or {}).get("name") or uni_name  # OpenAlex'in İngilizce adı → YÖK adı
-    put("unit", " / ".join(dict.fromkeys(x for x in (uni_name, p.get("faculty"), p.get("department")) if x)), src)
-    name, title = p.get("name") or "", p.get("title") or ""
-    orcid = str(p.get("orcid") or "").rstrip("/").rsplit("/", 1)[-1]
-    lead = f"{title} {name}".strip()
-    put("lead", f"{lead} / ORCID: {orcid}" if lead and orcid else lead, src)
-    put("contact", p.get("email"), src)
-    put("rep_name", f"{name} / {title}" if name and title else name, src)
-    put("area", ", ".join((prof.get("interests") or [])[:5]), "Kayıtlı profil")
-    if uni:
-        put("unit", uni.get("name"), "Üniversite kaydı")
+    v = {**p, "university": uni_name, "orcid": str(p.get("orcid") or "").rstrip("/").rsplit("/", 1)[-1],
+         "date": time.strftime("%d.%m.%Y")}
     if firm:
         b = brand(firm["name"]) or {}
-        put("org", (b.get("name") or short_name(firm["name"])).replace("i", "İ").upper(), "Firma kaydı")
-        put("area", ", ".join((firm.get("sectors") or [])[:4]), "Firma kaydı")
-        put("expertise", ", ".join(turkish_keywords([firm["name"], *firm.get("texts", [])])), "Firma konuları")
-    pats = ((result or {}).get("patents") or {}).get("items") or []
-    if pats:
-        notes.append(f"Sistemde bu kişinin {len(pats)} patent ailesi var (ör. {pats[0].get('title', '')[:90]}). "
-                     "Fikri mülkiyet bölümünü projeye göre işaretleyin.")
-    return {"fields": fields, "sources": sources, "notes": notes,
-            "firm": {"id": firm["id"], "name": firm["name"]} if firm else {},
-            "person": {"id": (result or {}).get("id") or (uni or {}).get("id") or "",
-                       "name": name or (uni or {}).get("name") or ""}}
+        v |= {"firm": firm["name"], "brand": (b.get("name") or short_name(firm["name"])).replace("i", "İ").upper(),
+              "sectors": ", ".join((firm.get("sectors") or [])[:4]),
+              "topics": ", ".join(turkish_keywords([firm["name"], *firm.get("texts", [])]))}
+    v = {k: re.sub(r"\s+", " ", str(x)).strip(" /,") for k, x in v.items() if x}
+    v["fullname"] = f"{v.get('title', '')} {v.get('name', '')}".strip()
+    v["unit"] = " / ".join(dict.fromkeys(v[k] for k in ("university", "faculty", "department") if v.get(k)))
+    return {k: x for k, x in v.items() if x}
 
 
-def filename(rec: dict) -> str:
-    f = rec.get("fields") or {}
-    who = [x for x in (f.get("org") or (rec.get("firm") or {}).get("name"), (rec.get("person") or {}).get("name")) if x]
-    return "UİF-01 " + (" - ".join(who) if who else "İş Birliği Formu")
-
-
-# ------------------------------------------------------------------ kayıtlar
-_ID = re.compile(r"^[0-9a-f]{12}$")
-
-
-def _path(fid: str):
-    if not _ID.match(fid or ""):
-        raise KeyError(fid)
-    return DIR / f"{fid}.json"
-
-
-def get(fid: str) -> dict:
-    try:
-        return json.loads(_path(fid).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise KeyError(fid) from exc
-
-
-def save(record: dict) -> dict:
-    now = time.strftime("%Y-%m-%d %H:%M")
-    fid = record.get("id") or uuid.uuid4().hex[:12]
-    try:
-        created = get(fid).get("created", now)
-    except KeyError:
-        created = now
-    fields = {k: v for k, v in (record.get("fields") or {}).items() if k in KEYS and str(v).strip()}
-    record = {**record, "id": fid, "created": created, "updated": now, "fields": fields,
-              "sources": {k: v for k, v in (record.get("sources") or {}).items() if k in fields}}
-    path = _path(fid)
-    DIR.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
-    return record
-
-
-def delete(fid: str) -> None:
-    _path(fid).unlink(missing_ok=True)
-
-
-def all_forms() -> list[dict]:
-    """Liste için özet: firma, karşı taraf, proje, durum, değerlendirme."""
-    items = []
-    for path in DIR.glob("*.json") if DIR.is_dir() else ():
-        try:
-            r = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+def _fill_uif(ws, v: dict) -> list[str]:
+    lead = v.get("fullname", "")
+    f = {"form_date": v.get("date"), "unit": v.get("unit"), "contact": v.get("email"),
+         "lead": f"{lead} / ORCID: {v['orcid']}" if lead and v.get("orcid") else lead,
+         "rep_name": f"{v['name']} / {v['title']}" if v.get("name") and v.get("title") else v.get("name"),
+         "area": v.get("interests") or v.get("sectors"), "expertise": v.get("topics")}
+    hints, done = _sheet(load_workbook(TEMPLATE)), []
+    if v.get("brand") and ORG in str(ws["A1"].value or ""):
+        for ref in ORG_CELLS:
+            ws[ref].value = str(ws[ref].value or "").replace(ORG, v["brand"])
+        done.append("kurum adı")
+    for key, (ref, label) in UIF.items():
+        cell = ws[ref]
+        if not f.get(key) or cell.value not in (None, "", hints[ref].value):  # dolu hücreye dokunma
             continue
-        f = r.get("fields") or {}
-        items.append({"id": r.get("id"), "updated": r.get("updated", ""), "status": r.get("status", "Taslak"),
-                      "firm": (r.get("firm") or {}).get("name") or f.get("org", ""),
-                      "person": (r.get("person") or {}).get("name") or f.get("lead", "").split("/")[0].strip(),
-                      "unit": f.get("unit", ""), "project": f.get("project", ""), "result": f.get("eval_result", "")})
-    return sorted(items, key=lambda x: x["updated"], reverse=True)
+        cell.value = f[key]
+        font = copy(cell.font)
+        font.color = INK
+        cell.font = font
+        done.append(label)
+    return done
+
+
+def _fill_labels(wb, v: dict) -> list[str]:
+    done = []
+    for ws in wb.worksheets:
+        if ws.sheet_state != "visible":
+            continue
+        span = {(r.min_row, r.min_col): r for r in ws.merged_cells.ranges}
+        owner, used = None, set()  # owner: son görülen bölüm (firma / üniversite)
+        for row in ws.iter_rows():
+            for cell in row:
+                if not isinstance(cell.value, str) or cell.coordinate in used:
+                    continue
+                t = _norm(cell.value)
+                owner = "firm" if FIRM_W.search(t) else "uni" if UNI_W.search(t) else owner
+                key = next((k for p, k in RULES if p.search(t)), None) if len(t) <= 60 and "@" not in t else None
+                if not key or (SKIP.search(t) and key != "email@") or (key.endswith("@") and owner == "firm"):
+                    continue
+                value = v.get(key.rstrip("@"))
+                rng = span.get((cell.row, cell.column))
+                col, last = (rng.max_col, rng.max_row) if rng else (cell.column, cell.row)
+                if not value or (rng and col >= ws.max_column):  # tablo genişliğindeki başlık: sağında değer yok
+                    continue
+                target = ws.cell(cell.row, col + 1)
+                if str(target.value or "").strip():  # sağı da etiket: başlık satırı, değer altına
+                    target = ws.cell(last + 1, cell.column) if last < ws.max_row else target
+                if isinstance(target, MergedCell) or str(target.value or "").strip():
+                    continue
+                target.value = value
+                used.add(target.coordinate)
+                done.append(cell.value.strip()[:40])
+    return done
+
+
+def make(data: bytes | None, firm=None, person=None, result=None, uni=None) -> tuple[bytes, dict]:
+    """(xlsx, {name, filled}) döner. data yoksa sistemdeki UİF-01 şablonu doldurulur."""
+    v = facts(firm, person, result, uni)
+    try:
+        wb = load_workbook(io.BytesIO(data) if data else TEMPLATE)
+    except Exception as exc:  # noqa: BLE001 — bozuk ya da Excel olmayan dosya
+        raise FormError("Dosya okunamadı; Excel (.xlsx) olmalı.") from exc
+    ws = _sheet(wb)
+    uif = "Üniversite / Fakülte / Birim" in str(ws["A7"].value or "") and "İŞBİRLİĞİ" in str(ws["D1"].value or "")
+    done = _fill_uif(ws, v) if uif else _fill_labels(wb, v)
+    if not done:
+        raise FormError("Formda sistemin tanıdığı boş alan bulunamadı (ör. Adı Soyadı, Üniversite, E-posta, ORCID; "
+                        "değer hücresi etiketin sağında boş olmalı).")
+    out = io.BytesIO()
+    wb.save(out)
+    who = " - ".join(x for x in (v.get("brand"), v.get("name") or v.get("university")) if x)
+    return out.getvalue(), {"name": f"{'UİF-01' if uif else 'Form'} {who or 'İş Birliği Formu'}", "filled": done}

@@ -11,7 +11,7 @@ import secrets
 import threading
 import time
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 import re
 
@@ -827,112 +827,38 @@ async def make_pdf(body: PdfIn, request: Request):
     return {'name': path.name, 'folder': str(path.parent)}
 
 
-# ------------------------------------------------------------------ Üniversite iş birliği formu (UİF-01)
-_FORMS_LOCK = threading.Lock()
-XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-
-
-class FormParty(BaseModel):
-    id: str = Field('', max_length=120)
-    name: str = Field('', max_length=300)
-
-
-class FormSave(BaseModel):
-    id: str = Field('', max_length=12)
-    status: Literal['Taslak', 'Gönderildi', 'Yanıt geldi', 'Değerlendirildi'] = 'Taslak'
-    firm: FormParty = Field(default_factory=FormParty)
-    person: FormParty = Field(default_factory=FormParty)
-    fields: dict[str, Annotated[str, Field(max_length=4000)]] = Field(default_factory=dict, max_length=200)
-    sources: dict[str, Annotated[str, Field(max_length=80)]] = Field(default_factory=dict, max_length=200)
-
-
-class FormPrefill(BaseModel):
+# ------------------------------------------------------------------ İş birliği formu: seçilen ikiliyle doldurma
+class FormFill(BaseModel):
     firm_id: str = Field('', max_length=12)
     job_id: str = Field('', max_length=24)
     uni_id: str = Field('', max_length=120)
     person: dict[str, Annotated[str, Field(max_length=300)]] = Field(default_factory=dict, max_length=12)
+    data: str = Field('', max_length=8_000_000)  # kullanıcının seçtiği .xlsx (base64); boşsa UİF-01 şablonu
+    save: bool = False  # masaüstü penceresi: dosya İndirilenler'e yazılıp açılır
 
 
-class FormFile(BaseModel):
-    data: str = Field(min_length=8, max_length=8_000_000)  # base64 .xlsx
-
-
-@app.get('/api/forms')
-def forms_list():
-    return {'items': akademik_forms.all_forms()}
-
-
-@app.post('/api/forms/prefill')
-def forms_prefill(body: FormPrefill):
+@app.post('/api/forms/fill')
+def forms_fill(body: FormFill, request: Request):
+    """Kartta seçilen firma × akademisyen / üniversite bilgisiyle formu doldurur; ekranda form açılmaz."""
+    if body.save:
+        _local_only(request)
     result = _academic_result(body.job_id)[1] if body.job_id else None
-    return akademik_forms.prefill(akademik_suggest.firm_by_id(body.firm_id) if body.firm_id else None, body.person,
-                                  result, akademik_uni.by_id(body.uni_id) if body.uni_id else None)
-
-
-@app.post('/api/forms/import')
-def forms_import(body: FormFile):
+    firm = akademik_suggest.firm_by_id(body.firm_id) if body.firm_id else None
+    uni = akademik_uni.by_id(body.uni_id) if body.uni_id else None
     try:
-        data = base64.b64decode(body.data.split(',', 1)[-1])
+        data = base64.b64decode(body.data.split(',', 1)[-1]) if body.data else None
     except ValueError:
         raise HTTPException(422, 'Dosya okunamadı.') from None
     try:
-        return {'fields': akademik_forms.read(data)}
+        out, info = akademik_forms.make(data, firm, body.person, result, uni)
     except akademik_forms.FormError as exc:
         raise HTTPException(422, str(exc)) from exc
-
-
-@app.post('/api/forms')
-def forms_save(body: FormSave):
-    try:
-        with _FORMS_LOCK:
-            return akademik_forms.save(body.model_dump())
-    except KeyError:
-        raise HTTPException(404, 'Form bulunamadı.') from None
-
-
-def _form(fid: str) -> dict:
-    try:
-        return akademik_forms.get(fid)
-    except KeyError:
-        raise HTTPException(404, 'Form bulunamadı.') from None
-
-
-@app.get('/api/forms/{fid}')
-def forms_get(fid: str):
-    return _form(fid)
-
-
-@app.post('/api/forms/{fid}/delete')
-def forms_delete(fid: str):
-    _form(fid)
-    with _FORMS_LOCK:
-        akademik_forms.delete(fid)
-    return {'ok': True}
-
-
-def _form_xlsx(fid: str) -> tuple[bytes, str]:
-    if fid == 'bos':  # boş şablon
-        return akademik_forms.TEMPLATE.read_bytes(), 'UİF-01 Üniversite İş Birliği Formu'
-    rec = _form(fid)
-    return akademik_forms.fill(rec.get('fields') or {}), akademik_forms.filename(rec)
-
-
-@app.get('/api/forms/{fid}/xlsx')
-def forms_xlsx(fid: str):
-    data, name = _form_xlsx(fid)
-    return Response(data, media_type=XLSX, headers={
-        'Content-Disposition': f"attachment; filename=\"UIF-01.xlsx\"; filename*=UTF-8''{quote(name)}.xlsx"})
-
-
-@app.post('/api/forms/{fid}/export')
-def forms_export(fid: str, request: Request):
-    """Masaüstü penceresi: Excel İndirilenler klasörüne kaydedilip açılır."""
-    _local_only(request)
-    data, name = _form_xlsx(fid)
-    path = _download_path(name, 'xlsx')
-    path.write_bytes(data)
+    if not body.save:
+        return {**info, 'data': base64.b64encode(out).decode()}
+    path = _download_path(info['name'], 'xlsx')
+    path.write_bytes(out)
     _open_file(path)
-    return {'name': path.name, 'folder': str(path.parent)}
+    return {**info, 'name': path.name, 'folder': str(path.parent)}
 
 
 @app.post('/api/settings/wa')
