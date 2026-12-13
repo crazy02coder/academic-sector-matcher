@@ -7,20 +7,19 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 from urllib.parse import quote, urljoin, urlparse
 
 import httpx
 
-from . import rea, recipes
 from .config import CONTACT_MAIL, OPENALEX_PARAMS, USER_AGENT
 from .discover import Profile, registrable, tr_title
-from .net import fetch_smart, parse, wall_reason
+from .net import fetch_smart, wall_reason
 from .text import clean, doi_key, fold, name_score, title_key
 
 OPENALEX = "https://api.openalex.org"
 CROSSREF = "https://api.crossref.org"
 ORCID_API = "https://pub.orcid.org/v3.0"
-YOK = "https://akademik.yok.gov.tr/AkademikArama/"
 
 
 def record(source: str, **kw) -> dict:
@@ -430,398 +429,310 @@ async def scholar_search_works(profile: Profile, log, pages: int = 3) -> tuple[l
     return out, meta
 
 
-# -------------------------------------------------------------------------- YÖK
-def _yok_parse_profile(sel) -> dict:
-    row = sel.css("#authorlistTb tr")
-    if not row:
-        return {}
-    td = row[0]
-    title = clean(td.css("h6::text").get() or "")
-    name = clean(td.css("h4::text").get() or "")
-    full = clean(td.get_all_text(separator=" "))
-    path_m = re.search(r"([A-ZÇĞİÖŞÜ0-9 .'’\-]+ÜNİVERSİTESİ[^@]*?)/\s*(?:[A-ZÇĞİÖŞÜa-zçğıöşü ]+Temel Alanı|$)", full)
-    path = [p.strip() for p in (path_m.group(1) if path_m else "").split("/") if p.strip()]
-    if path:  # bazı sonuç düzenlerinde kurumun önüne kimlik no, unvan ve ad yapışıyor → yalnızca kurum adı kalsın
-        m = re.search(r"((?:[A-ZÇĞİÖŞÜ.'’\-]+\s+){0,4}(?:TEKNİK\s+)?ÜNİVERSİTESİ)$", path[0])
-        head = path[0]
-        for junk in [title, name] + list(YOK_TITLES):
-            if junk:
-                head = head.replace(junk, " ")
-        head = re.sub(r"^\s*\d+\s*", "", re.sub(r"\s+", " ", head)).strip()
-        path[0] = head or (m.group(1) if m else path[0])
-    labels = [clean(x) for x in td.css("span.label::text").getall()]
-    tail = full.split(labels[-1], 1)[-1] if labels else ""
-    tail = re.split(r"\S+\[at\]\S+", tail)[0]
-    keywords = [clean(k) for k in re.split(r"[,;]", tail) if 2 < len(clean(k)) < 60]
-    orcid = re.search(r"ORCID:\s*(\d{4}-\d{4}-\d{4}-\d{3}[\dX])", sel.get_all_text(separator=" "))
-    dept = next((p for p in path if re.search(r"BÖLÜMÜ|ANABİLİM|PROGRAM|PR\.", p)), path[-1] if path else "")
-    return {"title_raw": title, "name": name, "path": path, "institution": path[0] if path else "",
-            "department": dept, "field": labels[1] if len(labels) > 1 else (labels[0] if labels else ""),
-            "keywords": keywords, "orcid": orcid.group(1) if orcid else ""}
-
-
+# -------------------------------------------------------------------------- YÖK (yeni herkese açık API)
 YOK_TITLES = {"PROFESÖR": "Prof. Dr.", "DOÇENT": "Doç. Dr.", "DOKTOR ÖĞRETİM ÜYESİ": "Dr. Öğr. Üyesi",
               "ÖĞRETİM GÖREVLİSİ": "Öğr. Gör.", "ARAŞTIRMA GÖREVLİSİ": "Arş. Gör."}
-
-# YÖK profil menüsündeki yayın dışı bölümler → sonuçtaki anahtar
-YOK_SECTIONS = {"Projeler": "projects", "Dersler": "courses", "Yönetilen Tezler": "theses", "Ödüller": "awards",
-                "Patentler": "patents", "Üyelikler": "memberships", "Sanatsal faaliyetler": "art",
-                "İdari Görevler": "admin", "Üniversite Dışı Deneyim": "experience"}
-_NODE_RE = re.compile(r"graph\.addNode\('([^']+)',\s*\{url\s*:\s*'([^']*)',\s*name:\s*'([^']*)'"
-                      r"(?:,\s*unvan:\s*'([^']*)')?(?:,\s*universite:\s*'([^']*)')?")
+YOK_PROFILE = "https://akademik.yok.gov.tr/academician-details?authorGuidId="
+# Eski (AkademikArama ?authorId=) ve yeni (?authorGuidId=) bağlantılarda aynı 16 haneli kimlik kullanılır
+YOK_ID_RE = re.compile(r"author(?:Guid)?Id=([0-9A-Fa-f]{16})")
+YOK_PUB_TYPES = {"MAKALE": "article", "BİLDİRİ": "proceedings", "KİTAP": "book"}
 
 
-def _text_of(node, css: str) -> str:
-    found = node.css(css)
-    return clean(" ".join(x.get_all_text(separator=" ") for x in found)) if found else ""
+def yok_guid(link: str) -> str:
+    m = YOK_ID_RE.search(link or "")
+    return m.group(1).upper() if m else ""
 
 
-def _yok_timelines(sel) -> dict[str, list[dict]]:
-    """`ul.timeline` listeleri (görev, öğrenim, idari görev): başlık → [dönem, rol, kurum, birim, not]."""
+_TOKEN = re.compile(r"^[A-Za-z0-9_-]{18,}$")  # API'nin şifreli kimlikleri (gösterilmez)
+
+
+def _ok(value) -> bool:
+    text = clean(str(value or ""))
+    return bool(text) and text not in ("0", "None") and not (_TOKEN.match(text) and not text.isdigit())
+
+
+def _cap(text) -> str:
+    """Tamamı büyük ya da küçük harfli adları düzeltir; karışık yazılmış ("Prof. Dr.", "IEEE Xplore") olduğu gibi kalır."""
+    from .yokdir import _upper_tr
+    text = clean(str(text or ""))
+    return tr_title(_upper_tr(text)) if text and (text.isupper() or text.islower()) else text
+
+
+def _tl(period_from, period_to, role="", place="", unit="", note="") -> dict:
+    start, end = clean(str(period_from or "")), clean(str(period_to or ""))
+    period = f"{start} - {end}" if start and end and start != end else start or end
+    return {"period": period, "role": _cap(role), "place": _cap(place), "unit": _cap(unit), "note": clean(note or "")}
+
+
+def _join(*parts) -> str:
+    return " · ".join(clean(str(p)) for p in parts if _ok(p))
+
+
+def _labels(*parts) -> list[str]:
+    return [clean(str(p)) for p in parts if _ok(p)]
+
+
+def _team(team) -> str:
+    if not isinstance(team, list):
+        return clean(str(team or ""))
+    people = [_cap(" ".join(x for x in (m.get("yazarad"), m.get("yazarsoyad")) if x))
+              + (f" ({m['projedekiGoreviAd']})" if m.get("projedekiGoreviAd") else "") for m in team if isinstance(m, dict)]
+    lead = [x for x in people if "Yürütücü" in x]
+    return ", ".join((lead + [x for x in people if x not in lead])[:6]) + (f" +{len(people) - 6}" if len(people) > 6 else "")
+
+
+def _units(*parts) -> str:
+    return " / ".join(clean(p).strip("/ ") for p in parts if p and clean(p).strip("/ "))
+
+
+def _project_fields(r: dict) -> dict:
+    """Proje penceresi için YÖK kaydının bütün dolu alanları (kimlik alanları hariç): bütçe, ekip, konu, destekleyen
+    kurum, özet… Alan adları YÖK'ün adlarıdır; ön yüz okunur başlığa çevirir."""
     out = {}
-    for ul in sel.css("ul.timeline"):
-        heading, period, items = "", "", []
-        for li in ul.css("li"):
-            if "time-label" in (li.attrib.get("class") or ""):
-                text = clean(li.get_all_text(separator=" "))
-                if re.search(r"\d{4}", text):
-                    period = text
-                elif text:
-                    heading = text
-                continue
-            if not li.css(".timeline-item"):
-                continue
-            items.append({"period": period, "role": _text_of(li, ".timeline-footer"),
-                          "place": tr_title(_text_of(li, ".timeline-item h4")),
-                          "unit": tr_title(_text_of(li, ".timeline-body h5")),
-                          "note": _text_of(li, ".timeline-body h6")})
-        if items:
-            out[heading or f"liste{len(out) + 1}"] = items
+    for key, value in r.items():
+        if re.search(r"Id$|Guid|^id$", key) or value in (None, "", 0, "0", [], {}):
+            continue
+        if key == "projeEkip":
+            out["ekip"] = _team(value)
+        elif isinstance(value, (str, int, float)):
+            out[key] = clean(str(value))[:3000]
     return out
 
 
-def _yok_section(sel) -> list[dict]:
-    """Bölüm sayfaları üç düzenden birini kullanır: sekmeli tablo, zaman çizelgesi ya da liste satırı."""
-    rows = []
-    for panel in sel.css(".panel-group .panel"):
-        group = _text_of(panel, ".panel-title")
-        heads = [clean(th.get_all_text(separator=" ")) for th in panel.css("thead th")]
-        for tr in panel.css("tbody tr"):
-            cells = [clean(td.get_all_text(separator=" ")) for td in tr.css("td")]
-            row = {"group": group, **dict(zip(heads, cells))}
-            link = tr.css("a[href^='http']")
-            if link:
-                row["url"] = link[0].attrib.get("href", "")
-            rows.append(row)
-    if rows:
-        return rows
-    timelines = _yok_timelines(sel)
-    if timelines:
-        return [item for items in timelines.values() for item in items]
-    for r in sel.css(".listrow"):
-        rows.append({"labels": [clean(x.get_all_text(separator=" ")) for x in r.css(".listRowType .label")],
-                     "title": _text_of(r, ".listRowTitle"), "detail": _text_of(r, ".listRowAuthor"),
-                     "extra": _text_of(r, ".listRowExtra, .listRowDescription")})
-    return [r for r in rows if r["title"] or r["detail"]]
+def _generic_row(r: dict) -> dict:
+    """Alanları önceden bilinmeyen bölümler (ders, üyelik, sanatsal faaliyet): ad içeren ilk alan başlık olur."""
+    vals = {k: v for k, v in r.items() if isinstance(v, (str, int)) and v not in ("", None) and not re.search(r"Id$|Guid|En$", k)}
+    title_key = next((k for k in vals if re.search(r"(?i)(adi|ad|baslik|konu)$", k) and isinstance(vals[k], str)
+                      and len(vals[k]) > 3 and k != "personelAdiSoyadi"), None)
+    title = vals.pop(title_key, "") if title_key else ""
+    vals.pop("personelAdiSoyadi", None)
+    return {"labels": [], "title": clean(str(title)), "detail": _join(*list(vals.values())[:4]), "extra": ""}
 
 
-def _yok_collaborators(html: str, self_id: str) -> list[dict]:
+def _yok_profile_of(d: dict) -> dict:
+    from .yokdir import place
+    faculty, department = place(d)  # eski alanlar yoksa kadroYeri'nden (YÖK yanıtı Kasım 2026'da değişti)
+    d = {**d, "fakulteAd": d.get("fakulteAd") or faculty, "bolumAd": d.get("bolumAd") or department}
+    path = [p for p in (d.get("universiteAd"), d.get("fakulteAd"), d.get("bolumAd")) if p]
+    return {"title_raw": clean(d.get("kadroUnvanAdi") or ""), "name": clean(d.get("personelAdiSoyadi") or ""),
+            "path": path, "institution": path[0] if path else "", "department": d.get("bolumAd") or (path[-1] if path else ""),
+            "field": clean(d.get("bilimAlanAd") or ""), "area": clean(d.get("temelAlanAd") or ""),
+            "keywords": [clean(d[k]) for k in ("anahtarkelime1Ad", "anahtarkelime2Ad", "anahtarkelime3Ad") if d.get(k)],
+            "orcid": d.get("orcid") or "", "researcher_id": d.get("researcherId") or "", "scopus_id": d.get("scopusId") or "",
+            "scholar_id": d.get("gscholar") or ""}
+
+
+async def _yok_rows(client, path: str, **params) -> list[dict]:
+    from . import yokdir
+    d = await yokdir.api(client, path, **params)
+    if isinstance(d, dict):
+        return d.get("data") or []
+    return d or []
+
+
+async def _yok_find(client, name: str, institution: str, emit) -> str:
+    """Bağlantı yoksa ad araması: aynı adlı kişiler arasından kurumla eşleşen seçilir."""
+    from . import yokdir
+    rows = await _yok_rows(client, "/akademisyen/list", page=1, length=60, personelAdiSoyadi=yokdir._upper_tr(clean(name)),
+                           personelAdiSoyadi_matchMode="contains")
+    inst_f = fold(institution)
+    scored = []
+    for r in rows:
+        score = name_score(name, clean(r.get("personelAdiSoyadi") or ""))
+        if score < 0.75:
+            continue
+        if inst_f and inst_f.split()[0] in fold(r.get("universiteAd") or ""):
+            score += 1
+        scored.append((score, r.get("authorGuidId") or ""))
+    scored.sort(reverse=True)
+    if not scored or (institution and scored[0][0] < 1):
+        emit(f"YÖK: {len(scored)} aynı adlı akademisyen var, kurumla eşleşen yok; atlandı.")
+        return ""
+    emit(f"YÖK: {len(scored)} aynı adlı akademisyen arasından kurumla eşleşen seçildi.")
+    return scored[0][1]
+
+
+_YOK_TYPES_CACHE: dict = {"at": 0.0, "rows": []}
+
+
+def _yok_kind(row: dict) -> str:
+    """Türsüz (tek istekli) listede yayının türü alt tür adından: bildiri/poster → bildiri, kitap/bölüm → kitap,
+    hakemlik/editörlük → "" (yayın sayılmaz), kalanı (SCI, SSCI, TR Dizin, hakemli dergi…) makale."""
+    label = fold(row.get("yayinTuruAdi") or "")
+    if re.search(r"hakemli[kg]|editor", label):  # "hakemli dergi" makaledir; "hakemlik/hakemliği" ve editörlük değildir
+        return ""
+    if re.search(r"bildiri|poster|sunum|kongre|sempozyum|konferans", label):
+        return "proceedings"
+    if re.search(r"kitap|ansiklopedi|bolum", label) or (row.get("isbn") and not row.get("issn") and not row.get("endeksAdi")):
+        return "book"
+    return "article"
+
+
+async def _yok_publications(client, guid: str, profile_url: str, emit, fast: bool = False) -> list[dict]:
+    """fast=True (toplu tarama): bütün yayınlar tek istekle, tür alt tür adından çıkarılır. Aksi halde her ana tür
+    (makale, bildiri, kitap) ayrı istenir; tür listesi süreç boyunca bir kez alınır."""
+    if fast:
+        wanted = [("", "", "yayın")]
+        lists = [await _yok_rows(client, "/yayin/list", authorGuidId=guid, page=1, length=1000)]
+    else:
+        if not _YOK_TYPES_CACHE["rows"] or time.time() - _YOK_TYPES_CACHE["at"] > 24 * 3600:
+            _YOK_TYPES_CACHE.update(rows=await _yok_rows(client, "/yayin/ana/tur/list"), at=time.time())
+        types = _YOK_TYPES_CACHE["rows"]
+        wanted = [(t["value"], YOK_PUB_TYPES[t["label"]], t["label"]) for t in types if t.get("label") in YOK_PUB_TYPES]
+        lists = await asyncio.gather(*[_yok_rows(client, "/yayin/list", authorGuidId=guid, yayinAnaTurId=v, page=1, length=1000)
+                                       for v, _k, _l in wanted], return_exceptions=True)
     out = []
-    for aid, photo, name, title, unit in _NODE_RE.findall(html):
-        if aid == self_id:
+    for (_v, kind_of_list, label), rows in zip(wanted, lists):
+        if isinstance(rows, BaseException):
+            emit(f"YÖK {_cap(label)} okunamadı ({type(rows).__name__}).")
             continue
-        path = [p.strip() for p in unit.split("/") if p.strip()]
-        out.append({"yok_id": aid, "name": tr_title(name), "title": YOK_TITLES.get(title, tr_title(title)),
-                    "institution": tr_title(path[0]) if path else "", "unit": tr_title(" / ".join(path[1:3])),
-                    "photo": photo if photo.startswith("data:image") else "",
-                    "url": f"{YOK}AkademisyenGorevOgrenimBilgileri?islem=direct&authorId={aid}"})
-    return out[:60]
-
-
-def _yok_extra(bridge, page, link: str, emit) -> dict:
-    """Profilin yayın dışı her şeyi: fotoğraf, e-posta, görev/öğrenim, bölümler ve birlikte çalıştığı kişiler."""
-    photo = next((img.attrib.get("src", "") for img in page.css("img.img-circle")
-                  if (img.attrib.get("src") or "").startswith("data:image")), "")
-    mail = next((a.attrib.get("href", "")[7:] for a in page.css("#authorlistTb a[href^='mailto:']")), "")
-    updated = re.search(r"Son güncelleme:\s*([\d.]+)", page.get_all_text(separator=" "))
-    timelines = _yok_timelines(page)
-    extra = {"photo": photo, "email": clean(mail), "updated": updated.group(1) if updated else "",
-             "career": next((v for k, v in timelines.items() if "Görev" in k), []),
-             "education": next((v for k, v in timelines.items() if "Öğrenim" in k), []),
-             "sections": {}, "collaborators": []}
-    self_id = (re.search(r"authorId=([A-Z0-9]+)", link) or [None, ""])[1]
-    try:  # graf sayfası oturumdaki son profile göre oluşur; profil açıldıktan hemen sonra okunmalı
-        graph = bridge.fetch(urljoin(YOK, "view/viewAuthorGraphs.jsp"), network_idle=False)
-        extra["collaborators"] = _yok_collaborators(graph.html_content or "", self_id)
-    except Exception as exc:  # noqa: BLE001
-        emit(f"YÖK birlikte çalıştığı kişiler okunamadı ({type(exc).__name__}).")
-    menu = {clean(a.get_all_text()): urljoin(YOK, a.attrib.get("href", "")) for a in page.css("a[href]")}
-    for label, key in YOK_SECTIONS.items():
-        if label not in menu:
-            continue
-        try:
-            rows = _yok_section(bridge.fetch(menu[label], network_idle=False))
-        except Exception as exc:  # noqa: BLE001
-            emit(f"YÖK {label} okunamadı ({type(exc).__name__}).")
-            continue
-        if rows:
-            extra["sections"][key] = rows
-    counts = ", ".join(f"{label} {len(extra['sections'][key])}" for label, key in YOK_SECTIONS.items()
-                       if key in extra["sections"])
-    emit(f"YÖK profil ayrıntıları: görev {len(extra['career'])}, öğrenim {len(extra['education'])}, "
-         f"birlikte çalıştığı {len(extra['collaborators'])} kişi" + (f", {counts}" if counts else "") + ".")
-    return extra
-
-
-def _yok_pubs(sel, kind: str, profile_url: str = "") -> list[dict]:
-    out = []
-    pane = sel.css("#all tbody.searchable > tr") or sel.css("tbody.searchable > tr")
-    for tr in pane:
-        a = tr.css(".baslika a")
-        if not a:
-            continue
-        cell = clean(tr.get_all_text(separator=" "))
-        venue = re.search(r"Yayın Yeri\s*:\s*(.*?)\s*,\s*(\d{4})", cell)
-        year = re.search(r",\s*((?:19|20)\d{2})\b", cell)
-        doi = tr.css('a[href*="doi.org"]::attr(href)').get() or ""
-        out.append(record(
-            "yok", source_id=a[0].attrib.get("href", ""), title=a[0].get_all_text(),
-            year=year.group(1) if year else None, venue=venue.group(1) if venue else "",
-            authors=[tr_title(clean(x.get_all_text())) for x in tr.css("a.popoverData")], doi=doi,
-            url=doi or urljoin(YOK + "view/", a[0].attrib.get("href", "")), type=kind,
-            labels=[clean(x) for x in tr.css("span.label::text").getall() if clean(x)],
-            yok_context={"profile_url": profile_url, "kind": kind} if profile_url else {}))
+        for r in rows:
+            kind = kind_of_list or _yok_kind(r)
+            if not kind:
+                continue
+            doi = doi_key(r.get("doi") or "")
+            pages = "-".join(x for x in (r.get("ilkSayfa"), r.get("sonSayfa")) if x)
+            out.append(record(
+                "yok", source_id=str(r.get("yayinId") or ""), title=r.get("yayinAdi") or "", year=r.get("yil"),
+                venue=clean(r.get("yayinYeri") or ""), doi=doi, issn=r.get("issn") or "", isbn=r.get("isbn") or "",
+                authors=[_cap(a) for a in (r.get("yazarAdi") or "").split(",") if clean(a)],
+                url=f"https://doi.org/{doi}" if doi else profile_url, type=kind,
+                volume=r.get("cilt") or "", issue=r.get("sayi") or "", pages=pages,
+                labels=[x for x in [clean(r.get("yayinTuruAdi") or ""), "Uluslararası" if str(r.get("kapsam")) == "1" else ""] if x]))
+        emit(f"YÖK {_cap(label)}: {len(out) if fast else sum(1 for x in out if x['type'] == kind_of_list)} kayıt.")
     return out
 
 
-def yok_detail_sync(paper: dict, profile_url: str, emit) -> dict:
-    """Eski şifreli ayrıntı URL'si yerine profil → güncel liste → aynı oturumda AJAX."""
-    from .rea import StealthBridge
-    from urllib.parse import parse_qs
+async def yok_profile_api(name: str, institution: str, link: str, emit, sections: set[str] | None = None,
+                          publications: bool = True, fast: bool = False) -> dict:
+    """YÖK Akademik'in herkese açık JSON API'si: kimlik, görev/öğrenim, bölümler, birlikte çalışılanlar ve yayınlar.
 
-    context = paper.get("yok_context") or {}
-    profile_url = context.get("profile_url") or profile_url
-    target = urlparse(profile_url or "")
-    out = {"final_url": profile_url, "source_label": "YÖK profiline git", "access_status": "unavailable"}
-    if target.scheme != "https" or target.hostname != "akademik.yok.gov.tr" or \
-            not target.path.endswith("/AkademisyenGorevOgrenimBilgileri") or not parse_qs(target.query).get("authorId"):
-        out["access_note"] = "YÖK ayrıntısı için akademisyenin profil bağlantısı bulunamadı; eski ayrıntı bağlantısı yeniden kullanılmadı."
-        emit(out["access_note"])
-        return out
-
-    expected = {title_key(paper["title"])} | {title_key(v["title"]) for v in paper.get("variants", [])}
-    kind = context.get("kind") or paper.get("type") or "article"
-    labels = {"article": "Makaleler", "proceedings": "Bildiriler", "book": "Kitaplar"}
-    label = labels.get(kind, "Makaleler")
-    with StealthBridge() as bridge:
-        emit("YÖK: akademisyen profili açılıyor; yayın listesi ve ayrıntı aynı oturumda okunacak.")
-        profile = bridge.fetch(profile_url, network_idle=False)
-        listing_url = next((urljoin(YOK, a.attrib.get("href", "")) for a in profile.css("a")
-                            if "AkademisyenYayinBilgileri" in a.attrib.get("href", "")
-                            and clean(a.get_all_text()) == label), "")
-        if not listing_url or urlparse(listing_url).hostname != target.hostname:
-            out["access_note"] = "YÖK profilindeki yayın listesine ulaşılamadı; oturum veya erişim hatası olabilir."
-            emit(out["access_note"])
-            return out
-        box = {}
-
-        def read_detail(page):
-            try:
-                rows = _yok_pubs(parse(page.content(), page.url), kind, profile_url)
-                matches = [r for r in rows if title_key(r["title"]) in expected
-                           and (not paper.get("year") or not r.get("year") or paper["year"] == r["year"])]
-                if len(matches) != 1:
-                    box["error"] = "Yayın güncel YÖK listesinde tek bir kayıtla eşleştirilemedi."
-                    return
-                row = matches[0]
-                detail_url = urljoin(YOK + "view/", row["source_id"])
-                if urlparse(detail_url).hostname != target.hostname:
-                    box["error"] = "YÖK ayrıntı bağlantısı beklenen alan adına ait değil."
-                    return
-                response = page.evaluate("""async (url) => {
-                    const controller = new AbortController();
-                    const deadline = setTimeout(() => controller.abort(), 30000);
-                    try {
-                        const response = await fetch(url, {
-                            credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
-                            headers: {'X-Requested-With': 'XMLHttpRequest'}
-                        });
-                        return {status: response.status, html: await response.text(), url: response.url};
-                    } finally { clearTimeout(deadline); }
-                }""", detail_url)
-                box.update(row=row, **response)
-            except Exception as exc:  # Scrapling page_action hatalarını kendi içinde yakalar.
-                box["error"] = f"YÖK ayrıntısı okunamadı ({type(exc).__name__})."
-
-        bridge.fetch(listing_url, page_action=read_detail, network_idle=False)
-        html = box.get("html", "")
-        if box.get("error") or not html:
-            out["access_note"] = box.get("error") or "YÖK ayrıntı isteği boş cevap döndürdü."
-            emit(out["access_note"])
-            return out
-        sel = parse(html, box.get("url") or listing_url)
-        text = clean(sel.get_all_text(separator=" "))
-        failed = box.get("error") or (f"YÖK HTTP {box['status']} döndürdü." if box.get("status", 0) >= 400 else "")
-        if not failed and any(marker in fold(text) for marker in ("istediginiz isleme cevap veremiyoruz",
-                                                                  "istek oturum zaman", "session expired")):
-            failed = "YÖK ayrıntı isteği oturum/zaman aşımı hatası döndürdü."
-        if failed or not text:
-            out["access_note"] = failed or "YÖK ayrıntı isteği boş cevap döndürdü."
-            emit(out["access_note"])
-            return out
-
-        field_names = r"Ad[ıi]|Yazar(?:\(lar\))?|Kapsam|Hakem|[İI]ndeks\s+t[üu]r[üu]|T[üu]r|Yay[ıi]n\s+Yeri|Y[ıi]l|ISSN|ISBN|DOI|[ÖO]zet|Abstract"
-
-        def field(label_pattern):
-            match = re.search(rf"(?:^|\s)(?:{label_pattern})\s*:\s*(.*?)(?=\s+(?:{field_names})\s*:|"
-                              rf"\s+(?:IEEE|ACM|APA|Chicago|MLA|BibTeX)\b|$)", text, re.I)
-            return clean(match.group(1)) if match else ""
-
-        title = field(r"Ad[ıi]")
-        if title_key(title) not in expected:
-            out["access_note"] = "YÖK yanıtında bu yayının başlığı doğrulanamadı; içerik künye veya özet olarak kullanılmadı."
-            emit(out["access_note"])
-            return out
-        row = box["row"]
-        out.update(title=title, authors=[clean(a.get_all_text()) for a in sel.css('a[href*="authorId="]')]
-                   or row["authors"], journal=field(r"Yay[ıi]n\s+Yeri") or row["venue"],
-                   date=field(r"Y[ıi]l") or str(row.get("year") or ""), abstract=field(r"[ÖO]zet|Abstract"),
-                   via="scrapling.stealthy.yok-session", access_status="metadata_only")
-        out["bibliography"] = {label: value for label, pattern in (
-            ("Kapsam", r"Kapsam"), ("Hakem", r"Hakem"), ("İndeks türü", r"[İI]ndeks\s+t[üu]r[üu]"),
-            ("Tür", r"T[üu]r"), ("ISSN", r"ISSN"), ("ISBN", r"ISBN")) if (value := field(pattern))}
-        emit("YÖK yayın künyesi aynı oturumdaki güncel ayrıntı isteğinden alındı.")
-    return out
-
-
-def yok_sync(name: str, institution: str, link: str, emit) -> dict:
-    """Scrapling stealth tarayıcı + REA CDP köprüsü ile YÖK Akademik.
-
-    `emit(msg)` iş parçacığından güvenli log fonksiyonudur.
+    Tarayıcı ve REA gerekmez; istekler yokdir.api üzerinden en fazla üç eşzamanlı çağrıyla sınırlanır.
     """
-    from .rea import StealthBridge
+    from . import yokdir
 
     result: dict = {"profile": {}, "records": [], "rea": None}
-    with StealthBridge() as bridge:
-        if not link:
-            store = recipes.load("yok.gov.tr")
-            recipe = store["replay"].get("yok_search")
-            home = bridge.fetch(YOK)
-            emit(f"YÖK ana sayfası Scrapling stealth ile açıldı (HTTP {home.status}); düz istemciler 418 alıyor.")
-            dom = None
-            if recipe:
-                box: dict = {}
-
-                def action(page):
-                    box.update(recipes.replay_in_browser(page, recipe, name))
-                    return page
-
-                try:
-                    bridge.fetch(YOK, page_action=action)
-                except Exception as exc:  # noqa: BLE001
-                    box["error"] = type(exc).__name__
-                if box.get("status") == 200 and "Akademisyenler" in box.get("text", ""):
-                    dom = parse(box["text"], box["url"])
-                    recipe["hits"] = recipe.get("hits", 0) + 1
-                    recipes.event(store, "replay_ok", f"POST {recipe['url']}", elapsed=box.get("elapsed"))
-                    emit(f"REA tarifi (öğrenildi {recipe['learned_at']}) stealth bağlamında tekrar oynatıldı: "
-                         f"{recipe['method']} {recipe['url']} → {box.get('elapsed')} sn; REA gözlemine gerek kalmadı.")
-                    result["rea"] = {"method": recipe["method"], "url": recipe["url"], "body": "(tarif)",
-                                     "replayed": True, "elapsed": box.get("elapsed")}
-                else:
-                    recipe["failures"] = recipe.get("failures", 0) + 1
-                    recipes.event(store, "replay_failed", f"{recipe['url']}: {box.get('status') or box.get('error')}")
-                    emit("DEĞİŞİKLİK: YÖK arama tarifi artık çalışmıyor → REA formu yeniden gözlemleyecek.")
-            if dom is None and rea.available():
-                cap = bridge.observe(YOK, [
-                    {"step_id": "fill", "action": "fill", "locator": {"kind": "css", "selector": "#aramaTerim"},
-                     "value": {"source": "literal", "value": name}, "timeout_ms": 8000},
-                    {"step_id": "submit", "action": "press", "locator": {"kind": "css", "selector": "#aramaTerim"},
-                     "key": "Enter", "timeout_ms": 8000},
-                    {"step_id": "settle", "action": "wait_for_timeout", "duration_ms": 3000},
-                ])
-                hidden = next((t for t in cap.documents if t.method == "POST"), None)
-                if hidden:
-                    emit(f"REA arama formunun gizli isteğini çözdü: POST {hidden.url} "
-                         f"(gövde alanları: {', '.join(k.split('=')[0] for k in (hidden.request_body or '').split('&')[:4])}…)")
-                    result["rea"] = {"method": "POST", "url": hidden.url, "body": (hidden.request_body or "")[:300],
-                                     "evidence_id": cap.evidence_id, "requests": len(cap.transactions)}
-                learned = recipes.learn_replay(cap, name, "yok_search")
-                if learned:
-                    store["replay"]["yok_search"] = learned
-                    recipes.event(store, "relearned" if recipe else "learned", f"POST {learned['url']}",
-                                  evidence_id=cap.evidence_id)
-                    emit("Tarif kaydedildi: sonraki aramalarda bu istek REA'sız, doğrudan tekrar oynatılacak.")
-                dom = parse(cap.dom, cap.final_url or YOK) if cap.dom else None
-            recipes.save(store)
-            if dom is None:
-                emit("REA yok veya gözlem başarısız; YÖK araması atlandı.")
-                return result
-            list_link = next((urljoin(YOK, a.attrib.get("href", "")) for a in dom.css("a")
-                              if "Akademisyenler" in a.get_all_text()), None)
-            if not list_link:
-                emit("YÖK: akademisyen sonucu yok.")
-                return result
-            listing = bridge.fetch(list_link)
-            best, best_score = None, 0.0
-            inst_f = fold(institution)
-            def row_name(tr):  # isim <h4> içinde doğrudan ya da bir <a> içinde olabilir
-                h = tr.css("h4")
-                return clean(h[0].get_all_text(separator=" ")) if h else ""
-
-            for tr in listing.css("tr"):
-                text = clean(tr.get_all_text(separator=" "))
-                h4 = row_name(tr)
-                score = name_score(name, h4 or text)
-                if score < 0.75:
-                    continue
-                if inst_f and inst_f.split()[0] in fold(text):
-                    score += 1
-                href = next((a.attrib.get("href") for a in tr.css("a") if re.search(r"authorId|AkademisyenGorevOgrenim",
-                                                                                   a.attrib.get("href") or "")), None)
-                if href and score > best_score:
-                    best, best_score = urljoin(YOK, href), score
-            n = len([1 for tr in listing.css("tr") if name_score(name, row_name(tr)) >= 0.75])
-            if not best or (institution and best_score < 1):
-                emit(f"YÖK: {n} aynı adlı akademisyen var, kurumla eşleşen yok; atlandı.")
-                return result
-            emit(f"YÖK: {n} aynı adlı akademisyen arasından kurumla eşleşen seçildi.")
-            link = best
-        page = bridge.fetch(link)
-        prof = _yok_parse_profile(page)
-        if not prof:
-            emit("YÖK profil sayfası ayrıştırılamadı.")
+    want = lambda group: sections is None or group in sections  # noqa: E731
+    async with yokdir._client() as client:
+        guid = yok_guid(link) or await _yok_find(client, name, institution, emit)
+        if not guid:
             return result
-        result["profile"] = prof
-        result["profile_url"] = link
-        emit(f"YÖK profili: {prof.get('title_raw')} · {' / '.join(prof.get('path', [])[:3])}"
-             + (f" · ORCID {prof['orcid']}" if prof.get("orcid") else ""))
-        result["extra"] = _yok_extra(bridge, page, link, emit)
-        pub_links = [(clean(a.get_all_text()), urljoin(YOK, a.attrib.get("href", ""))) for a in page.css("a")
-                     if "AkademisyenYayinBilgileri" in (a.attrib.get("href") or "")]
-        for label, url in pub_links:
-            if label not in ("Makaleler", "Bildiriler", "Kitaplar"):
-                continue
-            pubs = _yok_pubs(bridge.fetch(url), {"Makaleler": "article", "Bildiriler": "proceedings",
-                                                 "Kitaplar": "book"}[label], link)
-            emit(f"YÖK {label}: {len(pubs)} kayıt.")
-            result["records"].extend(pubs)
+        url = YOK_PROFILE + guid
+        detail = await yokdir.api(client, "/akademisyen/detay", authorGuidId=guid)
+        if not detail:
+            emit("YÖK profili bulunamadı (kimlik artık geçerli değil).")
+            return result
+        prof = _yok_profile_of(detail)
+        result.update(profile=prof, profile_url=url)
+        emit(f"YÖK profili (API): {prof['title_raw']} · {' / '.join(prof['path'][:3])}"
+             + (f" · ORCID {prof['orcid']}" if prof["orcid"] else ""))
+        page = {"authorGuidId": guid, "page": 1, "length": 1000}
+        jobs = {}
+        if want("career"):
+            jobs |= {"career": ("/deneyim/akademik/gorev", page), "education": ("/akademisyen/ogrenim/bilgiler", page),
+                     "admin": ("/deneyim/idari/gorev", page), "experience": ("/deneyim/universite/disi", page)}
+        if want("projects"):
+            jobs |= {"projects": ("/proje/list", page), "awards": ("/odul/list", page),
+                     "memberships": ("/uyelik/list", page), "art": ("/sanatsal/faaliyet/list", page)}
+        if want("courses"):
+            jobs["courses"] = ("/ders/list", page)
+        if want("theses"):
+            jobs["theses"] = (f"/tez/yurt/ici/yonetilen/{guid}", {})
+        if want("patents"):
+            jobs["patents"] = ("/patent/list", page)
+        if want("industry"):
+            jobs["collaborators"] = (f"/akademisyen/birlikte/calisanlar/{guid}", {})
+        tasks = [_yok_rows(client, path, **params) for path, params in jobs.values()]
+        if publications:
+            tasks.append(_yok_publications(client, guid, url, emit, fast))
+        got = await asyncio.gather(*tasks, return_exceptions=True)
+        data = {}
+        for key, rows in zip(jobs, got):
+            if isinstance(rows, BaseException):
+                emit(f"YÖK {key} okunamadı ({type(rows).__name__}).")
+            else:
+                data[key] = rows
+        if publications:
+            pubs = got[-1]
+            result["records"] = [] if isinstance(pubs, BaseException) else pubs
+
+    sec = {}
+    if "admin" in data:
+        sec["admin"] = [_tl(r.get("baslangicTarihi"), r.get("bitisTarihi"), r.get("gorevAdi"), r.get("yerAdi") or r.get("unvBirimAdi"),
+                            _units(r.get("fakulteBilgisi"), r.get("bolumBilgisi"))) for r in data["admin"]]
+    if "experience" in data:
+        sec["experience"] = [_tl(r.get("baslangicTarihi"), r.get("bitisTarihi"), r.get("gorevAdi"), r.get("kurulusAdi") or r.get("kurumAdi"),
+                                 r.get("isyeriTuruAdi"), r.get("isTanimi")) for r in data["experience"]]
+    if "projects" in data:
+        sec["projects"] = [{"labels": _labels(r.get("projeTuruAd"), r.get("projeDurumuAd")), "title": clean(r.get("projeAdi") or ""),
+                            "detail": _join(f"{r.get('butcesi')} {r.get('paraBirimi')}" if str(r.get("butcesi") or "0") != "0" else "",
+                                            _team(r.get("projeEkip"))),
+                            "extra": _join(r.get("baslangicTarihi"), r.get("bitisTarihi") or r.get("bitisyil")),
+                            "fields": _project_fields(r)} for r in data["projects"]]
+    if "awards" in data:
+        sec["awards"] = [{"labels": _labels(r.get("turAdi"), r.get("isyeriTuruAdi")), "title": clean(r.get("odulAdi") or ""),
+                          "detail": clean(r.get("kurulusAdi") or ""), "extra": _join(r.get("odulTarih"), tr_title(r.get("ulkeAd") or ""))}
+                         for r in data["awards"]]
+    if "theses" in data:
+        sec["theses"] = [{"labels": _labels(r.get("tezTurAd"), r.get("durumAdi")), "title": clean(r.get("tezAdi") or ""),
+                          "detail": _cap(r.get("hazAdSoyad") or f"{r.get('hazAd') or ''} {r.get('hazSoyad') or ''}"),
+                          "extra": _join(tr_title(r.get("universiteAd") or ""), r.get("yil"))} for r in data["theses"]]
+    if "patents" in data:
+        sec["patents"] = [{"labels": _labels(r.get("kategoriAd"), r.get("basvuruTuru"), r.get("patentDosyaTipi")),
+                           "title": clean(r.get("patentBaslik") or ""), "detail": _join(r.get("patentBulusSahip"), r.get("patentBasvuruSahip")),
+                           "extra": _join(r.get("patentNo"), r.get("patentTarih"))} for r in data["patents"]]
+    for key in ("courses", "memberships", "art"):
+        if key in data:
+            sec[key] = [x for x in (_generic_row(r) for r in data[key]) if x["title"] or x["detail"]]
+    extra = {"photo": detail.get("authorImage") if str(detail.get("authorImage") or "").startswith("data:image") else "",
+             "email": "", "updated": "", "sections": sec,
+             "path": [clean(x) for x in (prof.get("path") or [])[:3]]}  # üniversite / fakülte / bölüm (site fotoğrafı için)
+    if "career" in data:
+        extra["career"] = [_tl(r.get("baslangicTarihi"), r.get("bitisTarihi"), YOK_TITLES.get(r.get("kadroUnvanAdi") or "", r.get("kadroUnvanAdi")),
+                               r.get("unvBirimAdi"), _units(r.get("fakultebilgisi"), r.get("bolumbilgisi")), r.get("akademikDurumAdi"))
+                           for r in data["career"]]
+    if "education" in data:
+        extra["education"] = [_tl(r.get("baslangicTarihi"), r.get("bitisTarihi"), r.get("programAdi"),
+                                  r.get("unvBirimAdi") or r.get("digerUniversite") or r.get("yerAd"),
+                                  _units(r.get("fakulteBilgisi"), r.get("bolumBilgisi")), r.get("tezAdi")) for r in data["education"]]
+    if "collaborators" in data:
+        extra["collaborators"] = [{"yok_id": c.get("authorGuidId") or "", "name": _cap(c.get("personelAdiSoyadi")),
+                                   "title": YOK_TITLES.get(c.get("kadroUnvanAdi") or "", tr_title(c.get("kadroUnvanAdi") or "")),
+                                   "institution": tr_title(c.get("universiteAd") or ""), "unit": tr_title(_units(*yokdir.place(c))),
+                                   "photo": c.get("authorImage") if str(c.get("authorImage") or "").startswith("data:image") else "",
+                                   "url": YOK_PROFILE + (c.get("authorGuidId") or "")} for c in data["collaborators"]
+                                  if (c.get("authorGuidId") or "") != guid][:60]  # kişinin kendisi listeye alınmaz
+    counts = ", ".join(f"{k} {len(v)}" for k, v in sec.items())
+    emit(f"YÖK profil ayrıntıları: görev {len(extra.get('career', []))}, öğrenim {len(extra.get('education', []))}, "
+         f"birlikte çalıştığı {len(extra.get('collaborators', []))} kişi" + (f", {counts}" if counts else "") + ".")
+    result["extra"] = extra
     return result
 
 
-async def yok_works(profile: Profile, log) -> tuple[list[dict], dict | None]:
-    loop = asyncio.get_running_loop()
+# Eski AkademikArama kayıtları (yok_context taşıyanlar) için künye okuyucu
+
+
+async def yok_works(profile: Profile, log, *, sections: set[str] | None = None, publications: bool = True,
+                    fast: bool = False) -> tuple[list[dict], dict | None]:
+    pending: list = []
 
     def emit(msg: str):
-        asyncio.run_coroutine_threadsafe(log("yok", "running", msg), loop)
+        pending.append(asyncio.ensure_future(log("yok", "running", msg)))
 
-    res = await asyncio.to_thread(yok_sync, profile.name or profile.query_name, profile.get("institution", ""),
-                                  profile.links.get("yok", ""), emit)
+    try:
+        res = await yok_profile_api(profile.name or profile.query_name, profile.get("institution", ""),
+                                    profile.links.get("yok", ""), emit, sections, publications, fast)
+    except httpx.HTTPError as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", "")
+        emit(f"YÖK'e ulaşılamadı ({type(exc).__name__}{f' · HTTP {status}' if status else ''}).")
+        res = {}
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
     prof = res.get("profile") or {}
     if prof:
         if res.get("profile_url"):
             profile.links["yok"] = res["profile_url"]
-        src = profile.links.get("yok") or YOK
+        src = profile.links.get("yok") or YOK_PROFILE
         profile.set("title", YOK_TITLES.get(prof.get("title_raw", ""), tr_title(prof.get("title_raw", ""))), "yok", src,
                     override=True)
         if prof.get("institution"):
@@ -830,12 +741,19 @@ async def yok_works(profile: Profile, log) -> tuple[list[dict], dict | None]:
             profile.set("department", tr_title(re.sub(r"\s*PR\.$", " Programı", prof["department"])), "yok", src,
                         override=True)
         if prof.get("field"):
-            profile.set("field", prof["field"], "yok", src)
+            profile.set("field", prof["field"], "yok", src, override=sections is not None and "profile" in sections)
         if prof.get("keywords"):
-            profile.set("interests", prof["keywords"], "yok", src)
+            profile.set("interests", prof["keywords"], "yok", src, override=sections is not None and "profile" in sections)
         if prof.get("orcid"):
             profile.links.setdefault("orcid", prof["orcid"])
             profile.observe("orcid", prof["orcid"], "yok", src)
+        # YÖK'teki Google Scholar kimliği: Scholar profili ad aramasıyla tahmin edilmez, doğrudan bu kimlikle açılır.
+        if re.fullmatch(r"[\w-]{12}", str(prof.get("scholar_id") or "")):
+            profile.links.setdefault("scholar", f"https://scholar.google.com/citations?user={prof['scholar_id']}")
         profile.yok = res.get("extra") or {}
+        # Ekstra bilgi sekmesi: temel alan, bilim alanı, anahtar kelimeler ve dizin kimlikleri (Scopus, ResearcherID)
+        for key in ("area", "field", "keywords", "scopus_id", "researcher_id"):
+            if prof.get(key):
+                profile.yok[key] = prof[key]
         profile.found = True
     return res.get("records", []), res.get("rea")

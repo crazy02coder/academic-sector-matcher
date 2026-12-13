@@ -96,7 +96,7 @@ Akademik İz'in profil çıkarıcısının yapay zekâsız kopyasıdır (`app/ak
 TR/EN başlık hakemliği kapalıdır; yerlerine kural tabanlı yollar çalışır.
 
 ```
-YÖK ad araması (tarayıcısız, REA'nın öğrendiği form isteği)
+YÖK ad araması (YÖK Akademik'in JSON servisi, hız sınırlı)
         │  kişi seçilir
         ▼
 Kurum sitesi (Scrapling + REA, en çok 60 sn) ──┐

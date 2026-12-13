@@ -100,6 +100,7 @@ class AcademicRequest(BaseModel):
 def academic_search(q: str = ''):
     if len(akademik_fold(q)) < 3:
         raise HTTPException(422, 'En az 3 harf yazın.')
+    akademik_yok.URGENT.set(True)  # kullanıcı bekliyor: arka plan taramalarının önüne geçer
     try:
         return {'items': asyncio.run(akademik_yok.search_people(q[:120]))}
     except Exception as exc:  # noqa: BLE001
@@ -959,6 +960,8 @@ akademik_asf.bind(
 # ------------------------------------------------------------------ YÖK kurum dizini (Üniversiteler → akademisyen seç)
 async def _yok_university(name: str):
     unis = await akademik_yok.university_list()
+    if not unis:
+        raise RuntimeError('YÖK üniversite listesi boş geldi')
     u = akademik_yok.match_university(unis, [name]) or akademik_yok.match_university(
         [x | {'name': x['raw']} for x in unis], [name])
     return await akademik_yok.university_detail(u['id']) if u else None
@@ -974,11 +977,14 @@ def yok_university(name: str = ''):
         raise HTTPException(502, f'YÖK kurum dizini okunamadı ({type(exc).__name__}).') from exc
     if not out:
         raise HTTPException(404, "Üniversite YÖK kurum dizininde eşleşmedi; ad ile arayın.")
+    if not out['items'] and out.get('yok_error'):
+        raise HTTPException(502, "YÖK Akademik'e şu an ulaşılamıyor; fakülte listesi alınamadı.")
     return out
 
 
 @app.get('/api/yok/faculty')
 def yok_faculty(uid: str = '', faculty: str = ''):
+    akademik_yok.URGENT.set(True)
     try:
         out = asyncio.run(akademik_yok.faculty_detail(uid[:160], faculty[:300]))
     except Exception as exc:  # noqa: BLE001

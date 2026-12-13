@@ -16,6 +16,7 @@ from .dedup import resolve
 from .discover import Profile, locate, registrable
 from .sources import crossref_works, openalex_by_doi, openalex_works, orcid_works, scholar_works, yok_works
 from .text import detect_title, fold
+from .yok_rate import URGENT
 
 PROFILES = ROOT / "profiles"
 SITE_TIMEOUT = 60
@@ -42,6 +43,8 @@ async def run(job: dict, data: dict) -> None:
     """job["events"]'e adım kayıtları, bitince job["result"]'a profil yazar."""
     async def log(step: str, status: str, message: str):
         job["events"].append({"step": step, "status": status, "message": message, "t": round(time.time() - job["started"], 1)})
+
+    URGENT.set(True)  # kullanıcının beklediği iş: YÖK isteklerinde arka plan taramalarının önüne geçer
 
     try:
         name = re.sub(r"^[\s\"“”'‘’]+|[\s\"“”'‘’]+$", "", data["name"])
