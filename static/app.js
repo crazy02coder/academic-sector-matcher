@@ -1155,7 +1155,7 @@
   function matchSide() {
     $('#side').innerHTML = `<div class="side-head"><span class="step">01</span><h2>Metni yapıştır</h2></div>
       <div class="mx-mode"><button type="button" data-mx="problem">Sorun</button><button type="button" data-mx="call">Çağrı</button></div>
-      <div id="mx-calls-box" hidden><p class="hint" style="margin:0 0 6px">Güncel çağrılar — birini seçin ya da kendi metninizi yapıştırın:</p><div class="mx-mode mx-src"><button type="button" data-src="" class="on">Tümü</button><button type="button" data-src="TÜBİTAK">TÜBİTAK</button><button type="button" data-src="Horizon Europe">Horizon</button></div><div id="mx-calls" class="list mx-calls">${skeleton(2)}</div></div>
+      <div id="mx-calls-box" hidden><p class="hint" style="margin:0 0 6px">Güncel çağrılar — birini seçin ya da kendi metninizi yapıştırın:</p><div class="mx-mode mx-src"><button type="button" data-src="" class="on">Tümü</button><button type="button" data-src="HAMLE">HAMLE</button><button type="button" data-src="TÜBİTAK">TÜBİTAK</button><button type="button" data-src="Horizon Europe">Horizon</button></div><div id="mx-calls" class="list mx-calls">${skeleton(2)}</div></div>
       <textarea id="mx-text" class="mx-text" maxlength="20000" rows="9"></textarea>
       <div class="mx-row"><small class="muted" id="mx-count"></small><button type="button" class="primary" id="mx-extract">Terimleri çıkar</button></div>
       <div class="side-head"><span class="step">02</span><h2>Terimler</h2></div>
@@ -1182,12 +1182,14 @@
       try {
         const d = await api('/api/match/calls');
         if (!box.isConnected) return;
+        if (d.note) toast('warn', 'Çağrılar', d.note);
         box.innerHTML = d.items.length ? d.items.map((c, i) => `<button type="button" class="row ${MX.call?.id === c.id ? 'sel' : ''}" data-i="${i}" data-source="${esc(c.source)}"><span class="mx-call-ic ${c.source === 'Horizon Europe' ? 'eu' : ''}">${c.source === 'Horizon Europe' ? '★' : '◎'}</span><span><strong>${esc(c.title)}</strong><small class="muted">${esc([c.source, c.code, c.date].filter(Boolean).join(' · '))}</small></span></button>`).join('') : '<p class="muted pad">Şu an akışta çağrı duyurusu yok.</p>';
         $$('.mx-src button').forEach(b => b.onclick = () => { $$('.mx-src button').forEach(x => x.classList.toggle('on', x === b)); $$('.row', box).forEach(r => { r.hidden = !!b.dataset.src && r.dataset.source !== b.dataset.src; }); });
         $$('.row', box).forEach(b => b.onclick = () => {
           const c = d.items[b.dataset.i]; MX.call = {id: c.id, title: c.title, url: c.url, source: c.source};
           $$('.row', box).forEach(x => x.classList.toggle('sel', x === b));
-          text.value = MX.text = c.text; drawCount(); extract();
+          text.value = MX.text = c.text; drawCount();
+          if (c.terms) { MX.terms = [...c.terms]; drawTerms(); } else extract();
         });
       } catch (err) { delete box.dataset.loaded; box.innerHTML = `<p class="muted pad">${esc(err.message)}</p>`; }
     }

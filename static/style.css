@@ -388,7 +388,7 @@ body[data-mode="match"] .score{pointer-events:none}body[data-mode="match"] .scor
 .mx-pair-side span{display:grid;min-width:0}.mx-pair-side strong{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mx-pair-side small{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mx-pair-mid{display:flex;align-items:center;gap:8px}.mx-pair-mid .chip{margin:0}.mx-pair-mid i{width:28px;height:2px;background:linear-gradient(90deg,var(--teal),transparent);border-radius:2px}.mx-pair-mid i:last-child{transform:scaleX(-1)}
 @media (max-width:900px){.mx-pair{grid-template-columns:1fr}.mx-pair-side.right{justify-content:flex-start;text-align:left;flex-direction:row-reverse}}
-.mx-src{grid-template-columns:repeat(3,1fr);margin-bottom:6px}.mx-src button{height:28px;font-size:12px}
+.mx-src{grid-template-columns:repeat(4,1fr);margin-bottom:6px}.mx-src button{height:28px;font-size:12px}
 .mx-call-ic.eu{background:#fff7d6;color:#b7791f}
 .mx-arms{position:absolute;inset:0;width:100%;pointer-events:none;overflow:visible;z-index:2}
 .mx-arms path{fill:none;stroke:var(--teal);stroke-width:2;stroke-linecap:round;opacity:.55;stroke-dasharray:6 6;animation:mxArm 1.2s linear infinite}

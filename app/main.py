@@ -671,10 +671,11 @@ class MatchRequest(BaseModel):
 
 @app.get('/api/match/calls')
 def match_calls():
+    hamle = akademik_match.hamle_calls()
     try:
-        return {'items': asyncio.run(akademik_match.calls())}
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(502, f'TÜBİTAK duyuruları okunamadı ({type(exc).__name__}).') from exc
+        return {'items': hamle + asyncio.run(akademik_match.calls())}
+    except Exception as exc:  # noqa: BLE001 — akış okunamazsa HAMLE çağrıları yine listelenir
+        return {'items': hamle, 'note': f'TÜBİTAK duyuruları okunamadı ({type(exc).__name__}).'}
 
 
 @app.post('/api/match/terms')

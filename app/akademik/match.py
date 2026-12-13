@@ -9,6 +9,7 @@ import json
 import re
 import time
 from collections import Counter
+from pathlib import Path
 import httpx
 from . import firm_academics, pipeline
 from .config import USER_AGENT
@@ -177,6 +178,22 @@ async def calls() -> list[dict]:
     except (httpx.HTTPError, ValueError, KeyError):
         pass  # AB portalı yanıt vermezse TÜBİTAK çağrıları yine listelenir
     _CALLS.update(at=time.time(), items=out)
+    return out
+
+
+HAMLE_FILE = Path(__file__).resolve().parents[2] / "data" / "hamle.json"
+
+
+def hamle_calls() -> list[dict]:
+    """Teknoloji Hamlesi (HAMLE) çağrıları, teknoloji alanına göre (data/hamle.json; Bakanlığın duyuru ve ürün listelerinden)."""
+    today = time.strftime("%Y-%m-%d")
+    day = lambda s: ".".join(reversed(s.split("-")))  # noqa: E731
+    out = []
+    for c in json.loads(HAMLE_FILE.read_text(encoding="utf-8")):
+        on, kesin = c["on_basvuru"], c["kesin_basvuru"]
+        date = (f"ön başvuru son gün {day(on)}" if today <= on else
+                f"yeni başvuruya kapalı, kesin başvuru {day(kesin)}" if today <= kesin else f"başvuru kapandı ({day(kesin)})")
+        out.append({"id": c["id"], "title": c["title"], "url": c["url"], "date": date, "source": "HAMLE", "terms": c["terms"], "text": c["text"]})
     return out
 
 
