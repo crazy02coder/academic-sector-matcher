@@ -406,7 +406,7 @@ async def _dept_people(uni_names: list[str], keys: list[str]) -> tuple[list[dict
             continue
         facs = [(fac, akademik_yok.staff_cached(d['raw'], fac['raw'])) for fac in d['items']]
         facs.sort(key=lambda x: -_fac_rank(x[0]['raw'], keys, x[1]))
-        new = left = 0
+        new = left = miss = 0
         for fac, cached in facs:
             if not cached:
                 if _fac_rank(fac['raw'], keys, False) < 0:
@@ -419,7 +419,10 @@ async def _dept_people(uni_names: list[str], keys: list[str]) -> tuple[list[dict
                 fd = await akademik_yok.faculty_detail(d['id'], fac['raw'])
             except Exception:  # noqa: BLE001
                 fd = None
-            if fd is None and not cached:
+            miss = miss + 1 if fd is None and not cached else 0
+            if miss == 1:
+                continue  # kadrosu boş birim olabilir: tek birim yüzünden tarama durmaz
+            if miss:
                 notes.append(f'{d["name"]}: YÖK kadrosu şu an okunamadı; bölüm eşleşmesi eksik olabilir.')
                 break  # YÖK yanıt vermiyor: üst üste istek atılmaz
             for p in (fd or {}).get('people') or []:
