@@ -1,6 +1,7 @@
 """Browsable lists of firms and universities, and the numbers of the home page."""
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections import Counter
@@ -46,26 +47,29 @@ def firms(q: str = "", cities: str = "", sectors: str = "", sources: str = "", p
                        "sources": [{"name": k, "label": SOURCE_LABELS[k], "count": facets["sources"][k]} for k in SOURCE_LABELS if facets["sources"][k]]}}
 
 
-VOLUMES = ROOT / "uni-volumes.json"
+VOLUMES = ROOT / "uni-volumes-2.json"
 
 
 async def volumes() -> dict[str, int]:
-    """Publications of every Turkish university in the last eight years: one grouped OpenAlex request, kept for a month."""
+    """Publications of every Turkish university in the last eight years, from the yearly counts of its own OpenAlex record;
+    small universities count the same way as large ones. Kept for a month."""
     try:
         if VOLUMES.exists() and time.time() - VOLUMES.stat().st_mtime < 30 * 86400:
             return json.loads(VOLUMES.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         pass
+    by_oa, since = {v: k for k, v in (await universities._oa_map()).items()}, int(time.strftime("%Y")) - 8
+    ids, out = sorted(by_oa), {}
     try:
         async with httpx.AsyncClient(timeout=40, headers={"User-Agent": USER_AGENT}) as client:
-            r = await client.get("https://api.openalex.org/works", params={
-                "filter": f"institutions.country_code:TR,publication_year:>{int(time.strftime('%Y')) - 9}",
-                "group_by": "authorships.institutions.id", "per-page": 200, **OPENALEX_PARAMS})
-        groups = r.json().get("group_by") or [] if r.status_code == 200 else []
-    except (httpx.HTTPError, ValueError):
-        groups = []
-    counts = {fold(g.get("key_display_name") or ""): (g.get("count", 0), "") for g in groups}
-    out = {u["id"]: n for u in universities.all_universities() if (n := universities._uni_pubs(u, counts)[0])}
+            pages = await asyncio.gather(*(client.get("https://api.openalex.org/institutions", params={
+                "filter": f"openalex:{'|'.join(ids[i:i + 90])}", "select": "id,counts_by_year", "per-page": 90, **OPENALEX_PARAMS}) for i in range(0, len(ids), 90)))
+        for r in pages:
+            r.raise_for_status()
+            for x in r.json().get("results") or []:
+                out[by_oa[x["id"].rsplit("/", 1)[-1]]] = sum(y.get("works_count") or 0 for y in x.get("counts_by_year") or [] if y.get("year", 0) >= since)
+    except (httpx.HTTPError, ValueError, KeyError):
+        return out
     if out:
         VOLUMES.parent.mkdir(parents=True, exist_ok=True)
         VOLUMES.write_text(json.dumps(out), encoding="utf-8")

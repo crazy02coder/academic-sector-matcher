@@ -290,7 +290,9 @@ async def _uni_works(query: str, ids: dict[str, str], per: int = 6) -> dict[str,
 
 
 _OA_INST: dict[str, str] = {}
-OA_FILE = ROOT / "data" / "openalex-kurum.json"
+OA_FILE = ROOT / "data" / "openalex-kurumlar.json"
+OA_RENAMED = {"İstanbul Bilim Üniversitesi": "demiroglu-bilim-universitesi",
+              "Adana Science and Technology University": "adana-alparslan-turkes-bilim-ve-teknoloji-universitesi"}  # OpenAlex still lists the former names
 
 
 async def _oa_map() -> dict[str, str]:
@@ -309,11 +311,21 @@ async def _oa_map() -> dict[str, str]:
     try:
         async with httpx.AsyncClient(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
             pages = await asyncio.gather(*(client.get(f"{OPENALEX}/institutions", params={
-                "filter": "country_code:TR", "sort": "works_count:desc", "per-page": 200, "page": n, "select": "id,display_name", **OPENALEX_PARAMS}) for n in (1, 2, 3)))
-        for x in (x for r in pages if r.status_code == 200 for x in r.json().get("results") or []):
-            u = uni_of_name(x.get("display_name") or "")
-            if u and u["id"] not in found and "hosp" not in fold(x["display_name"]) and "hastane" not in fold(x["display_name"]):
-                found[u["id"]] = x["id"].rsplit("/", 1)[-1]
+                "filter": "country_code:TR", "sort": "works_count:desc", "per-page": 200, "page": n, "select": "id,display_name,display_name_alternatives", **OPENALEX_PARAMS}) for n in (1, 2, 3)))
+        rows = [x for r in pages if r.status_code == 200 for x in r.json().get("results") or []]
+        rows = [x for x in rows if x.get("display_name") and "hosp" not in fold(x["display_name"]) and "hastane" not in fold(x["display_name"])]
+        plain = lambda t: re.sub(r"^tc|[^a-z0-9]", "", fold(t))  # noqa: E731
+        ours, used = {plain(u["name"]): u["id"] for u in all_universities()} | {plain(k): v for k, v in OA_RENAMED.items()}, set()
+        names = lambda x: [x["display_name"], *(x.get("display_name_alternatives") or [])]  # noqa: E731
+        # the exact name first, then the English form of the main name, then the other names OpenAlex lists
+        for find in (lambda x: next((ours[plain(t)] for t in names(x) if plain(t) in ours), None),
+                     lambda x: (uni_of_name(x["display_name"]) or {}).get("id"),
+                     lambda x: next((m["id"] for t in names(x)[1:] if (m := uni_of_name(t))), None)):
+            for x in rows:
+                oid = x["id"].rsplit("/", 1)[-1]
+                if oid not in used and (uid := find(x)) and uid not in found:
+                    found[uid] = oid
+                    used.add(oid)
     except (httpx.HTTPError, ValueError):
         return _OA_INST
     if len(found) > 100:
