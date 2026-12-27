@@ -1,0 +1,628 @@
+{
+ "checked": "2026-12-27",
+ "programs": [
+  {
+   "id": "2209-b",
+   "code": "2209-B",
+   "title": "Üniversite Öğrencileri Sanayiye Yönelik Araştırma Projeleri Desteği",
+   "for": "student",
+   "url": "https://tubitak.gov.tr/tr/burslar/lisans-onlisans/destek-programlari/2209-b-universite-ogrencileri-sanayiye-yonelik-arastirma-projeleri-destegi-programi",
+   "who": "Ön lisans ve lisans öğrencisi (yürütücü ve en fazla 4 ortak), akademik danışman ve projenin yapılacağı sanayi kuruluşu",
+   "support": "En fazla 16.000 TL, en çok 12 ay (2026 çağrısı)",
+   "firm": "Firma Ar-Ge ya da tasarım merkezli, teknoparkta, OSB'de olmalı ya da TÜBİTAK destekli en az bir projeyi bitirmiş olmalı",
+   "year": 2026,
+   "close": "2026-11-23",
+   "again": "Son iki yıl ekimde açıldı"
+  },
+  {
+   "id": "2209-a",
+   "code": "2209-A",
+   "title": "Üniversite Öğrencileri Araştırma Projeleri Destekleme Programı",
+   "for": "student",
+   "url": "https://tubitak.gov.tr/tr/burslar/lisans-onlisans/destek-programlari/2209-universite-ogrencileri-arastirma-projeleri-destekleme-programi",
+   "who": "Öğrenci (yürütücü ve en fazla 4 ortak) ve akademik danışman",
+   "support": "En fazla 12.000 TL, en çok 12 ay (2026 çağrısı)",
+   "year": 2026,
+   "close": "2026-11-23",
+   "again": "2026 çağrısı ekimde açılmıştı"
+  },
+  {
+   "id": "1505",
+   "code": "1505",
+   "title": "Üniversite-Sanayi İşbirliği Destek Programı",
+   "for": "joint",
+   "url": "https://tubitak.gov.tr/tr/destekler/sanayi/ulusal-destek-programlari/1505-universite-sanayi-isbirligi-destek-programi",
+   "who": "Firma (KOBİ ya da büyük ölçekli sermaye şirketi) ve üniversite birlikte başvurur",
+   "support": "Projeyi TÜBİTAK ve firma birlikte finanse eder",
+   "always": true
+  },
+  {
+   "id": "1501",
+   "code": "1501",
+   "title": "Sanayi Ar-Ge Destek Programı",
+   "for": "firm",
+   "url": "https://tubitak.gov.tr/tr/destekler/sanayi/ulusal-destek-programlari/1501-tubitak-sanayi-ar-ge-projeleri-destekleme-programi",
+   "who": "KOBİ ölçeğindeki sermaye şirketleri",
+   "support": "İlk 5 projede %75, sonrasında %60; proje başına en fazla 20 milyon TL (2026 2. çağrısı)",
+   "year": 2026,
+   "close": "2026-10-26",
+   "again": "Her yıl ocak ve temmuzda açılır"
+  },
+  {
+   "id": "1507",
+   "code": "1507",
+   "title": "KOBİ Ar-Ge Başlangıç Destek Programı",
+   "for": "firm",
+   "url": "https://tubitak.gov.tr/tr/duyuru/1501-sanayi-ar-ge-destek-programi-ve-1507-kobi-ar-ge-baslangic-destek-programi-2026-yili-2-cagrilari-acildi",
+   "who": "KOBİ ölçeğindeki kuruluşlar",
+   "support": "",
+   "year": 2026,
+   "close": "2026-11-25",
+   "again": "Her yıl ocak ve temmuzda açılır"
+  },
+  {
+   "id": "1707",
+   "code": "1707",
+   "title": "Siparişe Dayalı Ar-Ge Projeleri için KOBİ Destekleme Programı",
+   "for": "firm",
+   "url": "https://tubitak.gov.tr/tr/duyuru/1507-kobi-ar-ge-baslangic-destek-programi-ve-1707-siparise-dayali-ar-ge-projeleri-icin-kobi-destekleme-programi-2026-yili-cagrilarinin-suresi-uzatildi",
+   "who": "Sipariş veren kuruluş ve tedarikçi KOBİ",
+   "support": "",
+   "year": 2026,
+   "close": "2026-11-27",
+   "again": "2026'da birden çok çağrı açıldı"
+  }
+ ],
+ "contests": [
+  {
+   "id": "tkf-1",
+   "title": "Uluslararası Elektrikli Araç Yarışları",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "elektrikli araç",
+    "elektrik motoru",
+    "mıknatıslı motor",
+    "batarya",
+    "batarya yönetim sistemi",
+    "motor sürücü",
+    "güç elektroniği",
+    "enerji verimliliği",
+    "hidrojen yakıt pili",
+    "araç tasarımı"
+   ],
+   "last": 2026,
+   "finalists": 45
+  },
+  {
+   "id": "tkf-2",
+   "title": "Hyperloop Geliştirme Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "manyetik levitasyon",
+    "elektromanyetik",
+    "mıknatıs",
+    "lineer motor",
+    "vakum",
+    "raylı sistem",
+    "yüksek hızlı ulaşım"
+   ],
+   "last": 2026,
+   "finalists": 12
+  },
+  {
+   "id": "tkf-3",
+   "title": "Robotaksi-Binek Otonom Araç Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "otonom araç",
+    "görüntü işleme",
+    "lidar",
+    "yol planlama",
+    "sensör füzyonu",
+    "derin öğrenme"
+   ],
+   "last": 2026,
+   "finalists": 46
+  },
+  {
+   "id": "tkf-4",
+   "title": "Sanayide Robotik Uygulamalar Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "robotik",
+    "endüstriyel robot",
+    "otomasyon",
+    "mobil robot",
+    "robot kol",
+    "üretim",
+    "akıllı fabrika"
+   ],
+   "last": 2026,
+   "finalists": 27
+  },
+  {
+   "id": "tkf-5",
+   "title": "Çip Tasarım Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "çip tasarımı",
+    "mikroelektronik",
+    "yarı iletken",
+    "entegre devre",
+    "sayısal tasarım",
+    "analog tasarım",
+    "işlemci"
+   ],
+   "last": 2026,
+   "finalists": 33
+  },
+  {
+   "id": "tkf-6",
+   "title": "Elektronik Harp Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "elektronik harp",
+    "radar",
+    "sinyal işleme",
+    "RF",
+    "yazılım tabanlı radyo",
+    "anten"
+   ],
+   "last": 2026,
+   "finalists": 21
+  },
+  {
+   "id": "tkf-7",
+   "title": "Hareketli Uydu Terminali Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "uydu haberleşmesi",
+    "anten",
+    "terminal",
+    "takip sistemi",
+    "haberleşme"
+   ],
+   "last": 2026,
+   "finalists": 16
+  },
+  {
+   "id": "tkf-8",
+   "title": "Çelikkubbe Hava Savunma Sistemleri Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "hava savunma",
+    "hedef takibi",
+    "görüntü işleme",
+    "taret",
+    "savunma"
+   ],
+   "last": 2026,
+   "finalists": 20
+  },
+  {
+   "id": "tkf-9",
+   "title": "Jet Motor Tasarım Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "jet motoru",
+    "gaz türbini",
+    "türbin",
+    "yanma",
+    "kompresör",
+    "aerodinamik",
+    "ısı transferi"
+   ],
+   "last": 2026,
+   "finalists": 10
+  },
+  {
+   "id": "tkf-10",
+   "title": "Roket Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "roket",
+    "aviyonik",
+    "kompozit",
+    "aerodinamik",
+    "yapısal analiz",
+    "uçuş kontrol"
+   ],
+   "last": 2026,
+   "finalists": 51
+  },
+  {
+   "id": "tkf-11",
+   "title": "Dikey İnişli Roket Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "roket",
+    "itki kontrolü",
+    "uçuş kontrol",
+    "iniş sistemi",
+    "aviyonik"
+   ],
+   "last": 2026,
+   "finalists": 15
+  },
+  {
+   "id": "tkf-12",
+   "title": "Model Uydu Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "uydu",
+    "aviyonik",
+    "telemetri",
+    "gömülü sistem",
+    "haberleşme"
+   ],
+   "last": 2026,
+   "finalists": 15
+  },
+  {
+   "id": "tkf-13",
+   "title": "Savaşan İHA Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "insansız hava aracı",
+    "otonom uçuş",
+    "hedef takibi",
+    "görüntü işleme",
+    "uçuş kontrol"
+   ],
+   "last": 2026,
+   "finalists": 42
+  },
+  {
+   "id": "tkf-14",
+   "title": "Sürü İHA Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "insansız hava aracı",
+    "sürü zekası",
+    "sürü robotik",
+    "otonom uçuş",
+    "haberleşme"
+   ],
+   "last": 2026,
+   "finalists": 19
+  },
+  {
+   "id": "tkf-15",
+   "title": "Uluslararası İnsansız Hava Aracı Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "insansız hava aracı",
+    "drone",
+    "aerodinamik",
+    "otonom uçuş",
+    "görüntü işleme",
+    "kompozit"
+   ],
+   "last": 2026,
+   "finalists": 58
+  },
+  {
+   "id": "tkf-16",
+   "title": "FPV Drone İzleme (Tracking) Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "drone",
+    "hedef takibi",
+    "görüntü işleme",
+    "nesne tespiti"
+   ],
+   "last": 2026,
+   "finalists": 20
+  },
+  {
+   "id": "tkf-17",
+   "title": "İnsansız Kara Aracı Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "insansız kara aracı",
+    "mobil robot",
+    "otonom araç",
+    "robotik",
+    "arazi aracı"
+   ],
+   "last": 2026,
+   "finalists": 30
+  },
+  {
+   "id": "tkf-18",
+   "title": "İnsansız Deniz Aracı Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/insansiz-deniz-araci-yarismasi-2/",
+   "terms": [
+    "insansız deniz aracı",
+    "gemi",
+    "deniz teknolojisi",
+    "otonom seyir",
+    "su üstü aracı",
+    "gemi inşaatı"
+   ],
+   "last": 2026,
+   "finalists": 38,
+   "close": "2027-01-10",
+   "notice": "https://www.teknofest.org/tr/duyurular/teknofest-mavi-vatan-2027-basvurulari-basladi/"
+  },
+  {
+   "id": "tkf-19",
+   "title": "İnsansız Su Altı Sistemleri Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/insansiz-su-alti-sistemleri-yarismasi-2/",
+   "terms": [
+    "insansız su altı aracı",
+    "su altı robotu",
+    "sonar",
+    "deniz teknolojisi",
+    "sızdırmazlık"
+   ],
+   "last": 2026,
+   "finalists": 22,
+   "close": "2027-01-10",
+   "notice": "https://www.teknofest.org/tr/duyurular/teknofest-mavi-vatan-2027-basvurulari-basladi/"
+  },
+  {
+   "id": "tkf-20",
+   "title": "Su Altı Roket Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/su-alti-roket-yarismasi-2/",
+   "terms": [
+    "su altı",
+    "roket",
+    "hidrodinamik",
+    "deniz teknolojisi",
+    "itki"
+   ],
+   "last": 2026,
+   "finalists": 16,
+   "close": "2027-01-10",
+   "notice": "https://www.teknofest.org/tr/duyurular/teknofest-mavi-vatan-2027-basvurulari-basladi/"
+  },
+  {
+   "id": "tkf-21",
+   "title": "İleri Otonom Sistemler Tasarım ve Operasyon Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "otonom sistem",
+    "robotik",
+    "yapay zeka",
+    "kontrol sistemi"
+   ],
+   "last": 2026,
+   "finalists": 29
+  },
+  {
+   "id": "tkf-22",
+   "title": "Havacılıkta Yapay Zeka Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "yapay zeka",
+    "görüntü işleme",
+    "nesne tespiti",
+    "havacılık",
+    "derin öğrenme"
+   ],
+   "last": 2026,
+   "finalists": 33
+  },
+  {
+   "id": "tkf-23",
+   "title": "Sağlıkta Yapay Zeka Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "yapay zeka",
+    "tıbbi görüntüleme",
+    "sağlık",
+    "derin öğrenme",
+    "radyoloji"
+   ],
+   "last": 2026,
+   "finalists": 36
+  },
+  {
+   "id": "tkf-24",
+   "title": "Onkolojide 3T Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "kanser",
+    "onkoloji",
+    "tanı",
+    "tedavi",
+    "tıbbi cihaz",
+    "ilaç"
+   ],
+   "last": 2026,
+   "finalists": 29
+  },
+  {
+   "id": "tkf-25",
+   "title": "Biyoteknoloji İnovasyon Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "biyoteknoloji",
+    "biyomalzeme",
+    "genetik",
+    "enzim",
+    "moleküler biyoloji",
+    "ilaç",
+    "biyosensör"
+   ],
+   "last": 2026,
+   "finalists": 54
+  },
+  {
+   "id": "tkf-26",
+   "title": "Yapay Zeka Dil Ajanları Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "doğal dil işleme",
+    "büyük dil modeli",
+    "yapay zeka",
+    "sohbet robotu"
+   ],
+   "last": 2026,
+   "finalists": 45
+  },
+  {
+   "id": "tkf-27",
+   "title": "Kuantum Teknolojileri Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "kuantum",
+    "kuantum hesaplama",
+    "kuantum haberleşme",
+    "fotonik"
+   ],
+   "last": 2026,
+   "finalists": 18
+  },
+  {
+   "id": "tkf-28",
+   "title": "Nükleer Enerji Teknolojileri Tasarım Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "nükleer enerji",
+    "reaktör",
+    "radyasyon",
+    "enerji"
+   ],
+   "last": 2026,
+   "finalists": 42
+  },
+  {
+   "id": "tkf-29",
+   "title": "Maden Teknolojileri Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "madencilik",
+    "maden",
+    "cevher zenginleştirme",
+    "iş güvenliği",
+    "nadir toprak elementleri"
+   ],
+   "last": 2026,
+   "finalists": 25
+  },
+  {
+   "id": "tkf-30",
+   "title": "Sıfır Atık & Döngüsel Ekonomi Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "atık yönetimi",
+    "geri dönüşüm",
+    "döngüsel ekonomi",
+    "sürdürülebilirlik",
+    "geri kazanım"
+   ],
+   "last": 2026,
+   "finalists": 20
+  },
+  {
+   "id": "tkf-31",
+   "title": "Tarım Teknolojileri Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "tarım teknolojisi",
+    "akıllı tarım",
+    "sulama",
+    "tarım makinesi",
+    "gıda",
+    "bitki hastalığı"
+   ],
+   "last": 2026,
+   "finalists": 18
+  },
+  {
+   "id": "tkf-32",
+   "title": "Blokzincir Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "blokzincir",
+    "akıllı sözleşme",
+    "siber güvenlik",
+    "kriptografi"
+   ],
+   "last": 2026,
+   "finalists": 30
+  },
+  {
+   "id": "tkf-33",
+   "title": "Finansal Teknolojiler Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "finansal teknoloji",
+    "ödeme sistemleri",
+    "bankacılık",
+    "finans"
+   ],
+   "last": 2026,
+   "finalists": 31
+  },
+  {
+   "id": "tkf-34",
+   "title": "E-Ticaret Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "e-ticaret",
+    "öneri sistemi",
+    "veri madenciliği",
+    "makine öğrenmesi"
+   ],
+   "last": 2026,
+   "finalists": 10
+  },
+  {
+   "id": "tkf-35",
+   "title": "Yapay Zeka Destekli Havayolu Optimizasyonu Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "optimizasyon",
+    "havayolu",
+    "çizelgeleme",
+    "yöneylem araştırması"
+   ],
+   "last": 2026,
+   "finalists": 10
+  },
+  {
+   "id": "tkf-36",
+   "title": "Yapay Zeka Destekli Lojistik Anahat Optimizasyonu Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "lojistik",
+    "optimizasyon",
+    "rotalama",
+    "tedarik zinciri",
+    "yöneylem araştırması"
+   ],
+   "last": 2026,
+   "finalists": 10
+  },
+  {
+   "id": "tkf-37",
+   "title": "5G & Yapay Zeka ile Akıllı Yol Güvenliği Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "5G",
+    "akıllı ulaşım",
+    "trafik güvenliği",
+    "nesnelerin interneti",
+    "yapay zeka"
+   ],
+   "last": 2026,
+   "finalists": 20
+  },
+  {
+   "id": "tkf-38",
+   "title": "Bağımlılıklarla Mücadelede Teknolojik Uygulamalar Yarışması",
+   "url": "https://www.teknofest.org/tr/yarismalar/",
+   "terms": [
+    "bağımlılık",
+    "psikoloji",
+    "mobil uygulama",
+    "halk sağlığı"
+   ],
+   "last": 2026,
+   "finalists": 15
+  }
+ ]
+}

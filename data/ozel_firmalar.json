@@ -134,6 +134,35 @@
         }
       ],
       "added": "2026-12-07"
+    },
+    {
+      "name": "ASELSAN",
+      "city": "",
+      "website": "https://www.aselsan.com/tr",
+      "linkedin": "https://www.linkedin.com/company/aselsan/",
+      "logo": "",
+      "sector": "Savunma Sanayi",
+      "text": "ASELSAN, savunma sanayiinde ileri teknoloji çözümleri üreten Türkiye'nin en büyük savunma elektroniği şirketidir. ASELSAN Elektronik Sanayi ya da kısaca ASELSAN, 1975 yılında Türk Silahlı Kuvvetlerini Güçlendirme Vakfı tarafından Türk Silahlı Kuvvetlerinin askerî haberleşme ihtiyaçlarının karşılanması amacıyla kurulan Ankara merkezli savunma sanayisi şirketi. UZUN MENZİLLİ BÖLGE HAVA VE FÜZE SAVUNMA SİSTEMİ Drone Mini/Mikro İnsansız Hava Araçları’nın elektronik komponent/sistemlerini etkisiz hale getiren, yönlendirilmiş enerji teknolojisine sahip sistem çözümü Çok Fonksiyonlu AESA Teknolojisine Sahip Alçak İrtifa Radar Sistemi İnsanlı/insansız hava-kara platformları için geliştirilmiş elektro-optik gimbal sistemi ÇOK MAKSATLI NOKTA HAVA VE FÜZE SAVUNMA SİSTEMİ Elektronik Destek ve Elektronik Taarruz Yetenekleri Olan Bir Elektronik Harp Sistemi’dir Teknolojilerimiz ile ilgili en güncel haberleri takip edebilirsiniz. ASELSAN TOLUN F’DEN TÜRKİYE’DE İLK “GERİYE ATIŞ” GLOBAL VİZYON, MİLLÎ SİSTEM, MİLLÎ MÜHİMMAT, TAM İSABET KANATLI GÜÇ, DİKEY VURUŞ: KGK 84 İLE TAM İSABET ASELSAN, ŞİLİ İLE İNSANSIZ DENİZ SİSTEMLERİNDE STRATEJİK İŞ BİRLİĞİNE İMZA ATTI ASELSAN’DAN GÖK VATAN’DA YENİ GÜÇ ÇARPANI: TOLUN L GÖREVE HAZIR ASELSAN’DAN DENİZLERDE GİDEREK ARTAN HAVA TEHDİTLERİNE KARŞI GÖKDENİZ ÇÖZÜMÜ ASELSAN’IN 51. KURULUŞ YIL DÖNÜMÜNDE EJDERHA’DAN DÜNYA REKORU Denizlerin derinliklerinden uzaya kadar kritik teknolojilerin yer aldığı her alanda özgün çözümler tasarlıyor, geliştiriyor ve üretiyoruz. Haberleşme sistemleriyle başlayan serüvenimiz; savunma teknolojileri, mikroelektronik, elekro-optik çözümler, insansız sistemler, radar ve elektronik harp teknolojileriyle devam etmiş, son olarak sivil alanda sağlık, güvenlik, ulaşım, akıllı sistemler ve enerji sektöründe geliştirdiğimiz çözümler ürün portföyümüze eklenmiştir. Bugün 500’den fazla ürünle paydaşlarımıza yüksek teknolojili çözümler sunuyoruz.",
+      "source_url": "https://www.aselsan.com/tr",
+      "sources": [
+        {
+          "label": "Resmî site",
+          "url": "https://www.aselsan.com/tr"
+        },
+        {
+          "label": "Vikipedi",
+          "url": "https://tr.wikipedia.org/wiki/ASELSAN"
+        },
+        {
+          "label": "Wikidata",
+          "url": "https://www.wikidata.org/wiki/Q297600"
+        },
+        {
+          "label": "LinkedIn şirket sayfası",
+          "url": "https://www.linkedin.com/company/aselsan/"
+        }
+      ],
+      "added": "2026-12-27"
     }
   ]
 }

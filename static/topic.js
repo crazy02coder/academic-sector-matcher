@@ -4,7 +4,7 @@
   const A = window.ASM, Sc = window.SCENES, {esc, $, $$, pic, logo, api, link, chips, empty, hold} = A;
   const n = x => Number(x || 0).toLocaleString('tr'), en = encodeURIComponent, T = {q: '', kind: 'firms'};
   const KINDS = [['firms', 'Firmalar', 'Doğrudan ve yakın alanda çalışanlar'], ['academics', 'Akademisyenler', 'Bu konuda yayını olan hocalar'], ['universities', 'Üniversiteler', 'Konunun güçlü olduğu üniversiteler'], ['team', 'Hazır ekip', 'Firma, hoca ve üniversite birlikte']];
-  const side = p => p.saved_id || /^[0-9a-f]{12}([0-9a-f]{12})?$/.test(p.id || '') ? {kind: 'academic', id: p.saved_id || p.id, name: p.name, institution: p.institution, photo: p.photo} : {kind: 'author', id: p.openalex || 'pat:' + p.name, name: p.name, institution: p.institution};
+  const side = p => p.saved_id || /^[0-9a-f]{12}([0-9a-f]{12})?$/.test(p.id || '') ? {kind: 'academic', id: p.saved_id || p.id, name: p.name, institution: p.institution, photo: p.photo} : {kind: 'author', id: p.openalex || 'pat:' + p.name, name: p.name, institution: p.institution, orcid: p.orcid, photo: p.photo};
   const works = (list, k = 2) => list?.length ? `<ul class="works">${list.slice(0, k).map(w => `<li>${link(w.url, w.title) || esc(w.title)} <span class="muted">${esc(w.year || '')}</span></li>`).join('')}</ul>` : '';
 
   A.screens.topic = (o = {}) => {
@@ -118,14 +118,15 @@
   /* ------------------------------------------------------------ open calls */
   A.callCards = (items, extra = () => '') => { const top = Math.max(.01, ...items.map(c => c.score)); return `<div class="calls">${items.map((c, i) => `<article style="--d:${i * 70}ms"><div><small>${esc([c.source, c.code].filter(Boolean).join(', '))}</small><h4>${link(c.url, c.title) || esc(c.title)}</h4><p class="muted">${esc(c.date || 'Tarih duyuruda yazmıyor')}</p><div class="chips">${chips(c.matched, 'hit')}</div>${extra(c)}</div><i class="fit" title="Listedeki en yakın çağrıya göre konu yakınlığı"><b style="--h:${(100 * c.score / top).toFixed(0)}%"></b></i></article>`).join('')}</div>`; };
   async function callsView(el, work, ok, set) {
-    el.innerHTML = '<header><h3>Bu konuya uyan açık çağrılar</h3><p>TÜBİTAK, HAMLE ve Horizon Europe duyuruları.</p></header><div class="calls-box"></div>'; const box = $('.calls-box', el);
+    el.innerHTML = '<header><h3>Bu konuya uyan açık çağrılar</h3><p>TÜBİTAK, HAMLE ve Horizon Europe duyuruları, TEKNOFEST yarışmaları ve 2209-A/B gibi her konuya açık programlar.</p></header><div class="calls-box"></div>'; const box = $('.calls-box', el);
     let near = false; new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { near = true; o.disconnect(); wake?.(); } }).observe(el); let wake;
     Sc.calls(box, 'Açık çağrılar okunuyor', 'Çağrı metinleri konuyla karşılaştırılıyor'); Sc.tell(box, ['Çağrı metinleri konuyla karşılaştırılıyor', 'Son başvuru tarihleri okunuyor', 'Uyan çağrılar ayrılıyor']);
     try {
       const x = await work; if (!ok()) return; set('calls', x.items.length);
       if (!near && !Sc.calm()) await new Promise(r => { wake = r; }); if (!ok()) return;
       await A.staged(Promise.resolve(x), box, 3400); if (!ok()) return;
-      box.innerHTML = x.items.length ? A.callCards(x.items, c => act(A.nextBtn({mode: 'topic', opts: {q: c.matched.slice(0, 3).join(', '), kind: 'team'}}, 'Bu çağrıya ekip kur', true))) : `<p class="hint">${n(x.checked)} açık çağrının içinde bu konu geçmiyor.</p>`;
+      box.innerHTML = x.items.length ? A.callCards(x.items, c => act(A.nextBtn({mode: 'topic', opts: {q: c.matched.slice(0, 3).join(', '), kind: 'team'}}, 'Bu çağrıya ekip kur', true))) : `<p class="hint">${n(x.checked)} açık çağrının metninde bu konu geçmiyor. Aşağıdaki yollar yine açık.</p>`;
+      box.insertAdjacentHTML('beforeend', A.programsHTML(x, T.q));
     } catch (err) { if (ok()) { set('calls', null); box.innerHTML = `<p class="hint">${esc(err.message)}</p>`; } }
   }
   const team = t => { const {firm: f, person: p, university: u} = t; return `<article class="team"><div class="team-row">
@@ -139,28 +140,24 @@
   const group = (title, rows) => rows.length ? `<section class="br-ev"><h3>${title} <b>${rows.length}</b></h3><ul class="plain">${rows.map(x => `<li><b>${esc(x.year || '')}</b><span>${link(x.url, x.title) || `<strong>${esc(x.title)}</strong>`}${x.detail ? `<em>${esc(x.detail)}</em>` : ''}</span></li>`).join('')}</ul></section>` : '';
   A.bridge = async (x, y) => {
     const [a, f] = x.kind === 'firm' || !x.kind ? [y, x] : [x, y], kind = a.kind;
-    if (String(a.id).startsWith('pat:')) { A.measure({kind, id: a.id, name: a.name, institution: a.institution}, {kind: 'firm', id: f.id, name: f.name}, null, null, {kind: 'firm', ...f}); return; }
+    if (String(a.id).startsWith('pat:')) { A.measure({kind, id: a.id, name: a.name, institution: a.institution, orcid: a.orcid, photo: a.photo}, {kind: 'firm', id: f.id, name: f.name}, null, null, {kind: 'firm', ...f}); return; }
     const isUni = kind === 'university', body = {a: {kind, id: String(a.id), name: a.name || '', institution: a.institution || ''}, firm: f.id};
     A.openDrawer('Neden eşleşti?', `${a.name} ve ${f.name}`, '<div class="br"></div>'); const root = $('#drawer .br'), here = () => root.isConnected;
-    const head = (w, done) => `<div class="br-top">${Sc.bridge(done)}<div class="br-ends"><div>${pic(isUni ? 'university' : 'person', {name: a.name, photo: a.photo, logo: w ? isUni && w.a.logo : a.logo}, 'lg', isUni ? 'uni:' + a.id : kind === 'academic' ? 'person:' + a.id : '')}<strong>${esc(a.name)}</strong><small>${esc(isUni ? '' : w?.a.institution || a.institution || '')}</small></div><div>${pic('firm', {name: f.name, website: w?.firm.website || f.website, logo: w?.firm.logo || f.logo}, 'lg', 'firm:' + f.id)}<strong>${esc(f.name)}</strong></div></div></div>`;
+    const head = (w, done) => `<div class="br-top">${Sc.bridge(done)}<div class="br-ends"><div>${pic(isUni ? 'university' : 'person', {name: a.name, id: isUni ? a.id : '', photo: a.photo, orcid: a.orcid, institution: w?.a.institution || a.institution, logo: w ? isUni && w.a.logo : a.logo}, 'lg', isUni ? 'uni:' + a.id : kind === 'academic' ? 'person:' + a.id : '')}<strong>${esc(a.name)}</strong><small>${esc(isUni ? '' : w?.a.institution || a.institution || '')}</small></div><div>${pic('firm', {name: f.name, website: w?.firm.website || f.website, logo: w?.firm.logo || f.logo}, 'lg', 'firm:' + f.id)}<strong>${esc(f.name)}</strong></div></div></div>`;
     root.innerHTML = head(null, false) + '<p class="br-state" role="status">Ortak yayın, patent ve projeler aranıyor</p>';
     let w; try { w = await api('/api/bridge/why', body); } catch (err) { if (here()) root.innerHTML = head(null, true) + empty('!', 'Kanıtlar okunamadı', esc(err.message)); return; }
     if (!here()) return;
     const none = !w.publications.length && !w.patents.length && !w.projects.length && !w.themes.length;
     root.innerHTML = head(w, true) + `<p class="br-state done">${esc(w.strength)}</p><div class="br-ai" id="br-ai"></div>${group('Ortak yayınlar', w.publications)}${group('Ortak patentler', w.patents)}${group('Ortak projeler', w.projects)}
       ${w.themes.length ? `<section class="br-ev"><h3>Aynı konular</h3>${w.themes.map(t => `<div class="br-theme"><strong>${esc(t.topic)}</strong><small>${t.count} çalışmasında geçiyor</small><ul class="plain">${t.items.map(z => `<li><b>${esc(z.year || '')}</b><span>${link(z.url, z.title) || esc(z.title)}</span></li>`).join('')}</ul>${t.firm ? `<blockquote><small>Firmanın tanıtımında</small>${esc(t.firm)}</blockquote>` : ''}</div>`).join('')}</section>` : ''}
-      ${none ? '<p class="muted">İki tarafın kayıtlarında ortak bir iz bulunamadı. Bu, birlikte çalışamayacakları anlamına gelmez; elimizdeki kayıtlarda kanıt yok demektir.</p>' : ''}<button type="button" class="btn" id="br-measure">Ayrıntılı benzerlik ölçümü</button>`;
-    $('#br-measure').onclick = () => { const s = {kind, id: a.id, name: a.name, institution: a.institution || ''}; A.closeDrawer(); A.measure(s, {kind: 'firm', id: f.id, name: f.name}, null, null, {kind: 'firm', name: f.name, website: w.firm.website, logo: w.firm.logo}); };
+      ${none ? '<p class="muted">İki tarafın kayıtlarında ortak bir iz bulunamadı. Bu, birlikte çalışamayacakları anlamına gelmez; elimizdeki kayıtlarda kanıt yok demektir.</p>' : ''}<button type="button" class="btn" id="br-measure">${A.measured({kind, id: a.id}, {kind: 'firm', id: f.id}) === undefined ? 'Ayrıntılı benzerlik ölçümü' : `Ayrıntılı ölçümü aç: ${A.measured({kind, id: a.id}, {kind: 'firm', id: f.id})}/100`}</button>`;
+    $('#br-measure').onclick = () => { const s = {kind, id: a.id, name: a.name, institution: a.institution || '', orcid: a.orcid, photo: a.photo, logo: isUni ? w.a.logo || a.logo : ''}; A.closeDrawer(); A.measure(s, {kind: 'firm', id: f.id, name: f.name}, null, null, {kind: 'firm', name: f.name, website: w.firm.website, logo: w.firm.logo}); };
     if (none) return;
     const ai = async refresh => {
       const box = $('#br-ai'); box.innerHTML = '<div class="br-wait"><i></i><i></i><i></i><span>Kanıtlardan yorum, proje fikri ve görüşme metni yazılıyor</span></div>';
       let d; try { d = await api('/api/bridge/draft', {...body, refresh}); } catch (err) { d = {engine: 'none', note: err.message}; } if (!here()) return;
       if (d.engine === 'none') { box.innerHTML = `<p class="near-note">${esc(d.note)}</p>`; return; }
-      const i = d.idea || {};
-      box.innerHTML = `<p class="br-com">${esc(d.comment)}</p><section class="br-idea"><h3>${esc(i.title)}</h3><dl><dt>Sorun</dt><dd>${esc(i.problem)}</dd><dt>Yaklaşım</dt><dd>${esc(i.approach)}</dd><dt>Akademik taraf</dt><dd>${esc(i.academic_role)}</dd><dt>Firma</dt><dd>${esc(i.firm_role)}</dd>${d.risk ? `<dt>Dikkat</dt><dd>${esc(d.risk)}</dd>` : ''}</dl>${(i.steps || []).length ? `<ol>${i.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}${(i.evidence || []).length ? `<p class="hint">Dayandığı kayıtlar: ${i.evidence.map(e => `${link(e.url, e.title) || esc(e.title)}${e.year ? ` (${esc(e.year)})` : ''}`).join('; ')}</p>` : ''}</section>
-        <section class="mail"><h3>İlk görüşme metni taslağı</h3><label>Konu<input id="ml-s" value="${esc(d.subject)}"></label><label>Metin<textarea id="ml-t" rows="10">${esc(d.message)}</textarea></label><div><button type="button" class="primary" id="ml-c">Metni kopyala</button><button type="button" class="btn" id="ml-r">Yeniden yaz</button></div></section><p class="hint">Yapay zekâ taslağıdır; göndermeden önce okuyun. Site kimseye ileti göndermez.</p>`;
-      $('#ml-c').onclick = async () => { try { await navigator.clipboard.writeText(`${$('#ml-s').value}\n\n${$('#ml-t').value}`); A.toast('success', 'Metin kopyalandı'); } catch { $('#ml-t').select(); A.toast('info', 'Kopyalanamadı', 'Metin seçildi; Cmd+C ile kopyalayın.'); } };
-      $('#ml-r').onclick = () => ai(true);
+      box.innerHTML = A.ideaHTML(d) + A.mailHTML(d); A.bindMail(() => ai(true));
     };
     ai(false);
   };

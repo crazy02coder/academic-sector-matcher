@@ -5,24 +5,9 @@
   const n = x => Number(x || 0).toLocaleString('tr');
   let DATA = null;
 
-  /* ------------------------------------------------------------ projection shared by both maps */
+  /* ------------------------------------------------------------ projection shared by the film and both maps */
   const KX = 1000 / 19.6, KY = KX * 1.287, px = lon => (lon - 25.5) * KX, py = lat => (42.35 - lat) * KY, MH = 6.75 * KY;
-  /** Province areas: the part of the outline that is nearest to each province centre. */
-  function areas() {
-    const C = Object.entries(A.TR_XY).map(([city, [lat, lon]]) => ({city, x: px(lon), y: py(lat)}));
-    C.forEach(c => {
-      let P = [[-20, -20], [1020, -20], [1020, MH + 20], [-20, MH + 20]];
-      C.forEach(o => {
-        if (o === c || !P.length) return;
-        const mx = (c.x + o.x) / 2, my = (c.y + o.y) / 2, nx = o.x - c.x, ny = o.y - c.y, side = p => (p[0] - mx) * nx + (p[1] - my) * ny, out = [];
-        P.forEach((p, i) => { const q = P[(i + 1) % P.length], a = side(p), b = side(q); if (a <= 0) out.push(p); if (a < 0 && b > 0 || a > 0 && b < 0) { const t = a / (a - b); out.push([mix(p[0], q[0], t), mix(p[1], q[1], t)]); } });
-        P = out;
-      });
-      c.d = 'M' + P.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z';
-    });
-    return C;
-  }
-  const outline = () => 'M' + A.GX_TR.map(([lon, lat]) => `${px(lon).toFixed(1)} ${py(lat).toFixed(1)}`).join('L') + 'Z';
+  A.proj = {px, py, MH};
 
   /* ------------------------------------------------------------ the film */
   const ACTS = [['İzler toplanır', 'Akademisyenin yayınları, projeleri ve patentleri açık kaynaklardan gelir.'], ['Konular ayıklanır', 'Metinden gerçekten ne üzerine çalıştığı çıkarılır.'],
@@ -96,32 +81,6 @@
     ['match', 'Çağrıya kim uyar?', 'Çağrı metnini ya da sorunu yapıştırın; uyan hoca ve firmalar yan yana gelsin.', (c, W, H, t) => { const q = t % 5; box(c, W * .08, H * .16, W * .26, H * .66, 6, 'rgba(223,232,255,.9)'); for (let i = 0; i < 6; i++) box(c, W * .11, H * .25 + i * H * .09, W * (.13 + (i * 7 % 5) * .015), 5, 2, i % 2 ? SAN : 'rgba(36,70,216,.3)'); for (let i = 0; i < 3; i++) { const p = ease((q - .6 - i * .5) / .7), y = H * (.27 + i * .23); if (!p) continue; line(c, W * .35, H * .48, mix(W * .35, W * .56, p), mix(H * .48, y, p), rgba(LINK, .8), 1.5); person(c, W * .61, y, 10, rgba('#a9bbff', p)); line(c, W * .67, y, mix(W * .67, W * .82, p), y, rgba(LINK, p), 3); box(c, W * .84, y - 10, 20, 20, 5, rgba(SAN, p)); } }],
   ];
 
-  /* ------------------------------------------------------------ map 1: provinces */
-  function provinceMap(host, d) {
-    const by = Object.fromEntries(d.cities.map(c => [c.city, c])), C = areas(); let key = 'firms', sel = null;
-    host.innerHTML = `<div class="pm-head"><div><h2>İl il firma ve üniversiteler</h2><p>Bir ile basın; oradaki firmaları, üniversiteleri ve kurduğu bağları görün.</p></div>
-      <div class="seg" role="group" aria-label="Haritada gösterilen"><button type="button" data-k="firms" class="on" aria-pressed="true">Firma</button><button type="button" data-k="universities" aria-pressed="false">Üniversite</button></div></div>
-      <div class="pm-body"><div class="pm-map"><svg viewBox="0 0 1000 ${MH.toFixed(0)}" role="group" aria-label="Türkiye il haritası"><defs><clipPath id="tr-clip"><path d="${outline()}"/></clipPath></defs><path class="pm-shadow" d="${outline()}" transform="translate(0 9)"/>
-        <g clip-path="url(#tr-clip)">${C.map(c => `<path class="pm-c" d="${c.d}" data-c="${esc(c.city)}" tabindex="0" role="button"/>`).join('')}</g><path class="pm-line" d="${outline()}"/><g class="pm-links"></g><g class="pm-names">${C.filter(c => (by[c.city]?.firms || 0) > 90).map(c => `<text x="${c.x.toFixed(0)}" y="${c.y.toFixed(0)}">${esc(c.city)}</text>`).join('')}</g></svg><div class="pm-tip" hidden></div>
-        <div class="pm-scale"><span>az</span><i></i><span>çok</span></div></div><aside class="pm-side" aria-live="polite"></aside></div><p class="hint">İl alanları il merkezlerine göre yaklaşık çizilmiştir, resmî idari sınır değildir.</p>`;
-    const max = k => Math.max(1, ...d.cities.map(c => c[k])), at = Object.fromEntries(C.map(c => [c.city, c])), tip = $('.pm-tip', host);
-    const paint = () => { const m = Math.log(1 + max(key)); $$('.pm-c', host).forEach(p => { const v = by[p.dataset.c]?.[key] || 0; p.style.setProperty('--v', v ? (.1 + .9 * Math.log(1 + v) / m).toFixed(3) : 0); p.setAttribute('aria-label', `${p.dataset.c}: ${n(by[p.dataset.c]?.firms)} firma, ${n(by[p.dataset.c]?.universities)} üniversite`); }); };
-    const side = () => {
-      const box2 = $('.pm-side', host), ties = sel ? d.links.filter(l => l.a === sel || l.b === sel).slice(0, 6).map(l => ({city: l.a === sel ? l.b : l.a, count: l.count})) : [];
-      $('.pm-links', host).innerHTML = sel ? ties.filter(t => at[t.city]).map(t => { const a = at[sel], b = at[t.city]; return `<path pathLength="1" d="M${a.x} ${a.y}Q${(a.x + b.x) / 2} ${(a.y + b.y) / 2 - Math.hypot(a.x - b.x, a.y - b.y) * .3} ${b.x} ${b.y}"/><circle cx="${b.x}" cy="${b.y}" r="4"/>`; }).join('') : '';
-      if (!sel) { const top = [...d.cities].sort((a, b) => b[key] - a[key]).slice(0, 8); box2.innerHTML = `<h3>${key === 'firms' ? 'En çok firma' : 'En çok üniversite'}</h3><ol class="pm-top">${top.map(c => `<li><button type="button" data-pick="${esc(c.city)}"><span>${esc(c.city)}</span><i style="--w:${(100 * c[key] / top[0][key]).toFixed(1)}%"></i><b>${n(c[key])}</b></button></li>`).join('')}</ol>`; }
-      else { const c = by[sel] || {firms: 0, universities: 0}; box2.innerHTML = `<h3>${esc(sel)}</h3><div class="pm-nums"><button type="button" data-open="firms"><b>${n(c.firms)}</b><span>firmayı aç</span></button><button type="button" data-open="unis"><b>${n(c.universities)}</b><span>üniversiteyi aç</span></button></div>
-        <h4>AB projelerinde birlikte çalıştığı iller</h4>${ties.length ? `<ul class="pm-ties">${ties.map(t => `<li><span>${esc(t.city)}</span><b>${n(t.count)}</b></li>`).join('')}</ul>` : '<p class="muted">Kayıtlı ortak proje yok.</p>'}<button type="button" class="link-btn" data-all>Bütün illere dön</button>`; }
-      $$('[data-pick]', box2).forEach(b => b.onclick = () => pick(b.dataset.pick)); const all = $('[data-all]', box2); if (all) all.onclick = () => pick(null);
-      $$('[data-open]', box2).forEach(b => b.onclick = () => A.setMode(b.dataset.open, {city: sel}));
-    };
-    const pick = c => { sel = c; $$('.pm-c', host).forEach(p => p.classList.toggle('on', p.dataset.c === sel)); side(); };
-    $$('.pm-c', host).forEach(p => { p.onclick = () => pick(sel === p.dataset.c ? null : p.dataset.c); p.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); p.onclick(); } };
-      p.onpointermove = e => { const b = $('.pm-map', host).getBoundingClientRect(), c = by[p.dataset.c]; tip.hidden = false; tip.innerHTML = `<b>${esc(p.dataset.c)}</b>${n(c?.firms)} firma, ${n(c?.universities)} üniversite`; tip.style.transform = `translate(${Math.min(e.clientX - b.left + 14, b.width - 190)}px,${e.clientY - b.top - 54}px)`; }; p.onpointerleave = () => { tip.hidden = true; }; });
-    $$('.seg button', host).forEach(b => b.onclick = () => { key = b.dataset.k; $$('.seg button', host).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); paint(); side(); });
-    paint(); side();
-  }
-
   /* ------------------------------------------------------------ map 2: real joint projects as light */
   function linkMap(host, d) {
     const at = c => A.TR_XY[c] && [px(A.TR_XY[c][1]), py(A.TR_XY[c][0])], L = d.links.filter(l => at(l.a) && at(l.b)).slice(0, 110), max = Math.max(1, ...L.map(l => l.count)), sum = {};
@@ -133,7 +92,7 @@
       A.TR_DOTS.forEach(([la, lo]) => dot(c, X(px(lo)), Y(py(la)), 1.1, 'rgba(130,155,230,.3)'));
       L.forEach((l, i) => { const a = at(l.a), b = at(l.b), hot = i === f, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2 - Math.hypot(a[0] - b[0], a[1] - b[1]) * .32, k = Math.sqrt(l.count / max); c.strokeStyle = hot ? rgba(SAN, .95) : rgba(AKA, .1 + k * .4); c.lineWidth = hot ? 2.6 : .7 + k * 1.8; c.beginPath(); c.moveTo(X(a[0]), Y(a[1])); c.quadraticCurveTo(X(mx), Y(my), X(b[0]), Y(b[1])); c.stroke();
         const q = (t * (.14 + (i % 5) * .02) + i * .173) % 1, u = 1 - q; dot(c, X(u * u * a[0] + 2 * u * q * mx + q * q * b[0]), Y(u * u * a[1] + 2 * u * q * my + q * q * b[1]), hot ? 3.4 : 1.7, hot ? '#fff' : rgba(LINK, .9)); });
-      c.font = '650 12px Inter,sans-serif'; c.textAlign = 'center'; Object.entries(sum).forEach(([city, v]) => { const p = at(city), r = 2.5 + 9 * Math.sqrt(v / big); dot(c, X(p[0]), Y(p[1]), r * 2, rgba(LINK, .12)); dot(c, X(p[0]), Y(p[1]), r, LINK); if (r > 5.2) { c.fillStyle = '#fff'; c.fillText(city, X(p[0]), Y(p[1]) - r - 6); } });
+      c.font = '650 12px Inter,sans-serif'; c.textAlign = 'center'; const placed = []; Object.entries(sum).sort((a, b) => b[1] - a[1]).forEach(([city, v]) => { const p = at(city), r = 2.5 + 9 * Math.sqrt(v / big); dot(c, X(p[0]), Y(p[1]), r * 2, rgba(LINK, .12)); dot(c, X(p[0]), Y(p[1]), r, LINK); const x = X(p[0]), y = Y(p[1]) - r - 6, w = c.measureText(city).width / 2 + 5; if (r > 4.2 && !placed.some(q => Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - y) < 17)) { placed.push([x, y, w]); c.fillStyle = '#fff'; c.fillText(city, x, y); } });
       if (f !== shown && L[f]) { shown = f; now.innerHTML = `<b>${esc(L[f].a)} ve ${esc(L[f].b)}</b> ${n(L[f].count)} ortak proje kaydı`; }
     });
   }
@@ -149,6 +108,6 @@
     try { DATA = DATA || await A.api('/api/home'); } catch (err) { if (A.live(my)) $('.pm', host).innerHTML = A.empty('!', 'Harita verisi okunamadı', esc(err.message)); return; }
     if (!A.live(my)) return;
     $('.h-nums', host).innerHTML = [[DATA.firms, 'firma'], [DATA.universities, 'üniversite'], [DATA.people, 'incelenmiş akademisyen'], [DATA.projects, 'AB projesi']].map(([v, l]) => `<div><b>${n(v)}</b><span>${l}</span></div>`).join('');
-    provinceMap($('.pm', host), DATA); if (DATA.links.length) linkMap($('.lm', host), DATA); else $('.lm', host).remove();
+    A.map3d($('.pm', host), DATA); if (DATA.links.length) linkMap($('.lm', host), DATA); else $('.lm', host).remove();
   };
 })();

@@ -40,24 +40,45 @@
     if (card) { card.click(); await sleep(1200); }
   };
 
+  const uniTab = (tab) => async () => {  // the example university, on the wanted tab
+    if (!$("#subject") || !/orta do/i.test($("#subject").textContent)) {
+      await mode("unis")();
+      const q = $("#un-q");
+      if (!q) return;
+      q.value = "orta doğu teknik"; q.dispatchEvent(new Event("input", { bubbles: true }));
+      $("#un-form").requestSubmit?.();
+      const until = Date.now() + 8000;
+      let card;
+      while (!(card = $$("#un-list *").find((x) => x.matches("[data-go^='uni:'], .cat-card, .uni-card") && /orta do/i.test((x.getAttribute("aria-label") || "") + x.textContent))) && Date.now() < until) await sleep(200);
+      if (card) { card.click(); await sleep(1500); }
+    }
+    const t = $$('.tabs [data-t]').find((x) => x.dataset.t === tab && shown(x));
+    if (t) { t.click(); await sleep(900); }
+  };
+  const drop = (key) => async () => { await mode("match")(); const b = $(`.mx-mode [data-mx="${key}"]`); if (b) { b.click(); await sleep(900); } };
+
   // ------------------------------------------------------------------ turlar
   const home = () => [
     { pre: mode("home"), must: true, title: "Academic Sector Matcher'a hoş geldiniz",
       text: "Bu rehber uygulamayı adım adım anlatır. Siz yalnızca <b>İleri</b> düğmesine basın; menüler arasında rehber kendisi dolaşır. İstediğiniz an sağ üstteki çarpıyla çıkabilirsiniz." },
     { sel: ".film", side: "left", title: "Nasıl çalışır?", text: "Kendi kendine oynayan bu film bütün işi anlatır: yayınlar toplanır, konular çıkarılır, firmalar taranır, kanıtlardan köprü kurulur, ilk görüşme metni yazılır." },
     { sel: ".h-search", side: "bottom", title: "Konu araması", text: "Bir teknoloji ya da sorun yazarak doğrudan başlayabilirsiniz." },
-    { sel: ".pm", side: "top", wait: 9000, title: "İl haritası", text: "Bir ile basınca o ildeki firma ve üniversite sayısı ile birlikte çalıştığı iller görünür; buradan o ilin listesine geçilir." },
+{ sel: ".pm", side: "top", wait: 9000, title: "3B il haritası", text: "İllerin yüksekliği firma ya da üniversite sayısını gösterir. Haritayı sürükleyip çevirin, bir ile basın: oradaki firma ve üniversiteler ile birlikte çalıştığı iller yanda açılır." },
+    { sel: ".pm-tools", side: "left", title: "Haritada ne görünsün?", text: "Firma ve üniversite arasında geçiş yapın ya da ili listeden seçin." },
     { sel: ".lm", side: "top", wait: 4000, title: "Kurulmuş bağlar", text: "Üniversitelerle firmaların aynı AB projesinde yer aldığı gerçek kayıtlar (CORDIS)." },
     { sel: ".modes", side: "bottom", title: "Ana menü", text: "<b>Firmalar</b>, <b>Üniversiteler</b>, <b>Konudan ara</b>, <b>Eşleştir</b> ve <b>Ayarlar</b>. Her birini sırayla anlatacağız." },
+    { sel: "#copilotFab", side: "left", title: "Asistan", text: "Ne istediğinizi yazın ya da mikrofona basıp söyleyin: <i>mıknatıs konusunda firma bul</i>, <i>Aselsan'ı aç</i>. Sayfayı o açar, sonucu o getirir." },
     { sel: "#top-status", side: "bottom", title: "Durum göstergesi", text: "Gemini (yapay zekâ yorumu) ve EPO (patentler) anahtarlarının hazır olup olmadığını gösterir. Yeşil nokta hazır demektir; anahtarlar Ayarlar'dan girilir." },
   ];
 
   const firms = () => [
-    { pre: mode("firms"), sel: "#fm-form", must: true, side: "bottom", title: "Firma bul", text: "Ad yazın ya da il, sektör ve teknopark seçin. Birden çok seçim yapabilirsiniz; seçtikleriniz altta görünür." },
+    { pre: mode("firms"), sel: "#fm-form", must: true, side: "bottom", title: "Firma bul", text: "Ad yazın ya da il, sektör ve teknopark seçin. Açılan listelerde arama kutusu ve firma sayıları vardır; birden çok seçim yapabilirsiniz." },
     { sel: "#cat-src", side: "bottom", wait: 8000, title: "Kaynaklar", text: "Ar-Ge ve Tasarım Merkezleri, TSKGV, teknopark firmaları, AB projesi yapanlar ve elle eklenenler. Yanındaki sayı kaç firma kaldığını gösterir." },
     { sel: "#cat-add", side: "bottom", title: "Firma ekle", text: "Aradığınız firma listede yoksa buradan eklenir." },
     { pre: firmPage, sel: "#subject", must: true, wait: 9000, side: "bottom", title: "Firma sayfası: HAVELSAN", text: "Örnek olarak HAVELSAN'ı açtık: logosu, kaynağı, ili, sektörü ve tanıtımı." },
     { sel: ".goal-pick", side: "top", title: "Hoca ya da üniversite bul", text: "<b>Hoca bul</b>: firmanın işine uygun akademisyenler, kanıt yayınlarıyla. <b>Üniversite bul</b>: konuda yayını, patenti ya da geçmiş ortaklığı olan üniversiteler. Karttaki <b>Neden eşleşti?</b> düğmesi kanıtları ve yapay zekâ yorumunu açar." },
+    { sel: ".score", side: "left", wait: 1500, title: "Eşleşme puanı", text: "Kartta önce konu yakınlığı görünür. <b>Ayrıntılı ölçüm</b> yapılınca kart da ölçülen puanı gösterir; iki yerde tek sayı olur." },
+    { sel: "#fm-tey, #fm-ard, #fm-past, #fm-links", side: "top", wait: 5000, title: "Geçmişi", text: "TÜBİTAK sanayi projeleri, AB projeleri ve birlikte yayın yaptığı üniversiteler. Bir üniversiteye basınca <b>Yeni çalışma yap</b> açılır." },
     { sel: "#opps", side: "top", wait: 6000, title: "Fırsatlar", text: "Tamamlayıcı firmalar, konsorsiyum ortakları, ilgili düzenlemeler ve akredite laboratuvarlar." },
   ];
 
@@ -65,21 +86,26 @@
     { pre: mode("unis"), sel: "#un-form", must: true, side: "bottom", title: "Üniversite seç", text: "Ada, ile ya da türe göre süzün; yayın hacmine, firma ortaklığına ya da patente göre sıralayın." },
     { sel: "#ya-form", side: "bottom", title: "Hocayı adıyla bul", text: "Üniversitesini bilmeseniz de adıyla YÖK Akademik'te aranır." },
     { sel: "#un-list", side: "top", wait: 8000, title: "Üniversite sayfası", text: "Bir üniversiteye basınca yayın hacmi, çalıştığı alanlar ve ortakları açılır. <b>Akademisyenler</b> sekmesinde fakülte ve bölüm seçince o bölümün bütün hocaları listelenir." },
-    { must: true, title: "Akademisyen sayfası", text: "Yayınlar, projeler, patentler ve ilgi alanları tek sayfada durur. Oradan firma önerisi alınır, konularına uyan açık proje çağrıları görülür." },
+    { pre: uniTab("staff"), sel: ".tabs", must: true, wait: 9000, side: "bottom", title: "Akademisyenler", text: "Örnek olarak ODTÜ'yü açtık. Fakülte ve bölüm seçince o bölümün bütün hocaları YÖK Akademik'ten listelenir." },
+    { pre: uniTab("tub"), sel: "#t-tub", side: "top", wait: 7000, title: "TÜBİTAK projeleri", text: "Üniversitenin projeleri; konuya göre aranır, özeti ve ekibi görünür." },
+    { pre: uniTab("past"), sel: "#t-past", side: "top", wait: 7000, title: "Çalıştığı kurumlar", text: "Ortak yayın ve AB projesi yaptığı firmalar. Bir firmaya basınca <b>Yeni çalışma yap</b> açılır: konuyu yayın, patent ya da projelerden seçersiniz; proje fikri ve ilk görüşme metni çıkar." },
+    { must: true, title: "Akademisyen sayfası", text: "Fotoğraf, ilgi alanları, yayınlar, projeler ve patentler tek sayfada durur. Oradan firma önerisi alınır; <b>Açık çağrılar</b> sekmesinde uyan çağrılar, TEKNOFEST yarışmaları ve 2209, 1505 gibi programlar görülür." },
   ];
 
   const topic = () => [
-    { pre: mode("topic"), sel: ".tp-box", must: true, side: "bottom", title: "Konudan ara", text: "Teknolojiyi, sorunu ya da çalışma alanını yazın." },
+    { pre: mode("topic"), sel: ".tp-box", must: true, side: "bottom", title: "Konudan ara", text: "Teknolojiyi, sorunu ya da çalışma alanını yazın. Bulunan konu terimleri kutunun içinde etiket olur; birden çok seçebilir, silebilir ya da ekleyebilirsiniz." },
     { sel: ".tp-kinds", side: "bottom", title: "Kimi arıyorsunuz?", text: "Firma, akademisyen ya da üniversite. <b>Hazır ekip</b> üçünü birlikte önerir ve aralarındaki gerçek bağı yazar." },
     { sel: ".tp-where", side: "bottom", title: "Nerede?", text: "İl seçebilir, akademisyenleri belirli bir üniversiteyle sınırlayabilirsiniz." },
+    { must: true, title: "Çağrı ve yarışmalar", text: "Sonuçların altında konuya uyan TÜBİTAK, HAMLE ve Horizon çağrıları, TEKNOFEST yarışmaları ve her konuya açık programlar (2209-A, 2209-B, 1505 ve diğerleri) listelenir." },
   ];
 
   const match = () => [
-    { pre: mode("match"), sel: ".mx-mode", must: true, side: "right", title: "Sorun mu, çağrı mı?", text: "<b>Sorun</b>: firmanın teknik sorununu yazarsınız. <b>Çağrı</b>: güncel çağrılardan birini seçer ya da metnini yapıştırırsınız." },
-    { sel: "#mx-text", side: "right", title: "Metin", text: "Sorunu ya da çağrı metnini buraya yazın veya yapıştırın." },
-    { sel: "#mx-extract", side: "right", title: "Konuları çıkar", text: "Gemini anahtarı varsa konuları yapay zekâ, yoksa kurallar çıkarır." },
-    { sel: "#mx-terms", side: "right", title: "Aranacak konular", text: "Çıkan konuları silebilir ya da yenisini ekleyebilirsiniz." },
-    { sel: "#mx-run", side: "right", title: "Eşleştir", text: "Yalnız ortak konusu olanlar köprüyle bağlanır; köprüye basınca kanıtlar, proje fikri ve ilk görüşme metni açılır." },
+    { pre: drop("problem"), sel: ".mx-mode", must: true, side: "bottom", title: "Sorun mu, çağrı mı?", text: "<b>Firma sorunu</b>: teknik sorunu kendi sözlerinizle yazarsınız. <b>Proje çağrısı</b>: güncel çağrılardan birini seçer ya da metnini yapıştırırsınız." },
+    { sel: "#mx-text", side: "right", title: "Metin", text: "Sorunu ya da çağrı metnini buraya yazın." },
+    { sel: "#mx-extract", side: "top", title: "Konuları çıkar", text: "Metindeki teknik konular ayıklanır. Gemini anahtarı varsa yapay zekâ, yoksa kurallar çalışır." },
+    { sel: ".mx-topics", side: "top", title: "Aranacak konular", text: "Çıkan konuları silebilir ya da yenisini ekleyebilirsiniz." },
+    { pre: drop("call"), sel: "#mx-calls-box", side: "left", wait: 6000, title: "Güncel çağrılar", text: "HAMLE, TÜBİTAK, Horizon ve TEKNOFEST. Birine basınca metni ve konuları hazır gelir." },
+    { pre: drop("problem"), sel: "#mx-run", side: "top", title: "Eşleştir", text: "Uyan hocalar, üniversiteler ve firmalar yan yana gelir. Köprüye basınca kanıtlar, proje fikri ve ilk görüşme metni açılır." },
   ];
 
   const firmadd = () => [
@@ -88,23 +114,24 @@
   ];
 
   const settings = () => [
-    { pre: mode("settings"), sel: "#set-keys", must: true, wait: 6000, side: "bottom", title: "Servis anahtarları", text: "OpenAlex, EPO ve Serper.dev anahtarları. Hepsi ücretsiz alınır ve isteğe bağlıdır. Her servisin kendi <b>Kaydet</b>, <b>Bağlantıyı dene</b> ve <b>Sil</b> düğmesi vardır; <b>Anahtar al</b> bağlantısı ilgili siteye gider. Anahtarlar yalnızca bu bilgisayarda saklanır." },
+    { pre: mode("settings"), sel: "#set-keys", must: true, wait: 6000, side: "bottom", title: "Servis anahtarları", text: "OpenAlex, EPO ve Serper.dev anahtarları. Hepsi ücretsiz alınır ve isteğe bağlıdır. Her servisin kendi <b>Kaydet</b>, <b>Bağlantıyı dene</b> ve <b>Sil</b> düğmesi vardır; <b>Anahtar al</b> bağlantısı ilgili siteye gider. Anahtarlar sunucuda saklanır, ekranda gösterilmez." },
     { sel: '[data-key="openalex_key"]', side: "bottom", title: "OpenAlex", text: "Yayın aramalarında kişisel kota sağlar. Girilmezse ortak günlük kota kullanılır; yoğun kullanımda kota dolabilir." },
     { sel: '[data-key="epo_key"]', side: "bottom", title: "EPO", text: "Patentler için Consumer Key ve Secret birlikte gerekir (developers.epo.org → My Apps)." },
     { sel: '[data-key="serper_key"]', side: "bottom", title: "Serper.dev", text: "Google sonuçlarını verir; akademisyeni kurum sitesinde ararken kullanılır." },
     { sel: "#set-gem", side: "top", wait: 6000, title: "Gemini", text: "Eşleşme yorumu, proje fikri, konu çıkarma ve firma dosyasında kullanılan yapay zekâ anahtarı ve modeli. Öneriler bu anahtar olmadan da çalışır." },
+    { sel: "#set-asst", side: "top", wait: 6000, title: "Asistan", text: "Asistanın adını, sesini (kadın ya da erkek), konuşma tonunu, hitabını ve rengini seçin. <b>Sesi dene</b> ile kaydetmeden önce dinleyebilirsiniz." },
     { sel: "#set-wa", side: "top", wait: 6000, title: "WhatsApp botu", text: "Telefonu bağlı cihaz olarak ekleyip kendinize <b>@asf</b> yazarak aynı önerileri WhatsApp'tan alabilirsiniz; sonuçlar PDF olarak da gelir." },
     { must: true, title: "Rehber tamamlandı", text: "Uygulamanın bütün bölümlerini gördünüz. Rehberi istediğiniz zaman sağ alttaki <b>Rehber</b> düğmesinden yeniden açabilirsiniz." },
   ];
 
   const TOURS = [
-    { id: "home", title: "Ana sayfa", sub: "Film, haritalar, menü", build: home },
-    { id: "firms", title: "Firmalar: HAVELSAN", sub: "Katalog, hoca ve üniversite bulma", build: firms },
-    { id: "unis", title: "Üniversiteler ve akademisyenler", sub: "Katalog, bölüm kadrosu, akademisyen sayfası", build: unis },
-    { id: "topic", title: "Konudan ara", sub: "Firma, hoca, üniversite ve hazır ekip", build: topic },
+    { id: "home", title: "Ana sayfa", sub: "Film, 3B harita, asistan, menü", build: home },
+    { id: "firms", title: "Firmalar: HAVELSAN", sub: "Katalog, hoca ve üniversite bulma, puan", build: firms },
+    { id: "unis", title: "Üniversiteler ve akademisyenler", sub: "Kadro, projeler, yeni çalışma", build: unis },
+    { id: "topic", title: "Konudan ara", sub: "Hazır ekip, çağrılar, TEKNOFEST", build: topic },
     { id: "match", title: "Eşleştir", sub: "Sorun ya da çağrı metninden eşleştirme", build: match },
     { id: "firmadd", title: "Firma ekle", sub: "LinkedIn, site ve Vikipedi'den", build: firmadd },
-    { id: "settings", title: "Ayarlar", sub: "OpenAlex, EPO, Serper, Gemini, WhatsApp", build: settings },
+    { id: "settings", title: "Ayarlar", sub: "Anahtarlar, Gemini, asistan, WhatsApp", build: settings },
   ];
 
   // ------------------------------------------------------------------ çalıştırıcı
@@ -126,6 +153,7 @@
 
   async function start(ids) {
     if (running) return;
+    window.SectorMatcherAsistan?.close();
     panel(false);
     const specs = ids.flatMap((id) => TOURS.find((t) => t.id === id).build().map((s) => ({ ...s, tour: id })));
     const state = running = { cancelled: false, busy: false };
@@ -216,7 +244,7 @@
     box.setAttribute("aria-label", "Rehber");
     box.innerHTML = `<header><div><small>ACADEMIC SECTOR MATCHER</small><h2>Rehber</h2></div><button type="button" class="guide-x" aria-label="Kapat">×</button></header>
       <p class="guide-lead">Uygulamayı adım adım anlatır. Siz yalnızca <b>İleri</b> düğmesine basarsınız; menüleri rehber açar.</p>
-      <button type="button" class="guide-all" data-guide-all>${PLAY}<span><b>Baştan sona anlat</b><small>Bütün bölümler sırayla · yaklaşık 7 dakika</small></span></button>
+      <button type="button" class="guide-all" data-guide-all>${PLAY}<span><b>Baştan sona anlat</b><small>Bütün bölümler sırayla · yaklaşık 9 dakika</small></span></button>
       <div class="guide-progress"><b></b></div><p class="guide-progress-text"></p>
       <ol class="guide-list">${TOURS.map((t, i) => `<li><button type="button" data-guide="${t.id}"><i>${i + 1}</i><span><b>${t.title}</b><small>${t.sub}</small></span><em>${CHECK}</em></button></li>`).join("")}</ol>
       <button type="button" class="guide-reset" data-guide-reset>İlerlemeyi sıfırla</button>`;

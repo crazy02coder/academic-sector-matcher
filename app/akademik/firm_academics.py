@@ -18,7 +18,7 @@ from collections import Counter
 
 from . import industry, iz, patents, pipeline
 from .config import OPENALEX_PARAMS, USER_AGENT
-from .suggest import GENERIC, _concept, _terms, firm_terms, patent_text, readable, score_terms, weigh
+from .suggest import GENERIC, _concept, _terms, firm_terms, patent_text, readable, score_terms, settle, weigh
 from .text import TR_EN, fold, name_tokens
 
 OPENALEX = "https://api.openalex.org"
@@ -548,6 +548,7 @@ def _saved_row(item: dict, topics: list, wanted: set[str], kinds: set[str] | Non
     else:
         score, stems = score_terms(iz.weights(item, kinds), wanted)
         matched, works = readable(stems), person_works(item, stems)
+        score = settle(score, len(matched), len(wanted))
         if not always and (len(matched) < 2 and len(wanted) > 6 or score <= .15):
             return None
     if item.get("social") and not _social_ok([t.strip() for t in query.split(",") if t.strip()]):

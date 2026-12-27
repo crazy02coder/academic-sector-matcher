@@ -169,6 +169,17 @@ def _key(name: str) -> str:
     return " ".join(industry._tokens(name)[:2]) or fold(name)
 
 
+_DIVISION = re.compile(r"\s*[-–—]\s+.*\b(ba[sş]kanl[iı][gğ][iı]|m[uü]d[uü]rl[uü][gğ][uü]|[sş]ubesi|fabrikas[iı]|tesisi|tesisleri|yerle[sş]kesi|kamp[uü]s[uü])\b.*$", re.I)
+
+
+def _display(key: str, names: list[tuple[str, str]]) -> str:
+    """The name a merged firm is shown under: the one the user saved, else the first one without its division
+    ("X A.Ş. - Y Sektör Başkanlığı" -> "X A.Ş."). The key, and with it the id, never changes."""
+    own = next((n for n, source in names if source == "ozel"), "")
+    name = own or _DIVISION.sub("", names[0][0]).strip()
+    return name if _key(name) == key else names[0][0]
+
+
 @lru_cache(maxsize=1)
 def pool() -> tuple[list[dict], dict[str, float]]:
     """Tüm firma kaynakları tek listede; aynı firma birden çok kaynaktaysa birleşir."""
@@ -179,7 +190,8 @@ def pool() -> tuple[list[dict], dict[str, float]]:
         if not name or len(fold(name)) < 2:
             return
         f = firms.setdefault(_key(name), {"name": name, "sources": [], "cities": [], "text": [], "links": {}, "parks": [],
-                                          "field_texts": {}})
+                                          "field_texts": {}, "names": []})
+        f["names"].append((name, source))
         if source not in f["sources"]:
             f["sources"].append(source)
         if city and city not in f["cities"]:
@@ -228,6 +240,8 @@ def pool() -> tuple[list[dict], dict[str, float]]:
                 if stem := _stem(low):
                     surface[stem][low] += 1
         f["id"] = hashlib.sha1(key.encode()).hexdigest()[:12]
+        f["other_names"] = sorted({n for n, _ in f["names"]})
+        f["name"] = _display(key, f.pop("names"))
         f["texts"] = list(f["text"])
         words = Counter(_terms(f["name"]))
         for t in f["text"]:
@@ -470,7 +484,7 @@ def _fuzzy_name(words: list[str], name: list[str]) -> bool:
 
 def find_firms(q: str, city: str = "", limit: int = 40, list_all: bool = False) -> list[dict]:
     q = fold(q)
-    hits = [f for f in pool()[0] if (not q or q in fold(f["name"])) and (not city or city in f["cities"])]
+    hits = [f for f in pool()[0] if (not q or q in fold(f["name"]) or any(q in fold(n) for n in f["other_names"])) and (not city or city in f["cities"])]
     if not q and not city and not list_all:
         return []
     if q and not hits:  # yazım hatası: her kelime ad kelimesinin başı olmalı ya da en çok bir harf farklı ("eti maten")
@@ -506,6 +520,15 @@ def split_list(raw: str) -> set[str]:
     return {x.strip() for x in (raw or "").split(",") if x.strip()}
 
 
+def settle(score: float, shared: int, asked: int) -> float:
+    """A strong score that rests on one shared topic out of many is not a strong match: the shown closeness (0-100, see pct() in
+    static/app.js) shrinks with the share of the topics that really meet. The order between equally wide matches stays."""
+    if score <= 0 or shared <= 0:
+        return score
+    wide = .4 + .6 * min(1.0, shared / min(4, max(1, asked)))
+    return -3 * math.log(1 - wide * (1 - math.exp(-score / 3)) + 1e-9) if wide < 1 else score
+
+
 def rank_firms(weights: Counter, sources: set[str] | None = None, city: str = "", coauthor: dict | None = None,
                limit_per_tier: int = 60, fields: set[str] | None = None, only: set[str] | None = None,
                past: dict | None = None, loose: bool = False) -> dict:
@@ -529,6 +552,7 @@ def rank_firms(weights: Counter, sources: set[str] | None = None, city: str = ""
         by_sector = bool(top) and not any(t in f["own"] for t in top)
         if by_sector:  # its sector is near, but nothing it says about itself names the topic
             score *= .5
+        score = settle(score, len(readable(top)), len({_concept(t) for t in weights}))
         co = coauthor.get(_key(f["name"]))
         if co:
             score += 10

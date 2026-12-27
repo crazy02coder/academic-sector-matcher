@@ -209,6 +209,30 @@ def _side_public(d: dict, items: list[dict]) -> dict:
         "publications": sum(1 for x in d["items"] if x["type"] == "yayın")}
 
 
+_SCORES: dict[str, int] | None = None
+
+
+def pair_key(a: dict, b: dict) -> str:
+    """One name for a pair whichever side it was opened from: the firm always stands last."""
+    x, y = sorted((a, b), key=lambda s: (s["kind"] == "firm", f"{s['kind']}:{s['id']}"))
+    return f"{x['kind']}:{x['id']}|{y['kind']}:{y['id']}"
+
+
+def scores() -> dict[str, int]:
+    """Every pair measured so far with its score, so a card shows the same number as the analysis behind it."""
+    global _SCORES
+    if _SCORES is None:
+        found = {}
+        for path in sorted(CACHE.glob("*.json"), key=lambda p: p.stat().st_mtime) if CACHE.exists() else []:
+            try:
+                d = json.loads(path.read_text(encoding="utf-8"))
+                found[pair_key(d["a"], d["b"])] = int(d["analysis"]["score"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        _SCORES = found
+    return _SCORES
+
+
 async def analyse(side_a: dict, side_b: dict, refresh: bool = False) -> dict:
     key = hashlib.sha1(json.dumps([VERSION, side_a, side_b], sort_keys=True).encode()).hexdigest()[:20]
     path = CACHE / f"{key}.json"
@@ -240,4 +264,5 @@ async def analyse(side_a: dict, side_b: dict, refresh: bool = False) -> dict:
     if engine == "gemini":
         CACHE.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+        scores()[pair_key(side_a, side_b)] = res["score"]
     return out

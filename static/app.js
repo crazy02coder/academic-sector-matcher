@@ -14,9 +14,10 @@ window.ASM = {screens: {}};
   const SOURCES = [['arge', 'Ar-Ge Merkezi'], ['tasarim', 'Tasarım Merkezi'], ['tskgv', 'TSKGV'], ['teknopark', 'Teknopark'], ['yonetim', 'Park yönetimi'], ['cordis', 'AB projesi (CORDIS)'], ['ozel', 'Elle eklenen']];
   const TIER_ICON = Object.assign(['◆', '★', '▲', '■', '●', '✎'], {user: '✚'});
 
-  async function api(path, body) {
+  async function api(path, body, again = true) {
     if (!S.token) await session();
     const r = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Session-Token': S.token}, body: JSON.stringify(body)});
+    if (r.status === 403 && body !== undefined && again) { const old = S.token; await session(); if (S.token !== old) return api(path, body, false); }  // the server restarted: take its new token once
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'İstek tamamlanamadı.');
     return d;
@@ -47,16 +48,43 @@ window.ASM = {screens: {}};
   function logo(kind, e, size = '') {
     const name = e.name || '';
     const mono = `<span class="mono" style="--h:${hue(name)}">${esc(initials(name))}</span>`;
-    let src = '';
-    if (kind === 'university' && e.logo) src = e.logo;
+    let src = '', who = '';
+    if (kind === 'university') src = e.logo || (/^[a-z][a-z0-9-]{3,120}$/.test(e.id || '') ? `/api/uni-logo/${e.id}` : '');
     else if (kind === 'person' && String(e.photo || '').startsWith('/api/iz/image?')) src = e.photo;
     else if (kind === 'firm' && safe(e.logo)) src = safe(e.logo);  // elle eklenen firmanın LinkedIn/site logosu
     else if (kind === 'firm' && e.website && host(e.website)) src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host(e.website))}&sz=128`;
-    return `<span class="logo ${kind} ${size}">${mono}${src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()" onload="if(this.naturalWidth<20)this.remove()">` : ''}</span>`;
+    if (kind === 'person' && name.length > 2 && (e.yok_id || e.orcid || e.institution || e.university)) who = ` data-who="${esc(JSON.stringify({name: name.slice(0, 200), uni: String(e.institution || e.university || '').slice(0, 200), orcid: String(e.orcid || '').slice(0, 80), yok_id: e.yok_id || ''}))}"`;
+    return `<span class="logo ${kind} ${size}"${who}>${mono}${src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="ASM.noPic(this)" onload="if(this.naturalWidth<20)ASM.noPic(this)">` : ''}</span>`;
   }
+
+  /* Portraits: only the people on screen are asked for, in one request; those still being read are asked again a few times. */
+  const FACE = new Map(), faceAsk = new Map(); let faceT = 0;  // FACE: person -> address, '' when there is none
+  const faceEls = key => $$('.logo.person[data-who]').filter(el => el.dataset.who === key && !el.querySelector('img'));
+  const putFace = key => FACE.get(key) && faceEls(key).forEach(el => el.insertAdjacentHTML('beforeend', `<img class="face-in" src="${esc(FACE.get(key))}" alt="" onerror="this.remove()">`));
+  const wantFace = (el, turn = 0) => { const key = el.dataset.who; if (FACE.has(key)) putFace(key); else if (!faceAsk.has(key)) { faceAsk.set(key, turn); clearTimeout(faceT); faceT = setTimeout(askFaces, 140); } };
+  async function askFaces() {
+    const part = [...faceAsk].slice(0, 60); part.forEach(([k]) => faceAsk.delete(k)); if (!part.length) return;
+    if (faceAsk.size) faceT = setTimeout(askFaces, 140);
+    let d; try { d = await api('/api/people/photos', {people: part.map(([k]) => JSON.parse(k))}); } catch { return; }
+    const again = [];
+    part.forEach(([k, turn], i) => { const r = d.items[i]; if (r.state === 'wait' && turn < 12) again.push([k, turn + 1]); else { FACE.set(k, r.photo || ''); putFace(k); if (r.state === 'wait') FACE.delete(k); } });
+    if (again.length) setTimeout(() => again.forEach(([k, turn]) => { const el = faceEls(k)[0]; if (el) wantFace(el, turn); }), 2500 + 700 * Math.min(...again.map(x => x[1])));
+  }
+  const faceSeen = new IntersectionObserver(rows => rows.forEach(r => { if (r.isIntersecting) { faceSeen.unobserve(r.target); wantFace(r.target); } }), {rootMargin: '240px'});
+  const watchFaces = root => $$('.logo.person[data-who]:not([data-seen])', root).forEach(el => { el.dataset.seen = 1; if (!el.querySelector('img')) faceSeen.observe(el); });
+  new MutationObserver(list => { if (list.some(m => m.addedNodes.length)) watchFaces(document); }).observe(document.documentElement, {childList: true, subtree: true});
+  const noPic = img => { const el = img.parentNode; img.remove(); if (el?.matches?.('.person[data-who]')) faceSeen.observe(el); };
   const scoreBtn = (s, attrs) => `<button type="button" class="score" ${attrs} title="Konu yakınlığı ${pct(s)}/100. Basınca kanıtlar ve yapay zekâ yorumu açılır."><span class="ring" style="--p:${pct(s)}"><b>${pct(s)}</b></span><span class="score-cta">Neden<br>eşleşti?</span></button>`;
   /* Objects behind buttons: a card carries only the number of its record. */
   const HELD = new Map(); let heldN = 0;
+  /* One number for one pair: once a pair is measured in detail, every card shows that score instead of the topic closeness. */
+  const MEASURED = new Map();
+  const pairKey = (x, y) => [x, y].sort((a, b) => (a.kind === 'firm') - (b.kind === 'firm') || (`${a.kind}:${a.id}` < `${b.kind}:${b.id}` ? -1 : 1)).map(s => `${s.kind}:${s.id}`).join('|');
+  const measured = (x, y) => MEASURED.get(pairKey(x, y));
+  const showScore = el => { const v = MEASURED.get(el.dataset.pair); if (v === undefined) return; el.classList.add('sure'); $('.ring', el).style.setProperty('--p', v); $('.ring b', el).textContent = v; el.title = `Ayrıntılı ölçüm ${v}/100: iki tarafın yayın, patent ve tanıtım metinleri okunarak verildi. Basınca kanıtlar açılır.`; };
+  const tieScore = (el, x, y) => { if (!el || !x?.id || !y?.id) return; el.dataset.pair = pairKey(x, y); showScore(el); };
+  fetch('/api/similarity/scores').then(r => r.ok ? r.json() : {}).then(d => { Object.entries(d).forEach(([k, v]) => MEASURED.set(k, v)); $$('.score[data-pair]').forEach(showScore); }).catch(() => {});
+  const held = id => HELD.get(id);
   const hold = o => { if (HELD.size > 6000) HELD.clear(); HELD.set(String(++heldN), o); return heldN; };
   /** A logo or portrait that opens its own page. */
   const pic = (kind, e, size, go) => go ? `<button type="button" class="pic" data-go="${esc(go)}" aria-label="${esc(e.name || '')}: bilgilerini aç">${logo(kind, e, size)}</button>` : logo(kind, e, size);
@@ -180,14 +208,13 @@ window.ASM = {screens: {}};
 
   /* ------------------------------------------------------------ mod ve iskelet */
   const MODES = {
-    home: {}, topic: {}, firms: {}, unis: {},
+    home: {}, topic: {}, firms: {}, unis: {}, match: {},
     settings: {title: 'Ayarlar', lead: 'OpenAlex, EPO patent ve Serper.dev arama anahtarları; yapay zekâ yorumunda kullanılan Gemini anahtarı ve modeli; WhatsApp\'ta kendinize @asf yazarak öneri alma.'},
-    match: {title: 'Sorunu ya da çağrıyı yapıştırın', lead: 'Metinden konular çıkarılır, düzenlersiniz; konulara uyan akademisyenler, üniversiteler ve firmalar kanıtlarıyla yan yana gelir.'},
     firmadd: {title: 'Listede olmayan firmayı ekleyin', lead: 'Ad ve il yazın; LinkedIn şirket sayfalarında firma aranır (ilanı olmasa da bulunur). Site linki verirseniz tanım siteden de okunur. Kaydedince firma hemen eşleştirmeye girer.'},
   };
   let mode = 'home', seq = 0;
   const NAV_OF = {firmadd: 'firms'};
-  const SPLIT = new Set(['match', 'firmadd', 'settings']);  // these keep the left panel
+  const SPLIT = new Set(['firmadd', 'settings']);  // these keep the left panel
   let firmGoal = '';  // Firmalar: 'academic' | 'university'
   const go = hash => { if (location.hash !== '#/' + hash) history.pushState(null, '', '#/' + hash); };
   function frame(m, detail) {
@@ -282,6 +309,7 @@ window.ASM = {screens: {}};
     $$('.card', box).forEach(el => {
       const item = getItem(el);
       const s = el.querySelector('.score');
+      tieScore(s, subject, toSide(item));
       if (s) s.onclick = () => ASM.bridge(subject, {...toSide(item), website: item.website, logo: item.logo, photo: item.photo});
       const pb = el.querySelector('.pats');
       if (pb) pb.onclick = () => showPatents(item.name, {items: item.patents || item.patent || []});
@@ -384,8 +412,8 @@ window.ASM = {screens: {}};
       const pdf = $('#fa-pdf', box); if (pdf) pdf.onclick = () => exportAcademics(f, ctx);
       const ex = $('#fa-exec', box); if (ex) ex.onclick = () => exportExec(f, ctx);
       const bind = (el, p, saved) => {
-        const side = saved || p.saved_id ? {kind: 'academic', id: saved ? p.id : p.saved_id, name: p.name} : {kind: 'author', id: p.openalex || ('pat:' + p.name), name: p.name, institution: p.institution};
-        const sc = el.querySelector('.score'); if (sc) sc.onclick = () => ASM.bridge({...side, institution: p.institution, photo: p.photo}, f);
+        const side = saved || p.saved_id ? {kind: 'academic', id: saved ? p.id : p.saved_id, name: p.name} : {kind: 'author', id: p.openalex || ('pat:' + p.name), name: p.name, institution: p.institution, orcid: p.orcid};
+        const sc = el.querySelector('.score'); tieScore(sc, side, {kind: 'firm', id: f.id}); if (sc) sc.onclick = () => ASM.bridge({...side, institution: p.institution, photo: p.photo}, f);
         const pb = el.querySelector('.pats'); if (pb) pb.onclick = () => showPatents(p.name, {items: p.patent});
         bindUif(el, saved ? {firm_id: f.id, job_id: p.id} : {firm_id: f.id, person: {name: p.name, university: p.institution || '', orcid: p.orcid || ''}});
       };
@@ -583,11 +611,12 @@ window.ASM = {screens: {}};
   let waTimer = null;
   function settingsSide() {
     $('#side').innerHTML = `<div class="side-head"><span class="step">01</span><h2>Ayarlar</h2></div>
-      <p class="hint">Anahtarlar bu bilgisayarda <code>.runtime/settings.json</code> dosyasında durur; ekrana ve kayıtlara yazılmaz.</p>
+      <p class="hint">Anahtarlar sunucuda saklanır; ekrana ve kayıtlara yazılmaz.</p>
       <p class="hint">WhatsApp yalnız siz "Bağlan" deyince açılır. Kendinize <b>@asf</b> yazınca bot ne önermek istediğinizi sorar.</p>`;
     content(`<div class="set-grid">
       <section class="set-card" id="set-keys"><h3>Servis anahtarları</h3><p class="muted small">Hepsi ücretsiz alınır ve isteğe bağlıdır; girilince yeniden başlatmadan kullanılır.</p><div id="keys-body">${skeleton(1)}</div></section>
       <section class="set-card" id="set-gem"><h3>Gemini</h3><p class="muted small">Benzerlik analizinde kullanılır.</p><div id="gem-body">${skeleton(1)}</div></section>
+      <section class="set-card" id="set-asst"><h3>Asistan</h3><p class="muted small">Sağ alttaki Asistan düğmesindeki yardımcının adı, sesi ve konuşma biçimi.</p><div id="asst-body">${skeleton(1)}</div></section>
       <section class="set-card" id="set-wa"><h3>WhatsApp</h3><p class="muted small">Telefonunuzdan, kendi numaranıza ("Kendine mesaj" sohbeti) yazarak öneri alın.</p><div id="wa-body">${skeleton(1)}</div>
         <div class="wa-guide"><h4>Nasıl kullanılır?</h4><ol>
           <li><b>Bağlan</b>'a basın; çıkan QR kodunu telefonda <i>WhatsApp → Ayarlar → Bağlı cihazlar → Cihaz bağla</i> ile okutun. (Bir kez yeterli.)</li>
@@ -598,7 +627,7 @@ window.ASM = {screens: {}};
           <li>Sonuçtan sonra: <b>1</b> ayrıntılı PDF (künye, öneriler, tamamlayıcı firma, konsorsiyum, düzenleme, laboratuvar) · hoca seçip <b>hocanın PDF\'i</b> · <b>2</b> firmaya diğer öneri (akademisyen ↔ üniversite) · <b>3</b> yeni arama.</li>
           <li><code>iptal</code> kapatır, <code>@asf yardım</code> tüm adımları yazar.</li></ol>
           <p class="muted small">Bot yalnız <b>@asf</b> ile başlayan konuşmaya cevap verir; diğer notlarınızı okumaz. 30 dk yazmazsanız konuşma kapanır. Akademisyenin profili daha önce çıkarılmadıysa birkaç dakika sürer, bitince haber verir.</p></div></section></div>`);
-    loadKeys(); loadGemini(); loadWa();
+    loadKeys(); loadGemini(); loadWa(); ASM.assistantCard?.($('#asst-body'));
   }
   // Her servis ayrı kaydedilir, ayrı denenir, ayrı silinir.
   const KEY_GROUPS = [
@@ -742,7 +771,7 @@ window.ASM = {screens: {}};
           ${(site.pages || []).length ? part(`Resmî site · ${site.pages.length} sayfa okundu`, `<ul class="works">${site.pages.map(u => `<li>${link(u, shortUrl(u))}</li>`).join('')}</ul>`) : ''}
           ${wiki.url ? part('Vikipedi künyesi', `${facts.length ? `<dl class="fx-dl">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}${wiki.summary ? `<p class="small">${esc(wiki.summary)}</p>` : ''}${link(wiki.url, 'Vikipedi sayfası')}`) : ''}
         </div>
-        <div class="full fx-actions"><button class="primary" type="submit">Kaydet</button><span class="muted small">data/ozel_firmalar.json dosyasına kaynak ve tarihle yazılır; firma hemen eşleştirmeye girer.</span></div>
+        <div class="full fx-actions"><button class="primary" type="submit">Kaydet</button><span class="muted small">Kaydedince firma listeye ve eşleştirmeye hemen girer.</span></div>
       </form>`);
     $$('[data-open]').forEach(b => b.onclick = () => { openFirm(b.dataset.open); });
     const ta = $('#fx-save textarea');
@@ -755,7 +784,6 @@ window.ASM = {screens: {}};
         const out = await api('/api/intake/save', {name: F.get('name'), city: $('#fx-scity').value, website: F.get('website'), linkedin: F.get('linkedin'), logo: F.get('logo') || '',
           sector: F.get('sector'), text: F.get('text'), sources: r.sources});
         await session();
-        $('#hero-stats strong').textContent = S.firms.toLocaleString('tr');
         toast('success', 'Firma kaydedildi', `${out.entry.name} eşleştirme havuzunda.`);
         content(empty('✓', `${out.entry.name} kaydedildi`, `Firma havuzu güncellendi: ${S.firms.toLocaleString('tr')} firma.`) +
           (out.firm ? `<p class="fx-done"><button type="button" class="primary" id="fx-open">Firmayı aç</button></p>` : ''));
@@ -803,7 +831,7 @@ window.ASM = {screens: {}};
   function idCard(kind, side, extra) {
     const k = kind === 'academic' || kind === 'author' || kind === 'person' ? 'person' : kind;
     const label = {person: 'Akademisyen', firm: 'Firma', university: 'Üniversite'}[k];
-    return `<div class="idcard ${k}">${logo(k, {...extra, name: side.name}, 'xl')}<div class="id-text"><small>${label}</small><strong>${esc(side.name || extra.name || '')}</strong></div><i class="scanline"></i><i class="grid"></i></div>`;
+    return `<div class="idcard ${k}">${logo(k, {...side, ...extra, name: side.name}, 'xl')}<div class="id-text"><small>${label}</small><strong>${esc(side.name || extra.name || '')}</strong></div><i class="scanline"></i><i class="grid"></i></div>`;
   }
   async function measure(sideA, sideB, logoA, logoB, extraB) {
     const sim = $('#sim');
@@ -840,6 +868,9 @@ window.ASM = {screens: {}};
         clearInterval(phTimer);
         if (sim.hidden) return;
         sim.classList.remove('scanning'); sim.classList.add('done');
+        const key = pairKey(sideA, sideB), card = $$('.score[data-pair]').find(x => x.dataset.pair === key && !x.classList.contains('sure'));
+        d.before = card ? +$('.ring b', card).textContent : null;
+        if (d.engine === 'gemini') { MEASURED.set(key, d.analysis.score); $$('.score[data-pair]').filter(x => x.dataset.pair === key).forEach(showScore); }
         renderAnalysis(d, (performance.now() - t0) / 1000, () => { sim.classList.remove('done'); sim.classList.add('scanning'); run(true); });
         if (d.note) toast('warn', 'Analiz', d.note, 7000); else toast('success', 'Analiz tamamlandı', `Uyum puanı ${d.analysis.score}/100`);
       } catch (err) { clearInterval(phTimer); toast('error', 'Benzerlik ölçülemedi', err.message); close(); }
@@ -872,7 +903,7 @@ window.ASM = {screens: {}};
         <div class="gauge ${tone}"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="${R}" class="track"/><circle cx="60" cy="60" r="${R}" class="val" style="stroke-dasharray:${C};stroke-dashoffset:${C}" data-off="${C * (1 - A.score / 100)}"/></svg><div class="gauge-num"><b id="g-num">0</b><small>/100</small></div></div>
         <div class="an-side right"><div><small>${esc(b.subtitle || '')}</small><strong>${esc(b.name)}</strong><span>${counts(b)}</span></div>${$('#sim .slot.b .logo').outerHTML}</div>
       </header>
-      <div class="verdict ${tone}"><strong>${esc(A.verdict)}</strong><p>${cite(A.summary)}</p></div>
+      <div class="verdict ${tone}"><strong>${esc(A.verdict)}</strong><p>${cite(A.summary)}</p>${d.engine === 'gemini' && d.before !== null && Math.abs(d.before - A.score) > 5 ? `<p class="why-n">Karttaki ${d.before}, yalnız konu sözcüklerinin yakınlığıydı. Bu puan iki tarafın yayın, patent ve tanıtım metinleri okunarak verildi; kartta da artık ${A.score} yazıyor.</p>` : ''}</div>
       <div class="an-grid">
         <section class="an-themes"><h3>Ortak temalar</h3>${(A.themes || []).map((t, i) => `<article class="theme" style="--d:${i * 90}ms"><div class="theme-top"><h4>${esc(t.title)}</h4><span>${t.strength}</span></div><div class="strength"><i style="--w:${t.strength}%"></i></div><p>${cite(t.explanation)}</p>${works(t)}</article>`).join('') || '<p class="muted">Ortak tema bulunamadı.</p>'}</section>
         <aside class="an-aside">
@@ -1042,32 +1073,65 @@ window.ASM = {screens: {}};
       stop() { alive = false; },
     };
   }
-  const MX = {mode: 'problem', terms: [], pairs: {}, text: '', call: null};
-  function matchSide() {
-    $('#side').innerHTML = `<div class="side-head"><h2>Metin</h2></div>
-      <div class="mx-mode"><button type="button" data-mx="problem">Sorun</button><button type="button" data-mx="call">Çağrı</button></div>
-      <div id="mx-calls-box" hidden><p class="hint" style="margin:0 0 6px">Güncel çağrılar — birini seçin ya da kendi metninizi yapıştırın:</p><div class="mx-mode mx-src"><button type="button" data-src="" class="on">Tümü</button><button type="button" data-src="HAMLE">HAMLE</button><button type="button" data-src="TÜBİTAK">TÜBİTAK</button><button type="button" data-src="Horizon Europe">Horizon</button></div><div id="mx-calls" class="list mx-calls">${skeleton(2)}</div></div>
-      <textarea id="mx-text" class="mx-text" maxlength="20000" rows="9"></textarea>
-      <div class="mx-row"><small class="muted" id="mx-count"></small><button type="button" class="primary" id="mx-extract">Konuları çıkar</button></div>
-      <div class="side-head"><h2>Aranacak konular</h2></div>
-      <div class="mx-terms" id="mx-terms"></div>
-      <div id="mx-firm-filters" hidden><p class="hint">Firma tarafı için kaynak ve il:</p>${sourceChips('mx-sources')}<div class="search" style="margin-top:8px">${citySelect('mx-city')}</div></div>
-      <button type="button" class="primary mx-go" id="mx-run">Eşleştir</button>`;
-    content(empty('◎', 'Metni yapıştırın', 'Firma sorununu ya da çağrı metnini soldaki kutuya yapıştırın. Konuları çıkarıp düzenledikten sonra eşleştirin.'));
-    const text = $('#mx-text'); text.value = MX.text;
+  const MX = {mode: 'problem', terms: [], pairs: {}, text: '', call: null, last: null, busy: false};
+  /** The desk of the match page: people on the left, firms on the right, the topics between them. Every topic that is added is tied to both sides. */
+  function mxScene(canvas) {
+    const {dot, person, box, rgba, ease, mix, AKA, SAN, LINK, PAPER} = SCENES.util, born = new Map();
+    return SCENES.loop(canvas, (c, W, H, t) => {
+      const T = MX.terms, n = T.length, cx = W / 2, top = 34, bot = H - 64, mid = (top + bot) / 2, L = Math.max(34, W * .1), R = W - L, side = 5, slot = i => mix(top + 14, bot - 14, i / (side - 1));
+      T.forEach(x => born.has(x) || born.set(x, t)); [...born.keys()].forEach(x => T.includes(x) || born.delete(x));
+      const gap = n > 1 ? Math.min(46, (bot - top - 20) / (n - 1)) : 0, lit = [new Set(), new Set()];
+      const rope = (x1, y1, x2, y2, col, a, p) => { c.strokeStyle = rgba(col, a); c.lineWidth = 1.5; c.setLineDash([p * 900, 900]); c.beginPath(); c.moveTo(x1, y1); c.bezierCurveTo(mix(x1, x2, .5), y1, mix(x1, x2, .5), y2, x2, y2); c.stroke(); c.setLineDash([]); };
+      const along = (x1, y1, x2, y2, q) => { const u = 1 - q, m = (x1 + x2) / 2; return [u ** 3 * x1 + 3 * u * u * q * m + 3 * u * q * q * m + q ** 3 * x2, u ** 3 * y1 + 3 * u * u * q * y1 + 3 * u * q * q * y2 + q ** 3 * y2]; };
+      c.font = `650 ${W < 420 ? 12 : 13.5}px Inter,sans-serif`; c.textAlign = 'center';
+      T.forEach((w, i) => {
+        const y = mid + (i - (n - 1) / 2) * gap, p = ease((t - born.get(w)) / .9), wide = Math.min(W * .46, c.measureText(w).width + 30), seed = [...w].reduce((a, ch) => a * 31 + ch.charCodeAt(0) >>> 0, 7);
+        [0, 1].forEach(k => [seed % side, (seed >> 3) % side].forEach((s, j) => {
+          lit[k].add(s); const x0 = k ? R - 20 : L + 20, x1 = cx + (k ? 1 : -1) * wide / 2; rope(x1, y, x0, slot(s), k ? SAN : AKA, .5, p);
+          const [dx, dy] = along(x0, slot(s), x1, y, (t * .22 + i * .19 + j * .47 + k * .1) % 1); if (p > .98) dot(c, dx, dy, 2.3, k ? SAN : '#fff');
+        }));
+      });
+      for (let i = 0; i < side; i++) { person(c, L, slot(i), 13, rgba(AKA, lit[0].has(i) ? 1 : .24)); const y = slot(i), a = lit[1].has(i) ? 1 : .24; box(c, R - 14, y - 13, 28, 27, 6, rgba(SAN, a)); c.fillStyle = 'rgba(10,21,48,.72)'; for (const [x, yy] of [[-8, -7], [2, -7], [-8, 3], [2, 3]]) c.fillRect(R + x, y + yy, 6, 5); }
+      T.forEach((w, i) => { const y = mid + (i - (n - 1) / 2) * gap, p = ease((t - born.get(w)) / .5), h = Math.min(32, gap ? gap - 5 : 32), full = c.measureText(w).width + 30, wide = Math.min(W * .46, full) * (.6 + .4 * p); box(c, cx - wide / 2, y - h / 2, wide, h, h / 2, rgba(LINK, p)); c.fillStyle = rgba('#0a1530', p); c.fillText(full > W * .46 ? w.slice(0, Math.floor(w.length * W * .46 / full) - 2) + '…' : w, cx, y + 4.5); });
+      if (!n) {  // nothing yet: the text is a sheet, and a light reads it while the topics are being found
+        const pw = Math.min(170, W * .34), ph = Math.min(bot - top - 10, 210), x = cx - pw / 2, y = mid - ph / 2, words = Math.min(9, Math.ceil(MX.text.trim().length / 60)); box(c, x, y, pw, ph, 12, 'rgba(223,232,255,.1)');
+        for (let i = 0; i < 9; i++) { const wd = (pw - 40) * (.55 + (i * 37 % 45) / 100), on = i < words; box(c, x + 20, y + 22 + i * (ph - 40) / 9, wd, 7, 3.5, on ? 'rgba(223,232,255,.75)' : 'rgba(223,232,255,.2)'); }
+        if (MX.busy) { const q = (t * .55) % 1, sy = y + q * ph; c.fillStyle = rgba(LINK, .9); c.fillRect(x - 10, sy, pw + 20, 2.5); c.fillStyle = rgba(LINK, .12); c.fillRect(x, Math.max(y, sy - 36), pw, Math.min(36, sy - y)); }
+      }
+    }, 1.4);
+  }
+  function matchSide(opts = {}) {
+    if (opts.text) Object.assign(MX, {text: String(opts.text).slice(0, 20000), terms: [], pairs: {}, call: null, last: null});
+    if (opts.mode) MX.mode = opts.mode === 'call' ? 'call' : 'problem';
+    if (opts.fresh) MX.last = null;
+    const ICO = {problem: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8 7.2 20l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6Z"/>', call: '<path d="M4 10v4h3l6 4V6L7 10H4Z"/><path d="M17 9a4.5 4.5 0 0 1 0 6M7 14l1.5 5H11"/>'}, svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+    content(`<div class="mx"><header class="cat-head"><div><h1>Eşleştir</h1><p>Firmanın sorununu ya da bir proje çağrısını verin. Uyan hocalar, üniversiteler ve firmalar kanıtlarıyla yan yana gelsin.</p></div></header>
+      <section class="mx-desk" id="mx-desk"${MX.last ? ' hidden' : ''}>
+        <div class="mx-write">
+          <div class="mx-mode" role="group" aria-label="Ne eşleştirilecek?"><button type="button" data-mx="problem">${svg(ICO.problem)}<span><b>Firma sorunu</b><small>Teknik sorunu yazın</small></span></button><button type="button" data-mx="call">${svg(ICO.call)}<span><b>Proje çağrısı</b><small>Listeden seçin ya da yapıştırın</small></span></button></div>
+          <div class="mx-paper"><label class="sr" for="mx-text">Metin</label><textarea id="mx-text" class="mx-text" maxlength="20000"></textarea><footer><small id="mx-count"></small><button type="button" class="btn" id="mx-extract">Konuları çıkar</button></footer></div>
+        </div>
+        <div class="mx-stage"><canvas id="mx-live" aria-hidden="true"></canvas><p class="mx-cap" id="mx-cap" role="status"></p>
+          <div class="mx-calls-box" id="mx-calls-box" hidden><div class="mx-calls-h"><h2>Güncel çağrılar</h2><div class="mx-src" role="group" aria-label="Çağrı kaynağı"><button type="button" data-src="" class="on">Tümü</button><button type="button" data-src="HAMLE">HAMLE</button><button type="button" data-src="TÜBİTAK">TÜBİTAK</button><button type="button" data-src="Horizon Europe">Horizon</button><button type="button" data-src="TEKNOFEST">TEKNOFEST</button></div></div><div id="mx-calls" class="mx-calls">${skeleton(4)}</div></div></div>
+        <div class="mx-topics"><div class="mx-topics-h"><h2>Aranacak konular</h2><p id="mx-hint"></p></div><div class="mx-terms" id="mx-terms"></div></div>
+        <footer class="mx-bar"><div class="mx-bar-src"><span>Firmalar nereden gelsin?</span>${sourceChips('mx-sources')}</div>${citySelect('mx-city')}<button type="button" class="primary mx-go" id="mx-run">Eşleştir</button></footer>
+      </section><div id="mx-out"></div></div>`);
+    const text = $('#mx-text'); text.value = MX.text; let scene = mxScene($('#mx-live'));
+    const redraw = () => { if (calmMotion()) { scene.stop(); const old = $('#mx-live'), c = old.cloneNode(); old.replaceWith(c); scene = mxScene(c); } };
+    const cap = () => { $('#mx-cap').innerHTML = MX.busy ? 'Metin okunuyor, konular ayıklanıyor' : MX.terms.length ? `<b>${MX.terms.length} konu</b>, ${S.firms.toLocaleString('tr')} firma ve ${S.universities.toLocaleString('tr')} üniversite arasında aranacak` : 'Metni yazın; konular burada belirir ve iki tarafa bağlanır'; };
     const drawMode = () => {
-      $$('.mx-mode button').forEach(b => b.classList.toggle('on', b.dataset.mx === MX.mode));
-      text.placeholder = MX.mode === 'call' ? 'Çağrı metnini yapıştırın: kapsam, öncelikli alanlar, beklenen çıktılar…' : 'Sorunu yazın — ör. Alüminyum enjeksiyon dökümde gözenek oluşumunu azaltmak ve parça ömrünü artırmak istiyoruz.';
-      $('#mx-firm-filters').hidden = false;
+      $$('.mx-mode button').forEach(b => { b.classList.toggle('on', b.dataset.mx === MX.mode); b.setAttribute('aria-pressed', String(b.dataset.mx === MX.mode)); });
+      text.placeholder = MX.mode === 'call' ? 'Sağdaki listeden bir çağrı seçin ya da çağrı metnini buraya yapıştırın.' : 'Örneğin: Alüminyum enjeksiyon dökümde gözenek oluşumunu azaltmak ve parça ömrünü artırmak istiyoruz.';
       $('#mx-calls-box').hidden = MX.mode !== 'call';
       if (MX.mode === 'call' && !$('#mx-calls').dataset.loaded) loadCalls();
     };
     const extract = async () => {
-      if (text.value.trim().length < 20) { toast('warn', 'Metin kısa', 'En az 20 karakterlik bir metin yazın.'); return; }
-      const btn = $('#mx-extract'); btn.disabled = true;
-      btn.textContent = 'Metin okunuyor…';
-      try { const d = await api('/api/match/terms', {text: text.value}); MX.terms = d.terms || []; MX.pairs = Object.fromEntries((d.pairs || []).map(p => [p.tr, p.en])); drawTerms(); MX.terms.length ? toast('success', 'Konular çıkarıldı', `${MX.terms.length} konu${d.engine === 'gemini' ? ' (yapay zekâ ile)' : ' (kurallarla)'}; silebilir ya da ekleyebilirsiniz.`) : toast('warn', 'Terim çıkmadı', 'Terimleri elle ekleyebilirsiniz.'); }
-      catch (err) { toast('error', 'Konular', err.message); } finally { btn.disabled = false; btn.textContent = 'Konuları çıkar'; }
+      if (text.value.trim().length < 20) { toast('warn', 'Metin kısa', 'En az 20 karakterlik bir metin yazın.'); text.focus(); return false; }
+      const btn = $('#mx-extract'); btn.disabled = true; btn.textContent = 'Okunuyor…'; MX.busy = true; MX.terms = []; drawTerms();
+      try { const d = await api('/api/match/terms', {text: text.value}); MX.terms = d.terms || []; MX.pairs = Object.fromEntries((d.pairs || []).map(p => [p.tr, p.en])); if (!MX.terms.length) toast('warn', 'Konu çıkmadı', 'Konuları elle ekleyebilirsiniz.'); }
+      catch (err) { toast('error', 'Konular çıkarılamadı', err.message); }
+      finally { MX.busy = false; btn.disabled = false; btn.textContent = 'Konuları çıkar'; if (btn.isConnected) drawTerms(); }
+      return MX.terms.length > 0 && btn.isConnected;
     };
     async function loadCalls() {
       const box = $('#mx-calls'); box.dataset.loaded = '1';
@@ -1075,8 +1139,8 @@ window.ASM = {screens: {}};
         const d = await api('/api/match/calls');
         if (!box.isConnected) return;
         if (d.note) toast('warn', 'Çağrılar', d.note);
-        box.innerHTML = d.items.length ? d.items.map((c, i) => `<button type="button" class="row ${MX.call?.id === c.id ? 'sel' : ''}" data-i="${i}" data-source="${esc(c.source)}"><span class="mx-call-ic ${c.source === 'Horizon Europe' ? 'eu' : ''}">${c.source === 'Horizon Europe' ? '★' : '◎'}</span><span><strong>${esc(c.title)}</strong><small class="muted">${esc([c.source, c.code, c.date].filter(Boolean).join(' · '))}</small></span></button>`).join('') : '<p class="muted pad">Şu an akışta çağrı duyurusu yok.</p>';
-        $$('.mx-src button').forEach(b => b.onclick = () => { $$('.mx-src button').forEach(x => x.classList.toggle('on', x === b)); $$('.row', box).forEach(r => { r.hidden = !!b.dataset.src && r.dataset.source !== b.dataset.src; }); });
+        box.innerHTML = d.items.length ? d.items.map((c, i) => `<button type="button" class="row ${MX.call?.id === c.id ? 'sel' : ''}" data-i="${i}" data-source="${esc(c.source)}"><strong>${esc(c.title)}</strong><small><b>${esc(c.source)}</b>${esc([c.code, c.date].filter(Boolean).join(', '))}</small></button>`).join('') : '<p class="muted pad">Şu an akışta çağrı duyurusu yok.</p>';
+        $$('.mx-src button').forEach(b => { b.hidden = Boolean(b.dataset.src) && !d.items.some(c => c.source === b.dataset.src); b.onclick = () => { $$('.mx-src button').forEach(x => x.classList.toggle('on', x === b)); $$('.row', box).forEach(r => { r.hidden = !!b.dataset.src && r.dataset.source !== b.dataset.src; }); box.scrollTop = 0; }; });
         $$('.row', box).forEach(b => b.onclick = () => {
           const c = d.items[b.dataset.i]; MX.call = {id: c.id, title: c.title, url: c.url, source: c.source};
           $$('.row', box).forEach(x => x.classList.toggle('sel', x === b));
@@ -1085,20 +1149,25 @@ window.ASM = {screens: {}};
         });
       } catch (err) { delete box.dataset.loaded; box.innerHTML = `<p class="muted pad">${esc(err.message)}</p>`; }
     }
-    const drawCount = () => { $('#mx-count').textContent = `${text.value.length.toLocaleString('tr')} / 20.000`; };
+    const drawCount = () => { $('#mx-count').textContent = `${text.value.length.toLocaleString('tr')} / 20.000 karakter`; };
     const drawTerms = () => {
-      $('#mx-terms').innerHTML = MX.terms.map((t, i) => `<span class="mx-term"${MX.pairs[t] ? ` title="İngilizcesi: ${esc(MX.pairs[t])}"` : ''}>${esc(t)}<button type="button" data-del="${i}" aria-label="${esc(t)} terimini sil">×</button></span>`).join('')
-        + (MX.terms.length < 10 ? '<input id="mx-add" maxlength="60" placeholder="+ terim ekle (Enter)" aria-label="Terim ekle">' : '');
+      $('#mx-hint').textContent = MX.terms.length ? 'Uymayanı silin, eksik olanı ekleyin.' : MX.busy ? '' : 'Metinden çıkarılır; elle de yazabilirsiniz.';
+      $('#mx-terms').innerHTML = MX.terms.map((t, i) => `<span class="mx-term"${MX.pairs[t] ? ` title="İngilizcesi: ${esc(MX.pairs[t])}"` : ''}>${esc(t)}<button type="button" data-del="${i}" aria-label="${esc(t)} konusunu sil">×</button></span>`).join('')
+        + (MX.terms.length < 10 ? '<input id="mx-add" maxlength="60" placeholder="Konu yazıp Enter\'a basın" aria-label="Konu ekle">' : '');
       $$('#mx-terms [data-del]').forEach(b => b.onclick = () => { MX.terms.splice(+b.dataset.del, 1); drawTerms(); });
-      const add = $('#mx-add');
-      if (add) add.onkeydown = e => { if (e.key !== 'Enter' && e.key !== ',') return; e.preventDefault(); const v = add.value.trim(); if (v && !MX.terms.includes(v)) { MX.terms.push(v); drawTerms(); $('#mx-add')?.focus(); } };
-      $('#mx-run').disabled = !MX.terms.length;
+      const add = $('#mx-add'), put = () => { const v = add.value.replace(/,/g, '').trim(); if (v && !MX.terms.some(x => foldTr(x) === foldTr(v))) { MX.terms.push(v); drawTerms(); $('#mx-add')?.focus(); } };
+      if (add) add.onkeydown = e => { if (e.key === 'Backspace' && !add.value && MX.terms.length) { MX.terms.pop(); drawTerms(); $('#mx-add').focus(); } else if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); put(); } };
+      cap(); redraw(); ready();
     };
+    const ready = () => { $('#mx-run').disabled = MX.busy || !MX.terms.length && text.value.trim().length < 20; };
     $$('.mx-mode button').forEach(b => b.onclick = () => { MX.mode = b.dataset.mx; drawMode(); });
-    text.oninput = () => { MX.text = text.value; MX.call = null; $$('#mx-calls .row').forEach(x => x.classList.remove('sel')); drawCount(); };
+    text.oninput = () => { MX.text = text.value; MX.call = null; $$('#mx-calls .row').forEach(x => x.classList.remove('sel')); drawCount(); ready(); if (calmMotion()) redraw(); };
     $('#mx-extract').onclick = extract;
-    $('#mx-run').onclick = () => runMatch();
+    // One button is enough: when no topic has been read from the text yet, they are read first.
+    const run = async () => { const add = $('#mx-add')?.value.trim(); if (add && !MX.terms.includes(add)) { MX.terms.push(add); drawTerms(); } if (MX.terms.length || await extract()) runMatch(); };
+    $('#mx-run').onclick = run;
     drawMode(); drawCount(); drawTerms();
+    if (MX.last) mxShow(MX.last); else if (opts.run) run();
   }
   /** Links only through a topic that both sides really carry. Nobody is tied to somebody without one. */
   function mxRelations(d) {
@@ -1115,23 +1184,9 @@ window.ASM = {screens: {}};
       .sort((x, y) => y.items[0].sh.length - x.items[0].sh.length || (y.a.score || 0) - (x.a.score || 0)).slice(0, 40);
     return {people, firms, unis, af: pair(people, firms), uf: pair(unis, firms)};
   }
-  async function runMatch() {
-    if (!MX.terms.length) return;
-    const my = ++seq, still = calmMotion(), btn = $('#mx-run'); let gx = null, ov = null;
-    btn.disabled = true; content(skeleton(5));
-    if (!still) { ov = document.createElement('div'); ov.className = 'wv-full'; document.body.appendChild(ov); document.body.classList.add('noscroll'); gx = SCENES.weave(ov, MX.terms, {outline: GX_TR, dots: TR_DOTS}); }
-    const closeStage = async () => { if (!ov) return; const el = ov; ov = null; gx.stop(); await el.animate([{opacity: 1}, {opacity: 0}], {duration: 400, fill: 'forwards'}).finished.catch(() => {}); el.remove(); document.body.classList.remove('noscroll'); };
-    try {
-      const [d] = await Promise.all([api('/api/match', {terms: MX.terms, pairs: Object.fromEntries(MX.terms.filter(t => MX.pairs[t]).map(t => [t, MX.pairs[t]])), mode: MX.mode, sources: pickedSources('mx-sources'), city: $('#mx-city').value, fields: ''}), sleep(still ? 0 : 3200)]);
-      if (my !== seq) { await closeStage(); return; }
-      const R = mxRelations(d), firmTotal = d.firms?.total || 0, label = Object.fromEntries((d.terms || []).map(t => [foldTr(t), t])), say = k => label[k] || k;
-      if (gx) {
-        const top = R.af[0], first = d.points?.[0];
-        await gx.lock(d.points, `${R.people.length} akademisyen, ${R.unis.length} üniversite, ${firmTotal} firma`, [
-          top ? `En çok ortak konu: <b>${esc(top.a.name)}</b> ve <b>${esc(top.items[0].b.name)}</b>, ${esc(top.items[0].sh.slice(0, 3).map(say).join(', '))}` : '',
-          first ? `En yoğun il <b>${esc(first.city)}</b>` : ''].filter(Boolean));
-        await closeStage(); if (my !== seq) return;
-      }
+  const mxRead = d => { const label = Object.fromEntries((d.terms || []).map(t => [foldTr(t), t])); return {R: mxRelations(d), firmTotal: d.firms?.total || 0, say: k => label[k] || k}; };
+  function mxShow(d, scroll = false) {
+      const {R, firmTotal, say} = mxRead(d);
       const T = Math.max(1, (d.terms || []).length), title = MX.call?.title || MX.text.trim().slice(0, 140) + (MX.text.trim().length > 140 ? '…' : '');
       const go = (x, kind) => kind === 'firm' ? `firm:${x.id}` : kind === 'uni' ? (x.id ? `uni:${x.id}` : '') : goPerson(x);
       const meta = (x, kind) => kind === 'firm' ? (x.cities || []).slice(0, 2).join(', ') || (x.sources || []).join(', ') : kind === 'uni' ? `${x.people.length} akademisyen: ${x.people.slice(0, 2).map(p => p.name).join(', ')}` : [x.title, x.institution].filter(Boolean).join(', ');
@@ -1144,14 +1199,36 @@ window.ASM = {screens: {}};
       const TABS = [['af', 'Akademisyen ve firma', R.af, r => R.af.map((x, n) => row(x, 'person', n)).join('')], ['uf', 'Üniversite ve firma', R.uf, r => R.uf.map((x, n) => row(x, 'uni', n)).join('')],
         ['p', 'Akademisyenler', R.people, r => `<div class="cards">${r.slice(0, 60).map(x => solo(x, 'person')).join('')}</div>`], ['u', 'Üniversiteler', R.unis, r => `<div class="cards">${r.slice(0, 60).map(x => solo(x, 'uni')).join('')}</div>`], ['f', 'Firmalar', R.firms, r => `<div class="cards">${r.slice(0, 80).map(x => solo(x, 'firm')).join('')}</div>`]];
       const found = R.people.length + firmTotal;
-      content(`<div class="mx-subject"><div><h2>${esc(title)}</h2>
+      $('#mx-desk').hidden = true; $('#mx-out').innerHTML = `<div class="mx-subject"><div><h2>${esc(title)}</h2>
           <p class="muted">${found ? `${R.people.length} akademisyen, ${R.unis.length} üniversite ve ${firmTotal} firma bulundu.` : 'Bu konularla kayıt bulunamadı.'} ${MX.call ? link(MX.call.url, 'Çağrı duyurusu') : ''}</p>
-          <div class="chips">${chips(d.terms, 'ghost')}</div>${(d.notes || []).map(n => `<p class="near-note">${esc(n)}</p>`).join('')}${R.people.length && !firmTotal ? '<p class="near-note">Bu konuda çalışan firma havuzda çıkmadı; konuya yakın akademisyenler ve üniversiteler aşağıda. Daha genel bir konu ekleyip yeniden deneyebilirsiniz.</p>' : ''}</div></div>
-        ${found ? `<div class="mx-tabs" role="tablist">${TABS.filter(t => t[2].length).map(([k, l, r]) => `<button type="button" role="tab" data-tab="${k}">${l}<span>${r.length}</span></button>`).join('')}</div><div id="mx-tab-body"></div>` : empty('∅', 'Konuları genelleştirin', 'Soldaki konulardan çok özel olanları silin ya da daha bilinen bir karşılığını ekleyin.')}`);
+          <div class="chips">${chips(d.terms, 'ghost')}</div>${(d.notes || []).map(n => `<p class="near-note">${esc(n)}</p>`).join('')}${R.people.length && !firmTotal ? '<p class="near-note">Bu konuda çalışan firma havuzda çıkmadı; konuya yakın akademisyenler ve üniversiteler aşağıda. Daha genel bir konu ekleyip yeniden deneyebilirsiniz.</p>' : ''}</div><div class="mx-again"><button type="button" class="btn" id="mx-edit">Konuları düzenle</button><button type="button" class="btn" id="mx-new">Yeni eşleştirme</button></div></div>
+        ${found ? `<div class="mx-tabs" role="tablist">${TABS.filter(t => t[2].length).map(([k, l, r]) => `<button type="button" role="tab" data-tab="${k}">${l}<span>${r.length}</span></button>`).join('')}</div><div id="mx-tab-body"></div>` : empty('∅', 'Konuları genelleştirin', 'Çok özel konuları silin ya da daha bilinen bir karşılığını ekleyin.')}`;
+      $('#mx-edit').onclick = () => { $('#mx-desk').hidden = false; $('#mx-desk').scrollIntoView({behavior: calmMotion() ? 'auto' : 'smooth', block: 'start'}); };
+      $('#mx-new').onclick = () => { Object.assign(MX, {terms: [], pairs: {}, text: '', call: null, last: null}); setMode('match'); };
       const show = k => { const t = TABS.find(x => x[0] === k); $$('.mx-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === k); b.setAttribute('aria-selected', String(b.dataset.tab === k)); }); $('#mx-tab-body').innerHTML = (k === 'af' || k === 'uf' ? '<p class="hint">Yalnız ortak konusu olanlar bağlanır. Köprüdeki sayı, aranan konuların kaçının iki tarafta da geçtiğidir; köprüye basınca kanıtlar ve yorum açılır.</p>' : '') + t[3](t[2]); };
       $$('.mx-tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
       if (found) show(TABS.find(t => t[2].length)[0]);
-    } catch (err) { await closeStage(); if (my === seq) content(empty('!', 'Eşleştirilemedi', esc(err.message))); }
+      if (scroll) $('.mx').scrollIntoView({behavior: 'auto', block: 'start'});
+  }
+  async function runMatch() {
+    if (!MX.terms.length) return;
+    const my = ++seq, still = calmMotion(), btn = $('#mx-run'); let gx = null, ov = null;
+    btn.disabled = true; $('#mx-out').innerHTML = skeleton(5); $('#mx-out').scrollIntoView({behavior: still ? 'auto' : 'smooth', block: 'center'});
+    if (!still) { ov = document.createElement('div'); ov.className = 'wv-full'; document.body.appendChild(ov); document.body.classList.add('noscroll'); gx = SCENES.weave(ov, MX.terms, {outline: GX_TR, dots: TR_DOTS}); }
+    const closeStage = async () => { if (!ov) return; const el = ov; ov = null; gx.stop(); await el.animate([{opacity: 1}, {opacity: 0}], {duration: 400, fill: 'forwards'}).finished.catch(() => {}); el.remove(); document.body.classList.remove('noscroll'); };
+    try {
+      const [d] = await Promise.all([api('/api/match', {terms: MX.terms, pairs: Object.fromEntries(MX.terms.filter(t => MX.pairs[t]).map(t => [t, MX.pairs[t]])), mode: MX.mode, sources: pickedSources('mx-sources'), city: $('#mx-city').value, fields: ''}), sleep(still ? 0 : 3200)]);
+      if (my !== seq) { await closeStage(); return; }
+      const {R, firmTotal, say} = mxRead(d);
+      if (gx) {
+        const top = R.af[0], first = d.points?.[0];
+        await gx.lock(d.points, `${R.people.length} akademisyen, ${R.unis.length} üniversite, ${firmTotal} firma`, [
+          top ? `En çok ortak konu: <b>${esc(top.a.name)}</b> ve <b>${esc(top.items[0].b.name)}</b>, ${esc(top.items[0].sh.slice(0, 3).map(say).join(', '))}` : '',
+          first ? `En yoğun il <b>${esc(first.city)}</b>` : ''].filter(Boolean));
+        await closeStage(); if (my !== seq) return;
+      }
+      MX.last = d; mxShow(d, true);
+    } catch (err) { await closeStage(); if (my === seq && $('#mx-out')) $('#mx-out').innerHTML = empty('!', 'Eşleştirilemedi', esc(err.message)); }
     finally { if ($('#mx-run')) $('#mx-run').disabled = !MX.terms.length; }
   }
 
@@ -2359,9 +2436,9 @@ window.ASM = {screens: {}};
   }
 
   /* ------------------------------------------------------------ başlangıç */
-  Object.assign(ASM, {$, $$, api, esc, safe, link, host, pct, sleep, toast, logo, pLogo, pic, goPerson, hold, chips, empty, skeleton, content, filterBox, attachFilter, setMode, detail, go, openFirm, openDrawer, closeDrawer,
+  Object.assign(ASM, {measured, held, $, $$, api, esc, safe, link, host, pct, sleep, toast, logo, pLogo, pic, goPerson, hold, chips, empty, skeleton, content, filterBox, attachFilter, setMode, detail, go, openFirm, openDrawer, closeDrawer,
     showPatents, suggestFirms, firmCard, personCard, uniCard, measure, picker, pickerHTML, picks, pickIds, SRC, sourceChips, pickedSources, basisChips, basisQS, ACAD_BASIS, FIRM_FIELDS, play, foldTr, trDate, uifMake, calmMotion,
-    topicHTML, topicBox, staged, count, askBtn, nextBtn, topicsOf, TR_XY, GX_TR, TR_DOTS, gxStart, tally, state: () => S, live: t => t === seq, now: () => seq, mode: () => mode});
+    noPic, topicHTML, topicBox, staged, count, askBtn, nextBtn, topicsOf, TR_XY, GX_TR, TR_DOTS, gxStart, tally, state: () => S, live: t => t === seq, now: () => seq, mode: () => mode});
   const ready = new Promise(res => document.readyState === 'complete' ? res() : window.addEventListener('load', res, {once: true}));
   Promise.all([session(), ready]).then(route).catch(() => toast('error', 'Sunucu', 'Oturum açılamadı; sayfayı yenileyin.'));
 })();

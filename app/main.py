@@ -22,8 +22,8 @@ import logging
 # httpx her isteğin tam adresini INFO'da yazar (OpenAlex api_key dahil): anahtar terminale/loga düşmesin
 for _name in ('httpx', 'httpcore'):
     logging.getLogger(_name).setLevel(logging.WARNING)
-from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -38,8 +38,9 @@ from .akademik import firm_intake as akademik_intake
 from .akademik import settings as akademik_settings, whatsapp as akademik_wa, asf_bot as akademik_asf
 from .akademik import forms as akademik_forms
 from .akademik import bridge as akademik_bridge, catalog as akademik_catalog
-from .akademik import iz as akademik_iz, topic as akademik_topic
+from .akademik import iz as akademik_iz, programs as akademik_programs, topic as akademik_topic
 from .akademik import links as akademik_links, tubitak as akademik_tubitak
+from .akademik import copilot as akademik_copilot, voice as akademik_voice
 from typing import Annotated, Literal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,11 +48,14 @@ TOKEN = secrets.token_urlsafe(32)
 app = FastAPI(title='Academic Sector Matcher')
 
 
+def _known_host(host: str) -> bool:
+    shared = [h.strip() for h in os.getenv('PAYLASIM_ALANLARI', '.trycloudflare.com').split(',') if h.strip()]
+    return host in ('127.0.0.1', 'localhost', '::1', 'testserver') or any(host.endswith(h) for h in shared)
+
+
 @app.middleware('http')
 async def local_requests(request: Request, call_next):
-    host = request.url.hostname or ''
-    shared = [h.strip() for h in os.getenv('PAYLASIM_ALANLARI', '.trycloudflare.com').split(',') if h.strip()]
-    if host not in ('127.0.0.1', 'localhost', '::1', 'testserver') and not any(host.endswith(h) for h in shared):
+    if not _known_host(request.url.hostname or ''):
         return JSONResponse({'detail': 'Uygulama yerel bağlantı kabul ediyor.'}, status_code=400)
     if request.method in ('POST', 'PUT', 'DELETE', 'PATCH'):
         origin = request.headers.get('origin')
@@ -234,6 +238,30 @@ def academic_calls(job_id: str):
     return asyncio.run(akademik_topic.calls_for(result))
 
 
+class Face(BaseModel):
+    name: str = Field(min_length=3, max_length=200)
+    uni: str = Field(default='', max_length=200)
+    orcid: str = Field(default='', max_length=80)
+    yok_id: str = Field(default='', max_length=64)
+
+
+class Faces(BaseModel):
+    people: list[Face] = Field(max_length=80)
+
+
+@app.post('/api/people/photos')
+def people_photos(body: Faces):
+    """Portraits of the people on screen; AkademikIz links each to one YÖK record by ORCID, or by name and university."""
+    if not akademik_iz.available():
+        return {'items': [{'state': 'none', 'photo': ''} for _ in body.people]}
+    ask = [{'name': p.name, 'university': (akademik_opps.match_university(p.uni) or {}).get('name') or p.uni, 'orcid': p.orcid, 'yok_id': p.yok_id} for p in body.people]
+    try:
+        rows = akademik_iz.call('POST', '/api/people/photos', body={'people': ask}, timeout=25)['items']
+    except akademik_iz.IzError as exc:
+        raise HTTPException(exc.status if hasattr(exc, 'status') else 502, str(exc)) from exc
+    return {'items': [{'state': r['state'], 'photo': f"/api/iz/image?path=/api/yok-photo/{r['yok_id']}" if r['state'] == 'ready' else ''} for r in rows]}
+
+
 @app.get('/api/iz/image')
 def iz_image(path: str = ''):
     """Portraits and logos kept by AkademikIz, read through this site."""
@@ -316,6 +344,32 @@ def bridge_why(body: BridgeRequest):
 @app.post('/api/bridge/draft')
 def bridge_draft(body: BridgeRequest):
     return _bridge(akademik_bridge.draft(body.a.model_dump(), body.firm, body.refresh))
+
+
+class PartnerSide(BaseModel):
+    kind: Literal['academic', 'university', 'firm', 'other']
+    id: str = Field(default='', max_length=80)
+    name: str = Field(default='', max_length=200)
+    oa: str = Field(default='', pattern=r'^(I\d{1,15})?$')
+
+
+class NewWorkRequest(BaseModel):
+    a: PartnerSide
+    b: PartnerSide
+    topic: str = Field(default='', max_length=200)
+    picks: list[Annotated[str, Field(pattern=r'^[0-9a-f]{10}$')]] = Field(default=[], max_length=8)
+    refresh: bool = False
+
+
+@app.post('/api/bridge/material')
+def bridge_material(body: NewWorkRequest):
+    d = _bridge(akademik_bridge.material(body.a.model_dump(), body.b.model_dump()))
+    return d | {'groups': [g | {'items': [{k: x[k] for k in ('id', 'title', 'year', 'url')} for x in g['items']]} for g in d['groups']]}
+
+
+@app.post('/api/bridge/new')
+def bridge_new(body: NewWorkRequest):
+    return _bridge(akademik_bridge.new_work(body.a.model_dump(), body.b.model_dump(), body.topic, body.picks, body.refresh))
 
 
 @app.get('/api/campus/{uid}')
@@ -921,6 +975,11 @@ class SimilarityRequest(BaseModel):
     refresh: bool = False
 
 
+@app.get('/api/similarity/scores')
+def similarity_scores():
+    return akademik_similarity.scores()
+
+
 @app.post('/api/similarity')
 def similarity(body: SimilarityRequest):
     try:
@@ -947,7 +1006,7 @@ class MatchRequest(BaseModel):
 
 @app.get('/api/match/calls')
 def match_calls():
-    hamle = akademik_match.hamle_calls()
+    hamle = akademik_match.hamle_calls() + akademik_programs.contests()
     try:
         return {'items': hamle + asyncio.run(akademik_match.calls())}
     except Exception as exc:  # noqa: BLE001 — akış okunamazsa HAMLE çağrıları yine listelenir
@@ -1008,6 +1067,64 @@ def settings_keys(body: KeySettings):
     if {'epo_key', 'epo_secret'} & set(change):
         akademik_patents._TOKEN.update(value='', exp=0)  # yeni anahtarla yeniden kimlik alınır
     return akademik_settings.public()
+
+
+# ------------------------------------------------------------------ Assistant: written chat, voice and its settings
+class AssistantSettings(BaseModel):
+    name: str | None = Field(default=None, max_length=40)
+    voice: str | None = Field(default=None, max_length=40)
+    tone: str | None = Field(default=None, max_length=40)
+    address: Literal['siz', 'sen'] | None = None
+    extra: str | None = Field(default=None, max_length=600)
+    color: str | None = Field(default=None, max_length=20)
+
+
+@app.get('/api/settings/assistant')
+def assistant_get():
+    return akademik_voice.persona() | {'voices': [{'id': k, 'label': k, 'gender': g, 'style': s} for k, (g, s) in akademik_voice.VOICES.items()],
+                                       'tones': list(akademik_voice.TONES), 'colors': list(akademik_voice.COLORS), 'ready': akademik_voice.ready()}
+
+
+@app.post('/api/settings/assistant')
+def assistant_save(body: AssistantSettings):
+    for value, allowed in ((body.voice, akademik_voice.VOICES), (body.tone, akademik_voice.TONES), (body.color, akademik_voice.COLORS)):
+        if value is not None and value not in allowed:
+            raise HTTPException(422, 'Bu seçenek listede yok.')
+    akademik_voice.save_persona(body.model_dump())
+    return assistant_get()
+
+
+@app.post('/api/settings/assistant/preview')
+async def assistant_preview(body: AssistantSettings):
+    """One spoken sentence with the chosen voice and tone, before it is saved."""
+    p = akademik_voice.persona()
+    try:
+        wav = await akademik_voice.preview(body.name or p['name'], body.voice or p['voice'], body.tone or p['tone'])
+    except PermissionError as exc:
+        raise HTTPException(422, str(exc))
+    except ImportError:
+        raise HTTPException(503, 'Ses paketi (google-genai) sunucuda kurulu değil.')
+    except Exception as exc:  # noqa: BLE001 -- the reason stays in the log, the key never leaves the server
+        logging.getLogger('uvicorn.error').warning('Voice preview failed: %s', type(exc).__name__)
+        raise HTTPException(502, 'Ses örneği alınamadı. Gemini anahtarının sesli modele erişimi olmayabilir ya da kullanım sınırı dolmuş olabilir.')
+    return Response(wav, media_type='audio/wav')
+
+
+@app.post('/api/copilot/chat')
+async def copilot_chat(body: akademik_copilot.ChatIn):
+    if not body.message.strip() and not body.call:
+        raise HTTPException(422, 'Bir şey yazın.')
+    return StreamingResponse(akademik_copilot.stream(body), media_type='text/event-stream', headers={'X-Accel-Buffering': 'no'})
+
+
+@app.websocket('/ws/assistant')
+async def assistant_socket(ws: WebSocket):
+    """The HTTP middleware does not cover sockets: address and origin are checked here, the token in the first message."""
+    origin = ws.headers.get('origin')
+    if not _known_host(ws.url.hostname or '') or not origin or urlsplit(origin).netloc != ws.headers.get('host'):
+        await ws.close(code=4403)
+        return
+    await akademik_voice.serve(ws, TOKEN)
 
 
 class KeyTest(BaseModel):

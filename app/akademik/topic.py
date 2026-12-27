@@ -11,7 +11,7 @@ from collections import Counter
 
 import httpx
 
-from . import config, firm_academics, match, tubitak, universities, websearch, widen
+from . import config, firm_academics, match, programs, tubitak, universities, websearch, widen
 from .config import ROOT, USER_AGENT
 from .opportunities import match_university
 from .suggest import _concept, _key, _terms, academic_terms, firm_public, pool, rank_firms, readable, snippet, split_list
@@ -278,7 +278,26 @@ async def calls_near(q: str, exact: bool = False) -> dict:
             out.append({k: call.get(k) for k in ("id", "title", "url", "date", "source", "code")}
                        | {"score": round(score, 2), "matched": list(dict.fromkeys(labels))[:6], "direct": direct})
     out.sort(key=lambda c: (not c["direct"], -c["score"]))
-    return {"items": out[:12], "checked": len(calls), "at": time.strftime("%d.%m.%Y")}
+    return {"items": out[:12], "checked": len(calls), "at": time.strftime("%d.%m.%Y"), "programs": programs.programs(), "contests": _contests_near(asked)}
+
+
+def _contest_terms(contest: dict) -> dict[str, float]:
+    return _call_terms({"id": contest["id"], "title": "", "terms": contest["terms"]})
+
+
+def _contests_near(asked: dict, limit: int = 6) -> list[dict]:
+    """TEKNOFEST contests whose subject list carries the topic or one of its neighbours."""
+    out = []
+    for contest in programs.contests():
+        have, score, labels = _contest_terms(contest), 0.0, []
+        for kind, weight in (("terms", 1.0), ("same", .8), ("near", .4)):
+            for r in asked[kind]:
+                if any(all(any(c in have for c in w) for w in words) for words in _ways(r)):
+                    score += weight
+                    labels.append(r["tr"])
+        if score:
+            out.append(programs.shape(contest, list(dict.fromkeys(labels)), score))
+    return sorted(out, key=lambda c: (-c["score"], c["state"] != "open"))[:limit]
 
 
 # ------------------------------------------------------------------ academics and universities
@@ -450,5 +469,11 @@ async def calls_for(result: dict, limit: int = 12) -> dict:
         out.append({k: call.get(k) for k in ("id", "title", "url", "date", "source", "code")}
                    | {"score": round(sum(s for s, _ in shared[:10]), 2), "matched": readable([mine[c][1] for _, c in shared], 6)})
     out.sort(key=lambda c: -c["score"])
-    return {"items": out[:limit], "checked": len(calls), "at": time.strftime("%d.%m.%Y"),
+    contests = []
+    for contest in programs.contests():
+        hits = [t for t in contest["terms"] if (c := {_concept(x) for x in _terms(t)}) and c <= set(mine)]
+        if len(hits) >= 2:
+            contests.append(programs.shape(contest, hits, sum(max(mine[_concept(x)][0] for x in _terms(t)) for t in hits)))
+    contests.sort(key=lambda c: -c["score"])
+    return {"items": out[:limit], "checked": len(calls), "at": time.strftime("%d.%m.%Y"), "programs": programs.programs(), "contests": contests[:6],
             "note": "" if out else f"Açık {len(calls)} çağrının hiçbiri bu akademisyenin konularıyla yeterince örtüşmüyor."}

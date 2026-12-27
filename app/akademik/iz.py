@@ -87,11 +87,9 @@ def image(path: str) -> tuple[bytes, str] | None:
 
 
 def person(p: dict) -> dict:
-    """A staff or search row with a photo address that this site can serve."""
+    """A staff or search row; its portrait is asked for by YÖK id when the row comes into view (/api/people/photos)."""
     out = {k: p.get(k) or "" for k in ("name", "title", "university", "faculty", "department", "program", "url", "email", "orcid", "yok_id")}
-    guid = str(p.get("yok_id") or "")
-    out["photo"] = f"/api/iz/image?path=/api/yok-photo/{guid}" if re.fullmatch(r"[A-Za-z0-9-]{8,64}", guid) else ""
-    return out
+    return out | {"photo": ""}
 
 
 def university_id(name: str, uid: str = "") -> str:
@@ -121,14 +119,47 @@ def _projects(prof: dict) -> list[dict]:
     return rows
 
 
+# Labels that say what kind of record a publication is, not what it is about.
+_KIND = re.compile(r"\b(ulusal|uluslararasi|hakemli|hakemsiz|makale|bildiri|bildirisi|kitap|kitabi|bolum|bolumu|tez|tezi|ozet|poster|derleme|editor\w*|indeks|index|sci|ssci|ahci|esci|expanded|scopus|avesis|"
+                   r"dergipark|yok|arsivi|arsiv|bilim|lisans|doktora|uzmanlik|sanatta|dizin|endeks\w*|sozlu|sunum|tam metin|yayin|yayimlanmis|q[1-4])\b")
+
+
+def _subjects(labels) -> list[str]:
+    return [x for x in labels or [] if isinstance(x, str) and " " in x and not _KIND.search(fold(x))]
+
+
+def _interests(result: dict, prof: dict) -> list[str]:
+    """Every research interest the record holds: YÖK, the checked ones, the person's own university page and, when those
+    are few, the person's own Google Scholar page (never one that was only found by a name search)."""
+    scholar = ((result.get("recon") or {}).get("sources_meta") or {}).get("scholar") or {}
+    out, seen = [], set()
+
+    def take(rows) -> None:
+        for x in rows or []:
+            x = " ".join(str(x.get("value") if isinstance(x, dict) else x or "").split()).strip(" .,;:-")
+            key = " ".join(sorted(fold(x).split()))
+            if 2 < len(x) < 80 and "@" not in x and not re.search(r"\d{3}", x) and key not in seen:
+                seen.add(key)
+                out.append(x)
+    take(prof.get("interests"))
+    take((prof.get("verification") or {}).get("interests"))
+    take((prof.get("site") or {}).get("interests"))
+    if len(out) < 6 and scholar.get("mode") != "search":
+        take(scholar.get("interests"))
+    return out[:20]
+
+
 def shape(result: dict, jid: str) -> dict:
     """AkademikIz record in the form this project reads; course history, career and set-aside rows are not carried."""
     prof = result.get("profile") or {}
     keep = {k: prof.get(k) for k in ("name", "query_name", "title", "department", "institution", "interests", "bio", "orcid", "links", "source_url")}
+    keep["interests"] = _interests(result, prof)
+    counts = Counter(x for p in result.get("publications") or [] for x in dict.fromkeys(_subjects(p.get("labels"))))
+    keep["subjects"] = [x for x, n in counts.most_common(10) if n > 1]  # what the publications are about, most frequent first
     keep["faculty"] = next(iter(((prof.get("yok") or {}).get("path") or [])[1:2]), "")
     keep["photo"] = f"/api/iz/image?path=/api/jobs/{jid}/photo"
     pubs = [{k: x.get(k) for k in ("title", "year", "doi", "venue", "authors", "url", "citations", "type", "source", "sources", "orgs", "quartile")}
-            | {"keywords": x.get("labels") or [], "abstract": (x.get("abstract") or "")[:900]} for x in result.get("publications") or []]
+            | {"keywords": _subjects(x.get("labels")), "abstract": (x.get("abstract") or "")[:900]} for x in result.get("publications") or []]
     pats = result.get("patents")
     return {"id": jid, "iz": True, "profile": keep, "publications": pubs, "unique_count": result.get("unique_count") or len(pubs),
             "raw_count": result.get("raw_count"), "by_source": result.get("by_source") or {}, "projects": _projects(prof),

@@ -7,6 +7,10 @@ langdetect==1.0.9
 RapidFuzz==3.14.6
 openpyxl==3.1.5
 
+# Assistant: voice through Gemini Live, WebSocket support of uvicorn
+google-genai==3.6.1
+websockets==16.1.1
+
 # WhatsApp /ASF botu (isteğe bağlı)
 neonize==0.12.4
 segno>=1.6
