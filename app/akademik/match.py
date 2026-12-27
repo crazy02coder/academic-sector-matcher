@@ -56,6 +56,7 @@ GLOSSARY = {
     "tedavi": "treatment", "hucre": "cell", "hasta": "patient", "klinik": "clinical", "kanser": "cancer", "tumor": "tumor", "bagisiklik": "immune",
     "enfeksiyon": "infection", "bakteri": "bacteria", "virus": "virus", "protein": "protein", "molekul": "molecule", "biyoteknoloji": "biotechnology",
     "kisisellestirilmis": "personalized", "tip": "medicine", "saglik": "health", "cihaz": "device", "goruntuleme": "imaging", "teshis": "diagnosis",
+    "miknatis": "magnet", "manyetik": "magnetic", "elektromanyetik": "electromagnetic", "jenerator": "generator", "trafo": "transformer",
     "yapay": "artificial", "zeka": "intelligence", "ogrenme": "learning", "veri": "data", "robot": "robot", "otonom": "autonomous", "enerji": "energy",
 }
 
@@ -155,11 +156,11 @@ def _clean_pairs(raw) -> list[dict]:
     return out
 
 
-async def extract(text: str) -> dict:
+async def extract(text: str, timeout: float = 40) -> dict:
     """Topics of a free text: the language model reads the meaning; without it the dictionary and word rarity are used."""
     if ai.enabled():
         try:
-            rows = _clean_pairs(await ai.generate_json(EXTRACT_SYSTEM, f"METİN\n{text[:9000]}", PAIR_SCHEMA, 40))[:8]
+            rows = _clean_pairs(await ai.generate_json(EXTRACT_SYSTEM, f"METİN\n{text[:9000]}", PAIR_SCHEMA, timeout))[:8]
             if rows:
                 _remember(rows)
                 return {"terms": [r["tr"] for r in rows], "pairs": rows, "engine": "ai"}
@@ -196,7 +197,7 @@ async def pair_terms(terms: list[str], pairs: dict[str, str] | None = None) -> l
         try:
             rows = _clean_pairs(await ai.generate_json(
                 "Verilen teknik terimlerin Türkçesini ve akademik yayınlardaki İngilizce karşılığını, aynı sırayla yaz. Terim ekleme.",
-                "\n".join(ask), PAIR_SCHEMA, 25))
+                "\n".join(ask), PAIR_SCHEMA, 14))
             if len(rows) == len(ask):
                 _remember(rows)
                 known = _pairs()

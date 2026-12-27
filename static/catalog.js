@@ -51,13 +51,21 @@
   };
 
   /* ------------------------------------------------------------ firm page: past partners */
+  const proj = (x, label) => `<li><b>${esc(x.year || '')}</b><span>${link(x.url, x.title) || `<strong>${esc(x.title)}</strong>`}${x.sub ? `<em>${esc(x.sub)}</em>` : ''}${(x.keywords || []).length ? `<span class="chips">${chips(x.keywords.slice(0, 5), 'ghost')}</span>` : ''}${A.askBtn(x.ask || (x.keywords || []).slice(0, 4).join(', ') || x.title, label, !x.ask && !(x.keywords || []).length)}</span></li>`;
+  const teamOf = p => (p.team || []).map(t => typeof t === 'string' ? t : [t.name, t.role].filter(Boolean).join(', ')).slice(0, 4).join('; ');
+  const long = (rows, k = 8) => `<ul class="plain">${rows.slice(0, k).join('')}</ul>${rows.length > k ? `<details class="focus-fold"><summary>${n(rows.length - k)} kayıt daha</summary><ul class="plain">${rows.slice(k).join('')}</ul></details>` : ''}`;
+  const inst = (e, kind, max, subject) => `<div class="past-i">${pic(kind === 'university' ? 'university' : 'firm', e, 'md', e.id && (kind === 'university' ? 'uni:' : 'firm:') + e.id)}<div><strong>${esc(e.name)}</strong><span class="vol"><i style="--w:${(100 * Math.sqrt(e.count / max)).toFixed(1)}%"></i></span><small>${n(e.count)} ortak yayın${(e.works || [])[0] ? `, ${link(e.works[0].url, cut(e.works[0].title, 70)) || esc(cut(e.works[0].title, 70))}` : ''}</small></div>${e.id && subject && kind === 'firm' ? `<button type="button" class="deck solo" data-bridge="${A.hold({a: subject, b: {id: e.id, name: e.name}})}" aria-label="${esc(e.name)} bağının ayrıntısı"><b>Neden?</b><i></i></button>` : ''}</div>`;
+  A.instList = (rows, kind, subject) => rows.length ? `<div class="past-list">${rows.slice(0, 24).map(e => inst(e, kind, Math.max(1, ...rows.map(x => x.count)), subject)).join('')}</div>` : '';
+
   A.firmMore = (f, my) => {
     const box = $('#firm-more'); if (!box) return;
-    box.innerHTML = '<div id="fm-past"></div>';
-    api(`/api/firms/${f.id}/partners`).then(d => {
-      if (!A.live(my) || !d.items.length) return;
-      $('#fm-past').innerHTML = `<h3>Daha önce birlikte çalıştığı üniversiteler</h3><div class="past-list">${d.items.slice(0, 12).map(u => `<div class="past-i">${pic('university', u, 'md', 'uni:' + u.id)}<div><strong>${esc(u.name)}</strong><small>${u.projects.slice(0, 3).map(p => link(p.url, `${p.title} ${p.year}`) || esc(p.title)).join(', ')}</small></div><button type="button" class="deck solo" data-bridge="${A.hold({a: {kind: 'university', id: u.id, name: u.name, logo: u.logo}, b: f})}" title="Neden eşleşti?" aria-label="${esc(u.name)} bağının ayrıntısı"><b>${u.count}</b><i></i></button></div>`).join('')}</div>`;
-    }).catch(() => {});
+    const areas = [...new Set([...(f.query || '').split(',').map(x => x.trim()), ...(f.sectors || [])].filter(Boolean))].slice(0, 12);
+    box.innerHTML = `${areas.length ? `<h3>Bir alanını seçin, o konunun hocasını bulalım</h3><div class="area-ch">${areas.map(a => `<button type="button" data-ask="${A.hold({q: a, goal: 'academic'})}">${esc(a)}</button>`).join('')}</div>` : ''}<div id="fm-tey" class="late"></div><div id="fm-links" class="late"></div><div id="fm-past" class="late"></div><div id="fm-ard" class="late"></div>`;
+    const late = (id, url, fill) => { const el = $('#' + id); el.innerHTML = '<div class="mini"><span class="mini-bar"><i></i><i></i><i></i><i></i><i></i></span><span>TÜBİTAK, OpenAlex ve CORDIS kayıtları okunuyor</span></div>'; if (id !== 'fm-tey') el.innerHTML = ''; api(url).then(d => { if (A.live(my)) el.innerHTML = d.items.length ? fill(d.items) : ''; }).catch(err => { if (A.live(my)) el.innerHTML = id === 'fm-tey' ? `<p class="hint">${esc(err.message)}</p>` : ''; }); };
+    late('fm-tey', `/api/firms/${f.id}/tubitak?part=teydeb`, l => `<h3>TÜBİTAK sanayi projeleri <span class="count">${l.length}</span></h3>${long(l.map(p => proj({...p, sub: [p.field, p.city].filter(Boolean).join(', ')}, 'Bu projeye hoca bul')))}`);
+    late('fm-links', `/api/firms/${f.id}/links`, l => `<h3>Birlikte yayın yaptığı üniversiteler <span class="count">${l.length}</span></h3>${A.instList(l, 'university')}`);
+    late('fm-ard', `/api/firms/${f.id}/tubitak?part=ardeb`, l => `<h3>Adının geçtiği akademik projeler <span class="count">${l.length}</span></h3>${long(l.map(p => proj({...p, sub: p.quote || teamOf(p)}, 'Bu projeye hoca bul')))}`);
+    late('fm-past', `/api/firms/${f.id}/partners`, l => `<h3>AB projesi yaptığı üniversiteler <span class="count">${l.length}</span></h3><div class="past-list">${l.slice(0, 12).map(u => `<div class="past-i">${pic('university', u, 'md', 'uni:' + u.id)}<div><strong>${esc(u.name)}</strong><small>${u.projects.slice(0, 3).map(p => link(p.url, `${p.title} ${p.year}`) || esc(p.title)).join(', ')}</small></div><button type="button" class="deck solo" data-bridge="${A.hold({a: {kind: 'university', id: u.id, name: u.name, logo: u.logo}, b: f})}" aria-label="${esc(u.name)} bağının ayrıntısı"><b>${u.count}</b><i></i></button></div>`).join('')}</div>`);
   };
 
   /* ------------------------------------------------------------ universities */
@@ -89,26 +97,71 @@
   };
 
   /* ------------------------------------------------------------ one university */
-  const kpi = (v, l) => `<div><b>${n(v)}</b><span>${l}</span></div>`;
-  A.openUni = async (id, tab = 'firms') => {
+  const kpi = (v, l) => `<div><b${v ? ` data-n="${v}"` : ''}>${n(v)}</b><span>${l}</span></div>`;
+  A.openUni = async (id, tab = 'firms', opts = {}) => {
     const my = A.detail('unis', 'uni/' + id), root = $('#content');
-    Sc.unis(root, 'Üniversite dosyası açılıyor', 'Yayın hacmi, çalışma alanları, projeler ve geçmiş ortaklar okunuyor');
-    let u; try { u = await api('/api/campus/' + id); } catch (err) { if (A.live(my)) root.innerHTML = empty('!', 'Üniversite açılamadı', esc(err.message)); return; }
+    Sc.unis(root, 'Üniversite dosyası açılıyor', 'Yayın hacmi okunuyor'); Sc.tell(root, ['Yayın hacmi okunuyor', 'Çalışma alanları sıralanıyor', 'Projeler ve ortaklar getiriliyor'], 1100);
+    let u; try { u = await A.staged(api('/api/campus/' + id), root, 2800); } catch (err) { if (A.live(my)) root.innerHTML = empty('!', 'Üniversite açılamadı', esc(err.message)); return; }
     if (!A.live(my)) return;
     const v = u.volume || {}, trend = (v.trend || []).filter(x => x.year && x.works !== undefined).slice(-12), tm = Math.max(1, ...trend.map(x => x.works)), topM = Math.max(1, ...u.topics.map(t => t.count)), subject = {kind: 'university', id: u.id, name: u.name, logo: u.logo};
     root.innerHTML = `<button type="button" class="back" data-go="mode:unis">Üniversitelere dön</button><div class="uni-top"><div class="entity" id="subject">${logo('university', u, 'xl')}<div class="entity-main"><h2>${esc(u.name)}</h2><p class="muted">${esc(u.city)}, ${esc(u.kind)}</p><div class="entity-links">${link(u.website, host(u.website) || 'Web sitesi')}<button type="button" class="link-btn" id="up-btn">Patentleri göster</button></div></div></div>
         <div class="nums">${kpi(v.works, 'yayın')}${kpi(v.citations, 'atıf')}${kpi(v.h_index, 'h-indeksi')}${kpi(u.projects.length, 'AB projesi')}${kpi(u.partners.length, 'ortak kuruluş')}</div></div>
-      <div class="uni-facts">${trend.length > 2 ? `<section><h3>Yıllara göre yayın</h3><div class="trend">${trend.map(x => `<div title="${x.year}: ${n(x.works)} yayın"><i style="--h:${(100 * x.works / tm).toFixed(1)}%"></i><span>${String(x.year).slice(2)}</span></div>`).join('')}</div></section>` : ''}${u.topics.length ? `<section><h3>En çok çalıştığı alanlar</h3><ul class="bars">${u.topics.slice(0, 8).map(t => `<li><span>${esc(t.name)}</span><i style="--w:${(100 * t.count / topM).toFixed(1)}%"></i><b>${n(t.count)}</b></li>`).join('')}</ul></section>` : ''}</div>
-      <div class="tabs" role="tablist">${[['firms', 'Firma öner'], ['staff', 'Akademisyenler'], ['past', 'İş yaptığı kurumlar']].map(([k, l]) => `<button type="button" role="tab" data-t="${k}">${l}</button>`).join('')}</div>
+      <div class="uni-facts">${trend.length > 2 ? `<section><h3>Yıllara göre yayın</h3><div class="trend">${trend.map(x => `<div title="${x.year}: ${n(x.works)} yayın"><i style="--h:${(100 * x.works / tm).toFixed(1)}%"></i><span>${String(x.year).slice(2)}</span></div>`).join('')}</div></section>` : ''}${u.topics.length ? `<section><h3>En çok çalıştığı alanlar</h3><p class="hint">Bir alana basın, o alanda çalışan firmalar gelsin.</p><ul class="bars ask-bars">${u.topics.slice(0, 8).map(t => `<li><button type="button" data-ask="${A.hold({q: t.name, title: true})}"><span>${esc(t.name)}</span><i style="--w:${(100 * t.count / topM).toFixed(1)}%"></i><b>${n(t.count)}</b><em>Firma öner</em></button></li>`).join('')}</ul></section>` : ''}</div>
+      <div class="tabs" role="tablist">${[['firms', 'Firma öner'], ['staff', 'Akademisyenler'], ['works', 'Yayınlar ve patentler'], ['tub', 'TÜBİTAK projeleri'], ['past', 'Çalıştığı kurumlar']].map(([k, l]) => `<button type="button" role="tab" data-t="${k}">${l}</button>`).join('')}</div>
       <div id="t-firms" class="tab-p"><div class="filters">${A.pickerHTML('uf-city', 'İl', 'İl ekle…')}${A.pickerHTML('uf-firms', 'Sonuçta mutlaka görmek istediğiniz firmalar', 'Firma adı yaz, ekle…')}<label class="grow kw"><span>Konu (boş bırakılırsa üniversitenin yayın alanları, patentleri, AB projeleri ve geçmiş ortakları kullanılır)</span><input id="uf-kw" type="search" maxlength="300" placeholder="Örneğin adli bilişim, siber güvenlik"></label>${A.sourceChips('uf-src')}<button type="button" class="primary" id="uf-go">Firma bul</button></div><div id="uf-results"></div></div>
       <div id="t-staff" class="tab-p" hidden></div>
-      <div id="t-past" class="tab-p" hidden>${u.partners.length ? `<h3>Aynı AB projesinde yer aldığı kuruluşlar</h3><div class="past-list">${u.partners.map(p => { const e = {name: p.name}; return `<div class="past-i">${pic('firm', e, 'md', p.id && 'firm:' + p.id)}<div><strong>${esc(p.name)}</strong><small>${p.projects.slice(0, 3).map(x => link(x.url, `${x.title} ${x.year}`) || esc(x.title)).join(', ')}</small></div>${p.id ? `<button type="button" class="deck solo" data-bridge="${A.hold({a: subject, b: {id: p.id, name: p.name}})}" title="Neden eşleşti?" aria-label="${esc(p.name)} bağının ayrıntısı"><b>${p.count}</b><i></i></button>` : ''}</div>`; }).join('')}</div>` : '<p class="muted">CORDIS kayıtlarında bu üniversitenin Türk kuruluşlarla ortak projesi yok.</p>'}
-        ${u.projects.length ? `<h3>AB projeleri</h3><ul class="plain">${u.projects.map(p => `<li><b>${esc(p.year)}</b><span>${link(p.url, p.acronym || p.title)} ${p.acronym ? esc(p.title) : ''}</span></li>`).join('')}</ul>` : ''}</div>`;
-    const show = k => { $$('.tabs [data-t]').forEach(b => { b.classList.toggle('on', b.dataset.t === k); b.setAttribute('aria-selected', String(b.dataset.t === k)); }); $$('.tab-p').forEach(p => { p.hidden = p.id !== 't-' + k; }); if (k === 'staff' && !$('#t-staff').firstChild) A.staff($('#t-staff'), u, my); };
-    $$('.tabs [data-t]').forEach(b => b.onclick = () => show(b.dataset.t)); show(tab);
+      <div id="t-works" class="tab-p" hidden></div><div id="t-tub" class="tab-p" hidden></div>
+      <div id="t-past" class="tab-p" hidden><div id="co-links"></div>${u.partners.length ? `<h3>Aynı AB projesinde yer aldığı kuruluşlar</h3><div class="past-list">${u.partners.map(p => { const e = {name: p.name}; return `<div class="past-i">${pic('firm', e, 'md', p.id && 'firm:' + p.id)}<div><strong>${esc(p.name)}</strong><small>${p.projects.slice(0, 3).map(x => link(x.url, `${x.title} ${x.year}`) || esc(x.title)).join(', ')}</small></div>${p.id ? `<button type="button" class="deck solo" data-bridge="${A.hold({a: subject, b: {id: p.id, name: p.name}})}" title="Neden eşleşti?" aria-label="${esc(p.name)} bağının ayrıntısı"><b>${p.count}</b><i></i></button>` : ''}</div>`; }).join('')}</div>` : '<p class="muted">CORDIS kayıtlarında bu üniversitenin Türk kuruluşlarla ortak projesi yok.</p>'}
+        ${u.projects.length ? `<h3>AB projeleri</h3><ul class="plain">${u.projects.map(p => `<li><b>${esc(p.year)}</b><span>${link(p.url, p.acronym || p.title)} ${p.acronym ? esc(p.title) : ''}${A.askBtn(p.title, 'Bu projeye firma öner')}</span></li>`).join('')}</ul>` : ''}</div>`;
+    const show = k => { $$('.tabs [data-t]').forEach(b => { b.classList.toggle('on', b.dataset.t === k); b.setAttribute('aria-selected', String(b.dataset.t === k)); }); $$('.tab-p').forEach(p => { p.hidden = p.id !== 't-' + k; }); if (k === 'staff' && !$('#t-staff').firstChild) A.staff($('#t-staff'), u, my); if (k === 'works' && !$('#t-works').firstChild) uniWorks(u, my, opts.tab === 'works' ? opts.q : ''); if (k === 'tub' && !$('#t-tub').firstChild) uniProjects(u, my); if (k === 'past' && !$('#co-links').firstChild) uniLinks(u, my, subject); };
+    $$('.tabs [data-t]').forEach(b => b.onclick = () => show(b.dataset.t)); show(tab); A.count(root);
     A.picker('uf-city', A.SRC.city); A.picker('uf-firms', A.SRC.firm('uf-city'));
     $('#uf-go').onclick = () => { const kw = $('#uf-kw').value.trim(); A.suggestFirms(`/api/universities/${u.id}/firms?sources=${A.pickedSources('uf-src')}&city=${A.pickIds('uf-city')}&firms=${A.pickIds('uf-firms')}&q=${en(kw)}`, subject, '#uf-results', kw ? kw.split(',').map(x => x.trim()) : u.topics.slice(0, 6).map(t => t.name)); };
     $('#uf-kw').onkeydown = e => { if (e.key === 'Enter') $('#uf-go').click(); };
+    A.onAsk = async h => { show('firms'); $('.tabs').scrollIntoView({behavior: A.calmMotion() ? 'auto' : 'smooth', block: 'start'}); const q = await A.topicsOf(h); if (!A.live(my)) return; $('#uf-kw').value = q; $('#uf-go').click(); };
+    if (opts.q && tab === 'firms') A.onAsk({q: opts.q});
     $('#up-btn').onclick = async () => { A.toast('info', 'EPO', 'Patentler alınıyor…', 2000); try { A.showPatents(u.name, (await api('/api/universities/' + u.id)).patents); } catch (err) { A.toast('error', 'Patentler', err.message); } };
   };
+
+  const wait = (el, scene, title, lines) => { Sc[scene](el, title, lines[0]); Sc.tell(el, lines); };
+  async function uniWorks(u, my, first = '') {
+    const root = $('#t-works'); let q = first, page = 1;
+    root.innerHTML = `<form class="find-bar"><input type="search" maxlength="120" placeholder="Üniversitenin yayınlarında konu ara" aria-label="Yayınlarda konu ara" value="${esc(q)}"><button class="primary" type="submit">Ara</button></form><div class="two"><section><h3 id="uw-h">Yayınlar</h3><div id="uw-list"></div></section><section><h3>Patentler</h3><div id="uw-pat"><p class="hint">Patentler okunuyor…</p></div></section></div>`;
+    const load = async add => {
+      const el = $('#uw-list'); if (!add) { page = 1; wait(el, 'archive', 'Yayınlar okunuyor', ['OpenAlex kayıtları okunuyor', 'En çok atıf alanlar öne alınıyor']); }
+      try {
+        const d = await (add ? api(`/api/campus/${u.id}/works?q=${en(q)}&page=${page}`) : A.staged(api(`/api/campus/${u.id}/works?q=${en(q)}&page=${page}`), el, 2000)); if (!A.live(my)) return;
+        const rows = d.items.map(w => proj({...w, sub: [w.citations ? `${n(w.citations)} atıf` : '', (w.authors || []).slice(0, 3).join(', ')].filter(Boolean).join(', ')}, 'Buna göre firma öner')).join('');
+        $('#uw-h').textContent = q ? `“${q}” yayınları (${n(d.total)})` : `Son 5 yılın öne çıkan yayınları (${n(d.total)})`;
+        if (add) $('ul', el).insertAdjacentHTML('beforeend', rows); else el.innerHTML = rows ? `<ul class="plain">${rows}</ul><button type="button" class="btn">Daha fazla göster</button>` : '<p class="muted">Bu konuda yayın bulunamadı.</p>';
+        const b = $('.btn', el); if (b) { b.hidden = page * d.per >= d.total; b.disabled = false; b.onclick = () => { page++; b.disabled = true; load(true); }; }
+      } catch (err) { if (A.live(my)) el.innerHTML = empty('!', 'Yayınlar okunamadı', esc(err.message)); }
+    };
+    $('form', root).onsubmit = e => { e.preventDefault(); q = $('input', root).value.trim(); load(); }; load();
+    try { const d = await api('/api/universities/' + u.id), l = d.patents?.items || []; if (A.live(my)) $('#uw-pat').innerHTML = l.length ? long(l.map(p => proj({title: p.title, year: p.year, url: p.url, sub: (p.inventors || []).slice(0, 3).join(', ')}, 'Buna göre firma öner')), 12) : '<p class="muted">EPO\'da bu üniversite adına patent yok.</p>'; }
+    catch (err) { if (A.live(my)) $('#uw-pat').innerHTML = `<p class="hint">${esc(err.message)}</p>`; }
+  }
+  async function uniProjects(u, my) {
+    const root = $('#t-tub'); let q = '', page = 1;
+    root.innerHTML = '<form class="find-bar"><input type="search" maxlength="120" placeholder="TÜBİTAK projelerinde ara" aria-label="TÜBİTAK projelerinde ara"><button class="primary" type="submit">Ara</button></form><div id="ut-list"></div>';
+    const load = async add => {
+      const el = $('#ut-list'), url = `/api/campus/${u.id}/tubitak?q=${en(q)}&page=${page}`; if (!add) wait(el, 'archive', 'TÜBİTAK proje arşivi açılıyor', ['TR Dizin proje kayıtları okunuyor', 'Üniversitenin projeleri ayrılıyor', 'Proje ekipleri getiriliyor']);
+      try {
+        const d = await (add ? api(url) : A.staged(api(url), el, 3000)); if (!A.live(my)) return;
+        const rows = d.items.map(p => proj({title: p.title, year: p.year, url: p.url, sub: [p.group, p.number, teamOf(p)].filter(Boolean).join(', ')}, 'Bu projeye firma öner')).join('');
+        if (add) $('ul', el).insertAdjacentHTML('beforeend', rows);
+        else el.innerHTML = rows ? `<p class="hint">${n(d.total)} proje</p>${(d.areas || []).length ? `<div class="area-ch">${d.areas.slice(0, 10).map(a => `<button type="button" data-ask="${A.hold({q: a.name, title: true})}" title="Bu alanda firma öner">${esc(a.name)}<b>${n(a.count)}</b></button>`).join('')}</div>` : ''}<ul class="plain">${rows}</ul><button type="button" class="btn">Daha fazla göster</button>` : empty('∅', 'Proje bulunamadı', 'TR Dizin\'de bu aramayla TÜBİTAK projesi yok.');
+        const b = $('.btn', el); if (b) { b.hidden = page * (d.per || 40) >= d.total; b.disabled = false; b.onclick = () => { page++; b.disabled = true; load(true); }; }
+      } catch (err) { if (A.live(my)) el.innerHTML = empty('!', 'Projeler okunamadı', esc(err.message)); }
+    };
+    $('form', root).onsubmit = e => { e.preventDefault(); q = $('input', root).value.trim(); page = 1; load(); }; load();
+  }
+  async function uniLinks(u, my, subject) {
+    const el = $('#co-links'); wait(el, 'network', 'Ortak yayın ağı kuruluyor', ['Son yılların ortak yayınları okunuyor', 'Firmalar ve kurumlar ayrılıyor', 'Bağların gücü ölçülüyor']);
+    try {
+      const d = await A.staged(api(`/api/campus/${u.id}/links`), el, 3000); if (!A.live(my)) return;
+      const part = (t, l, k) => l.length ? `<h3>${t} <span class="count">${l.length}</span></h3>${A.instList(l, k, subject)}` : '';
+      el.innerHTML = part('Birlikte yayın yaptığı firmalar', d.firm, 'firm') + part('Birlikte yayın yaptığı üniversiteler', d.university, 'university') + part('Birlikte yayın yaptığı diğer kurumlar', d.other, 'other') || '<p class="muted">Ortak yayın kaydı bulunamadı.</p>';
+    } catch (err) { if (A.live(my)) el.innerHTML = `<p class="hint">${esc(err.message)}</p>`; }
+  }
 })();

@@ -23,7 +23,7 @@ import logging
 for _name in ('httpx', 'httpcore'):
     logging.getLogger(_name).setLevel(logging.WARNING)
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -39,6 +39,7 @@ from .akademik import settings as akademik_settings, whatsapp as akademik_wa, as
 from .akademik import forms as akademik_forms
 from .akademik import bridge as akademik_bridge, catalog as akademik_catalog
 from .akademik import iz as akademik_iz, topic as akademik_topic
+from .akademik import links as akademik_links, tubitak as akademik_tubitak
 from typing import Annotated, Literal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,18 +102,20 @@ class AcademicRequest(BaseModel):
 
 
 @app.get('/api/academics/search')
-def academic_search(q: str = ''):
+def academic_search(q: str = '', uni: str = ''):
     if len(akademik_fold(q)) < 3:
         raise HTTPException(422, 'En az 3 harf yazın.')
     if akademik_iz.available():
         try:
-            d = akademik_iz.get('/api/people/search', timeout=60, q=q[:120])
-            return {'items': [akademik_iz.person(p) for p in d.get('items') or []], 'notice': d.get('notice') or ''}
+            d = akademik_iz.get('/api/people/search', timeout=60, q=q[:120], **({'uni': uni[:200]} if uni else {}))
+            return {'items': [akademik_iz.person(p) for p in d.get('items') or []], 'notice': d.get('notice') or '', 'in_uni': bool(d.get('in_uni'))}
         except akademik_iz.IzError:
             pass  # own search below
     akademik_yok.URGENT.set(True)  # kullanıcı bekliyor: arka plan taramalarının önüne geçer
     try:
-        return {'items': asyncio.run(akademik_yok.search_people(q[:120]))}
+        rows = asyncio.run(akademik_yok.search_people(q[:120]))
+        here = [p for p in rows if uni and akademik_fold(p.get('university') or '') == akademik_fold(uni)]
+        return {'items': here or rows, 'in_uni': bool(here)}
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'YÖK araması yapılamadı ({type(exc).__name__}).') from exc
 
@@ -183,14 +186,33 @@ def academics_citymap():
 
 @app.get('/api/academics/{job_id}/suggest')
 def academic_suggest(job_id: str, sources: str = '', city: str = '', q: str = '', basis: str = '', fields: str = '',
-                     firms: str = ''):
+                     firms: str = '', title: int = 0):
     _, result = _academic_result(job_id)
     if not result:
         raise HTTPException(404, 'Önce profili çıkarın.')
+    if q.strip():  # a topic, a publication or a patent was picked: the same search as "Konudan ara"
+        return asyncio.run(akademik_topic.grouped(q[:300], _sources(sources), city[:800], _fields(fields), _ids(firms), bool(title)))
     result = asyncio.run(akademik_pipeline.ensure_patents(result))
     return akademik_suggest.suggest(result, _sources(sources), city[:800], q[:300],
                                     akademik_suggest.parse_set(basis, akademik_suggest.WORK_BASIS), _fields(fields),
                                     _ids(firms))
+
+
+def _source(work, name: str):
+    """Runs a read of an outside source; its failure is told as such, never as "nothing found"."""
+    try:
+        return asyncio.run(work)
+    except (httpx.HTTPError, ValueError, OSError) as exc:
+        raise HTTPException(502, f'{name} şu an okunamadı ({type(exc).__name__}). Biraz sonra yeniden deneyin.') from exc
+
+
+@app.get('/api/academics/{job_id}/tubitak')
+def academic_tubitak(job_id: str):
+    _, result = _academic_result(job_id)
+    if not result:
+        raise HTTPException(404, 'Önce profili çıkarın.')
+    p = result.get('profile') or {}
+    return {'items': _source(akademik_tubitak.person(p.get('name') or '', p.get('institution') or '', str(p.get('orcid') or '')), 'TR Dizin')}
 
 
 @app.post('/api/academics/{job_id}/refresh', status_code=202)
@@ -247,15 +269,20 @@ def catalog_universities(q: str = '', city: str = '', kind: str = '', sort: str 
 
 
 @app.get('/api/topic/{kind}')
-def topic_find(kind: Literal['firms', 'universities', 'academics', 'team'], q: str = '', cities: str = '', unis: str = '', sources: str = ''):
+def topic_find(kind: Literal['firms', 'universities', 'academics', 'team', 'teydeb', 'ardeb', 'web', 'calls', 'terms'], q: str = '', cities: str = '',
+               unis: str = '', sources: str = '', exact: int = 0, title: int = 0):
     if len(akademik_fold(q)) < 3:
         raise HTTPException(422, 'Konuyu yazın (en az 3 harf).')
-    q, cities = q[:600], cities[:800]
-    work = {'firms': lambda: akademik_topic.firms(q, cities, _sources(sources)), 'universities': lambda: akademik_topic.unis(q, cities),
-            'academics': lambda: akademik_topic.academics(q, cities, _ids(unis, 12)), 'team': lambda: akademik_topic.team(q, cities, _ids(unis, 12))}[kind]
+    q, cities, as_is = q[:600], cities[:800], bool(exact)
+    if kind in ('teydeb', 'ardeb'):
+        return _source(akademik_topic.projects(q, kind, as_is), 'TÜBİTAK proje listesi')
+    work = {'terms': lambda: akademik_topic.understand(q, as_is, bool(title)), 'firms': lambda: akademik_topic.firms(q, cities, _sources(sources), exact=as_is), 'universities': lambda: akademik_topic.unis(q, cities, exact=as_is),
+            'academics': lambda: akademik_topic.academics(q, cities, _ids(unis, 12), exact=as_is), 'web': lambda: akademik_topic.web(q, as_is),
+            'team': lambda: akademik_topic.team(q, cities, _ids(unis, 12), exact=as_is), 'calls': lambda: akademik_topic.calls_near(q, as_is)}[kind]
     try:
         return asyncio.run(work())
     except Exception as exc:  # noqa: BLE001
+        logging.getLogger('uvicorn.error').exception('topic %s', kind)
         raise HTTPException(502, f'Arama tamamlanamadı ({type(exc).__name__}).') from exc
 
 
@@ -308,6 +335,40 @@ def campus(uid: str):
                 'projects': [{k: p[k] for k in ('title', 'acronym', 'year', 'url')} for p in akademik_uni.uni_projects(uid)[:60]],
                 'partners': sorted(({'id': ids.get(k, ''), 'name': rows[0]['firm'], 'projects': rows[:6], 'count': len(rows)}
                                     for k, rows in past.items()), key=lambda x: -x['count'])[:40]}
+
+
+@app.get('/api/campus/{uid}/links')
+def campus_links(uid: str):
+    return _source(akademik_links.university(_uni(uid)), 'OpenAlex')
+
+
+@app.get('/api/campus/{uid}/tubitak')
+def campus_tubitak(uid: str, q: str = '', page: int = 1):
+    return _source(akademik_tubitak.university(_uni(uid), q[:120], max(1, min(page, 50))), 'TR Dizin')
+
+
+@app.get('/api/campus/{uid}/works')
+def campus_works(uid: str, q: str = '', page: int = 1):
+    return _source(akademik_uni.works(_uni(uid), q[:120], max(1, min(page, 40))), 'OpenAlex')
+
+
+@app.get('/api/uni-logo/{uid}')
+def uni_logo(uid: str):
+    """The university's logo from AkademikIz's store; the icon of its own site when there is none."""
+    u = _uni(uid)
+    found = None
+    if akademik_iz.available():
+        try:
+            iid = akademik_iz.university_id(u['name'], uid)
+            found = akademik_iz.image(f'/api/organization-logo/universities/{iid}') if iid else None
+        except akademik_iz.IzError:
+            pass
+    if found:
+        return Response(found[0], media_type=found[1], headers={'Cache-Control': 'public, max-age=604800', 'Content-Security-Policy': "default-src 'none'; sandbox"})
+    site = urlsplit(u.get('website') or '').hostname or ''
+    if not site:
+        return Response(status_code=404, headers={'Cache-Control': 'private, max-age=600'})
+    return RedirectResponse(f'https://www.google.com/s2/favicons?domain={site}&sz=128', headers={'Cache-Control': 'no-store'})
 
 
 @app.get('/api/campus/{uid}/faculties')
@@ -441,6 +502,17 @@ def firm_partners(firm_id: str):
     out = [{**{k: u.get(k, '') for k in ('id', 'name', 'city', 'logo')}, 'projects': projects[:6], 'count': len(projects)}
            for uid, projects in rows.items() if (u := akademik_uni.by_id(uid))]
     return {'items': sorted(out, key=lambda x: -x['count'])}
+
+
+@app.get('/api/firms/{firm_id}/links')
+def firm_links(firm_id: str):
+    return {'items': _source(akademik_links.firm(_firm(firm_id)), 'OpenAlex')}
+
+
+@app.get('/api/firms/{firm_id}/tubitak')
+def firm_tubitak(firm_id: str, part: Literal['teydeb', 'ardeb'] = 'teydeb'):
+    read = akademik_tubitak.firm_teydeb if part == 'teydeb' else akademik_tubitak.firm_ardeb
+    return {'items': _source(read(_firm(firm_id)), 'TÜBİTAK proje listesi')}
 
 
 @app.get('/api/firms/{firm_id}/patents')
@@ -786,12 +858,12 @@ def university_detail(uid: str):
 
 
 @app.get('/api/universities/{uid}/firms')
-def university_firms(uid: str, sources: str = '', city: str = '', q: str = '', fields: str = '', firms: str = ''):
+def university_firms(uid: str, sources: str = '', city: str = '', q: str = '', fields: str = '', firms: str = '', title: int = 0):
     _uni(uid)
     try:
-        return asyncio.run(akademik_uni.suggest_firms(uid, _sources(sources), city[:800], q[:300], _fields(fields), _ids(firms)))
+        return asyncio.run(akademik_uni.suggest_firms(uid, _sources(sources), city[:800], q[:300], _fields(fields), _ids(firms), bool(title)))
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(502, f'EPO okunamadı ({type(exc).__name__}).') from exc
+        raise HTTPException(502, f'Öneri hazırlanamadı ({type(exc).__name__}).') from exc
 
 
 # ------------------------------------------------------------------ Patent görüntüleyici (EPO)
@@ -1109,6 +1181,12 @@ async def wa_test():
     except RuntimeError as exc:
         raise HTTPException(409, str(exc)) from None
     return _wa_status()
+
+
+@app.on_event('startup')
+async def _readers():
+    akademik_patents.start_reader()
+    threading.Thread(target=akademik_topic._firm_concepts, daemon=True, name='firm-concepts').start()  # the first search should not wait for it
 
 
 @app.on_event('startup')

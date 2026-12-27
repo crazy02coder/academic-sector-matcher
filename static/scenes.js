@@ -187,8 +187,56 @@
     };
   }
 
+  /* Open calls travel on a belt under a reading gate; the ones that carry the topic are stamped and lifted to the shelf. */
+  function calls(host, title, text) {
+    const names = ['TÜBİTAK', 'HAMLE', 'Horizon', 'TÜBİTAK', 'Horizon', 'HAMLE'], r = rnd(23), rows = Array.from({length: 30}, () => .4 + r() * .55);
+    return loop(stage(host, 'sc-calls', title, text), (c, W, H, t) => {
+      const w = clamp(W * .13, 84, 132), h = w * 1.26, gap = w * 1.42, belt = H * .66, gate = W * .5, off = t * 84, y0 = belt - h;
+      line(c, 0, belt + 3, W, belt + 3, rgba(AKA, .5), 2); for (let x = -(off % 26); x < W; x += 26) line(c, x, belt + 9, x + 10, belt + 9, rgba(AKA, .35), 3);
+      const first = Math.floor((off - W) / gap) - 1;
+      for (let i = first; i < off / gap + 1; i++) {
+        const x = off - i * gap - w; if (x < -w || x > W + w) continue;
+        const k = ((i % 30) + 30) % 30, hit = k % 3 === 1, past = clamp((x + w / 2 - gate) / (W * .16)), lift = hit ? ease(past) * H * .13 : 0, y = y0 - lift, col = [SAN, LINK, AKA][k % 3];
+        box(c, x, y, w, h, 9, hit && past ? '#ffffff' : `rgba(223,232,255,${past ? .3 : .82})`); box(c, x, y, w, 20, [9, 9, 0, 0], rgba(col, past && !hit ? .35 : 1));
+        c.font = '700 10px Inter,sans-serif'; c.textAlign = 'left'; c.fillStyle = '#0a1530'; c.fillText(names[k % 6], x + 8, y + 14);
+        for (let l = 0; l < 5; l++) { c.fillStyle = hit && past > .3 && l % 2 ? rgba(LINK, .9) : 'rgba(36,70,216,.24)'; c.fillRect(x + 9, y + 32 + l * (h - 50) / 5, (w - 18) * rows[(k * 5 + l) % 30], 5); }
+        if (hit && past > .45) { const s = 1 + (1 - ease((past - .45) / .3)) * 1.4; c.save(); c.translate(x + w * .74, y + h * .78); c.rotate(-.24); c.scale(s, s); c.strokeStyle = '#0f9f8f'; c.lineWidth = 2.6; c.beginPath(); c.arc(0, 0, 17, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(-7, 0); c.lineTo(-2, 6); c.lineTo(8, -6); c.stroke(); c.restore(); }
+      }
+      const g = c.createLinearGradient(gate - 34, 0, gate + 34, 0); g.addColorStop(0, rgba(LINK, 0)); g.addColorStop(.5, rgba(LINK, .34)); g.addColorStop(1, rgba(LINK, 0)); c.fillStyle = g; c.fillRect(gate - 34, y0 - 30, 68, h + 34);
+      line(c, gate, y0 - 34, gate, belt, rgba(LINK, .9), 2); box(c, gate - 26, y0 - 46, 52, 14, 7, LINK);
+    });
+  }
+
+  /* The institution in the middle; co-authors, project partners and firms arrive on three orbits and get tied to it. */
+  function network(host, title, text) {
+    const r = rnd(61), N = Array.from({length: 34}, (_, i) => ({o: i % 3, a: r() * TAU, at: .3 + r() * 5, s: 3.4 + r() * 5}));
+    return loop(stage(host, 'sc-network', title, text), (c, W, H, t) => {
+      const cx = W / 2, cy = H * .45, cols = [AKA, SAN, LINK], q = t % 10;
+      [.5, .74, 1].forEach((k, i) => { c.strokeStyle = rgba(cols[i], .2); c.lineWidth = 1; c.beginPath(); c.ellipse(cx, cy, W * .4 * k, H * .37 * k, 0, 0, TAU); c.stroke(); });
+      N.forEach(p => { const k = [.5, .74, 1][p.o], a = p.a + t * (.16 - p.o * .035), x = cx + Math.cos(a) * W * .4 * k, y = cy + Math.sin(a) * H * .37 * k, on = clamp((q - p.at) / .7) * clamp((9.6 - q) / .5);
+        if (on) line(c, cx, cy, mix(cx, x, ease(on)), mix(cy, y, ease(on)), rgba(cols[p.o], .5 * on), 1.2); dot(c, x, y, p.s * (1 + on * .4), rgba(cols[p.o], .22 + on * .78)); if (p.o === 1 && on > .5) { c.fillStyle = 'rgba(10,21,48,.6)'; c.fillRect(x - 1.6, y - 1.6, 3.2, 3.2); } });
+      dot(c, cx, cy, 30 + Math.sin(t * 2.4) * 2, 'rgba(255,255,255,.12)'); dot(c, cx, cy, 22, '#fff'); c.fillStyle = '#2446d8'; c.beginPath(); c.moveTo(cx - 12, cy - 4); c.lineTo(cx, cy - 12); c.lineTo(cx + 12, cy - 4); c.closePath(); c.fill(); for (let i = 0; i < 3; i++) c.fillRect(cx - 9 + i * 7.5, cy - 2, 3.4, 9); c.fillRect(cx - 12, cy + 8, 24, 3);
+    });
+  }
+
+  /* Project folders in an archive: a drawer opens, folders rise, the matching ones light up. */
+  function archive(host, title, text) {
+    const r = rnd(88), F = Array.from({length: 26}, (_, i) => ({h: .62 + r() * .3, hit: r() < .32, at: .5 + i * .16 + r() * .4}));
+    return loop(stage(host, 'sc-archive', title, text), (c, W, H, t) => {
+      const w = Math.min(W * .82, 880), x0 = (W - w) / 2, base = H * .72, fw = w / F.length, q = t % 8;
+      F.forEach((f, i) => { const up = ease((q - f.at) / .6) * clamp((7.7 - q) / .4), lit = f.hit ? clamp((q - f.at - .7) / .4) * clamp((7.7 - q) / .4) : 0, h = H * .46 * f.h, y = base - h * (.35 + up * .65) - lit * 20, x = x0 + i * fw;
+        box(c, x + 2, y, fw - 4, h + 30, [5, 5, 0, 0], lit ? rgba(SAN, .35 + lit * .65) : `rgba(150,175,235,${.13 + up * .2})`); if (up > .2) { c.fillStyle = lit ? 'rgba(10,21,48,.55)' : 'rgba(223,232,255,.3)'; c.fillRect(x + fw * .3, y + 12, fw * .4, 4); c.fillRect(x + fw * .3, y + 21, fw * .4, 4); } });
+      box(c, x0 - 14, base - 8, w + 28, H * .16, 8, '#1b2f63'); box(c, W / 2 - 34, base + H * .05, 68, 9, 4.5, rgba(PAPER, .6));
+    });
+  }
+
+  /** Changes the line under a scene while it runs, so a wait tells what is being done. */
+  function tell(host, lines, every = 1500) {
+    let i = 0; const id = setInterval(() => { const cap = host.querySelector('.scene [data-cap]'); if (!host.isConnected || !cap) { clearInterval(id); return; } cap.classList.remove('swap'); void cap.offsetWidth; cap.textContent = lines[++i % lines.length]; cap.classList.add('swap'); }, every);
+  }
+
   /** Two piers and a deck that is laid while the evidence is read. */
   const bridge = done => `<svg class="br-svg ${done ? 'done' : ''}" viewBox="0 0 360 120" aria-hidden="true"><path class="br-cable" pathLength="1" d="M10 70 L70 22 Q180 104 290 22 L350 70"/>${Array.from({length: 11}, (_, i) => { const x = 90 + i * 18, u = (x - 70) / 220, y = 22 * (1 - u) ** 2 + 2 * u * (1 - u) * 104 + 22 * u * u; return `<path class="br-rod" style="--n:${i}" d="M${x} ${y.toFixed(1)}V84"/>`; }).join('')}<path class="br-pier a" d="M70 16V112"/><path class="br-pier b" d="M290 16V112"/><path class="br-deck" pathLength="1" d="M4 84H356"/><circle class="br-car" r="4"/></svg>`;
 
-  window.SCENES = {people, unis, prism, trio, campus, dossier, harvest, weave, bridge, loop, calm, util: {dot, line, person, box, rgba, ease, clamp, mix, rnd, AKA, SAN, LINK, PAPER}};
+  window.SCENES = {people, unis, prism, trio, campus, dossier, harvest, weave, bridge, calls, network, archive, tell, loop, calm, util: {dot, line, person, box, rgba, ease, clamp, mix, rnd, AKA, SAN, LINK, PAPER}};
 })();

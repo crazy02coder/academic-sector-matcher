@@ -14,6 +14,7 @@ import asyncio
 import io
 import json
 import re
+import threading
 import time
 
 import httpx
@@ -392,7 +393,8 @@ def ipc_terms(codes: list[str]) -> str:
 
 def _cache_load(name: str):
     path = CACHE_DIR / f"{name}.json"
-    if path.exists() and time.time() - path.stat().st_mtime < CACHE_TTL:
+    # a university's list stays readable until the background reader brings a newer one
+    if path.exists() and (name.startswith("uni-") or time.time() - path.stat().st_mtime < CACHE_TTL):
         try:
             return json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
@@ -410,9 +412,9 @@ def _uni_index() -> list[tuple[str, set]]:
     return [(u["raw"], set(_norm(u["raw"]).split()) - UNI_WORDS) for u in unis]
 
 
-async def university_patents(raw_name: str, uid: str) -> dict:
+async def university_patents(raw_name: str, uid: str, refresh: bool = False) -> dict:
     """Başvuru sahibi bu üniversite olan patentler (EPODOC'ta "ÜNİVERSİTESİ" → "UNIV")."""
-    cached = _cache_load(f"uni-{uid}")
+    cached = None if refresh else _cache_load(f"uni-{uid}")
     if cached is not None:
         return cached
     words = [w for w in _norm(raw_name).split() if w not in UNI_WORDS and len(w) > 1]
@@ -426,6 +428,56 @@ async def university_patents(raw_name: str, uid: str) -> dict:
     out = {"items": items, "total": len(items)}
     _cache_save(f"uni-{uid}", out)
     return out
+
+
+# ------------------------------------------------------------------ background reader of the universities' patents
+UNI_KEEP = 60 * 24 * 3600
+_WANTED: list[str] = []  # universities somebody is looking at go first
+_READER = {"on": False}
+
+
+def want(uid: str) -> None:
+    if uid not in _WANTED and _cache_load(f"uni-{uid}") is None:
+        _WANTED.insert(0, uid)
+
+
+def _next_university(unis: list[dict], skip: set[str]) -> dict | None:
+    by = {u["id"]: u for u in unis}
+    while _WANTED:
+        uid = _WANTED.pop(0)
+        if uid in by and uid not in skip and _cache_load(f"uni-{uid}") is None:
+            return by[uid]
+    age = {}
+    for u in unis:
+        path = CACHE_DIR / f"uni-{u['id']}.json"
+        age[u["id"]] = path.stat().st_mtime if path.exists() else 0
+    due = [u for u in unis if u["id"] not in skip and time.time() - age[u["id"]] > UNI_KEEP]
+    return min(due, key=lambda u: age[u["id"]], default=None)
+
+
+def _read_universities() -> None:
+    unis, skip, round_at = json.loads((PROJECT / "data" / "universiteler.json").read_text(encoding="utf-8"))["universities"], set(), time.time()
+    while True:
+        if time.time() - round_at > 6 * 3600:  # the ones that failed get another turn
+            skip, round_at = set(), time.time()
+        u = _next_university(unis, skip) if enabled() else None
+        if not u:
+            time.sleep(60)
+            continue
+        try:
+            asyncio.run(university_patents(u["raw"], u["id"], refresh=True))
+            time.sleep(8)  # EPO allows about ten searches a minute; a visitor's own search must still fit in
+        except PatentError:
+            time.sleep(900)
+        except Exception:  # noqa: BLE001 - one university must not stop the others
+            skip.add(u["id"])
+            time.sleep(20)
+
+
+def start_reader() -> None:
+    if not _READER["on"]:
+        _READER["on"] = True
+        threading.Thread(target=_read_universities, daemon=True, name="uni-patents").start()
 
 
 async def topic_patents(terms: list[str], limit: int = 100) -> list[dict]:

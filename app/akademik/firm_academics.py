@@ -271,15 +271,17 @@ def _social_ok(terms: list[str]) -> bool:
 
 
 async def topic_search(client, terms: list[str], basis: set[str] | None, people: dict, notes: list[str],
-                       inst: list[str] | None = None) -> None:
-    """OpenAlex konu araması: terimlerle son yıllarda yayın yapan Türkiye üniversitelerindeki yazarlar (firma gerektirmez)."""
+                       inst: list[str] | None = None, strict: bool = False) -> None:
+    """strict: the topic has to stand in the title or the abstract; without it a mention in the full text is enough.
+    OpenAlex konu araması: terimlerle son yıllarda yayın yapan Türkiye üniversitelerindeki yazarlar (firma gerektirmez)."""
     year = int(time.strftime("%Y")) - 8
     filters = _type_filters(basis) if (not basis or basis & {"article", "proceeding", "book", "thesis"}) else []
     for extra in filters if terms else []:
+        ask = " OR ".join(f'"{t}"' if " " in t else t for t in (re.sub(r'[,|:"]', " ", t).strip() for t in terms))
         r = await client.get(f"{OPENALEX}/works", params={
-            "search": " OR ".join(f'"{t}"' if " " in t else t for t in terms),
-            "filter": f"institutions.country_code:TR,publication_year:>{year - 1}{extra}"
-                      + (f",authorships.institutions.id:{'|'.join(inst)}" if inst else ""), "per-page": 100,
+            **({} if strict else {"search": ask}),
+            "filter": (f"title_and_abstract.search:{ask}," if strict else "") + f"institutions.country_code:TR,publication_year:>{year - 1}{extra}"
+                      + (f",authorships.institutions.id:{'|'.join(inst)}" if inst else ""), "per-page": 200 if strict else 100,
             "select": "id,display_name,publication_year,doi,authorships,type,primary_topic", **OPENALEX_PARAMS})
         if r.status_code == 200:
             social = _social_ok(terms)

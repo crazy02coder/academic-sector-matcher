@@ -108,10 +108,10 @@ def _projects(prof: dict) -> list[dict]:
     yok, out, seen = prof.get("yok") or {}, [], set()
     for x in (yok.get("sections") or {}).get("projects") or []:
         out.append({"title": x.get("title") or "", "detail": x.get("detail") or "", "period": x.get("extra") or "",
-                    "labels": x.get("labels") or [], "source": "YÖK Akademik"})
+                    "labels": x.get("labels") or [], "url": x.get("url") or "", "source": "YÖK Akademik"})
     for x in yok.get("tr_projects") or []:
         out.append({"title": x.get("title") or "", "detail": (x.get("abstract") or "")[:400], "period": str(x.get("year") or ""),
-                    "labels": [t for t in ("TÜBİTAK", x.get("group"), x.get("number")) if t], "source": "TR Dizin"})
+                    "labels": [t for t in ("TÜBİTAK", x.get("group"), x.get("number")) if t], "url": x.get("url") or "", "source": "TR Dizin"})
     rows = []
     for x in out:
         key = fold(x["title"])[:90]

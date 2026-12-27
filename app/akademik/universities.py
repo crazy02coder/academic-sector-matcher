@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 from collections import Counter
 from functools import lru_cache
@@ -15,8 +16,8 @@ from functools import lru_cache
 import httpx
 
 from . import patents
-from .config import OPENALEX_PARAMS, PROJECT, USER_AGENT
-from .suggest import _key, firm_terms, nearest_firms, patent_text, pool_key, query_terms, rank_firms, readable, score_terms, weigh
+from .config import OPENALEX_PARAMS, PROJECT, ROOT, USER_AGENT
+from .suggest import _concept, _key, _terms, nearest_firms, patent_text, pool_key, rank_firms, readable, weigh
 from .text import fold
 
 OPENALEX = "https://api.openalex.org"
@@ -24,7 +25,10 @@ OPENALEX = "https://api.openalex.org"
 
 @lru_cache(maxsize=1)
 def all_universities() -> list[dict]:
-    return json.loads((PROJECT / "data" / "universiteler.json").read_text(encoding="utf-8"))["universities"]
+    rows = json.loads((PROJECT / "data" / "universiteler.json").read_text(encoding="utf-8"))["universities"]
+    for u in rows:  # YÖK's own picture server does not answer browsers; the site serves the logo itself
+        u["logo"] = f"/api/uni-logo/{u['id']}"
+    return rows
 
 
 def by_id(uid: str) -> dict | None:
@@ -182,24 +186,29 @@ def _merge_weights(pat: Counter, topics: list[tuple[str, int, bool]]) -> Counter
 
 
 async def suggest_firms(uid: str, sources: set[str] | None, city: str, q: str = "", fields: set[str] | None = None,
-                        only: set[str] | None = None) -> dict:
+                        only: set[str] | None = None, title: bool = False) -> dict:
     u = by_id(uid)
-    try:  # patents are one source of several: when EPO does not answer, publications and projects still give an answer
-        pats = await uni_patents(u)
-    except Exception:  # noqa: BLE001
+    pats = patents._cache_load(f"uni-{uid}")
+    if q.strip():
+        from .topic import grouped
+        out = await grouped(q, sources, city, fields, only, title)
+        past = partners()[0].get(uid) or {}
+        for g in out["groups"]:
+            for f in g["items"]:
+                f["past"] = (past.get(_key(f["name"])) or [])[:4]
+        return out | {"university": u, "patent_total": (pats or {}).get("total")}
+    if pats is None:  # the background reader takes it next; publications and projects answer meanwhile
+        patents.want(uid)
         pats = {"items": [], "total": 0}
-    topics = [] if q.strip() else await uni_topics(u)
+    topics = await uni_topics(u)
     projects = uni_projects(uid)
     past = partners()[0].get(uid) or {}
-    if q.strip():
-        weights = query_terms(q)
-    else:
-        weights = _merge_weights(uni_terms(pats), topics)
-        own = weigh([(p["title"], 1) for p in projects], "universite university")
-        if own:
-            k = .6 * (max(weights.values()) if weights else 1) / max(own.values())
-            for t, w in own.items():
-                weights[t] += w * k
+    weights = _merge_weights(uni_terms(pats), topics)
+    own = weigh([(p["title"], 1) for p in projects], "universite university")
+    if own:
+        k = .6 * (max(weights.values()) if weights else 1) / max(own.values())
+        for t, w in own.items():
+            weights[t] += w * k
     if not weights:
         return {"groups": [], "total": 0, "terms": [], "university": u, "patent_total": pats["total"],
                 "note": "Bu üniversitenin patenti yok ve OpenAlex'te yayın konusu bulunamadı; arama anahtarı yazın."}
@@ -281,10 +290,42 @@ async def _uni_works(query: str, ids: dict[str, str], per: int = 6) -> dict[str,
 
 
 _OA_INST: dict[str, str] = {}
+OA_FILE = ROOT / "data" / "openalex-kurum.json"
+
+
+async def _oa_map() -> dict[str, str]:
+    """Our universities and their OpenAlex ids, read once for the whole country and kept for sixty days."""
+    import time
+    if len(_OA_INST) > 100:
+        return _OA_INST
+    try:
+        if time.time() - OA_FILE.stat().st_mtime < 60 * 24 * 3600:
+            _OA_INST.update(json.loads(OA_FILE.read_text(encoding="utf-8")))
+            return _OA_INST
+    except (OSError, ValueError):
+        pass
+    from .links import uni_of_name
+    found: dict[str, str] = {}
+    try:
+        async with httpx.AsyncClient(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
+            pages = await asyncio.gather(*(client.get(f"{OPENALEX}/institutions", params={
+                "filter": "country_code:TR", "sort": "works_count:desc", "per-page": 200, "page": n, "select": "id,display_name", **OPENALEX_PARAMS}) for n in (1, 2, 3)))
+        for x in (x for r in pages if r.status_code == 200 for x in r.json().get("results") or []):
+            u = uni_of_name(x.get("display_name") or "")
+            if u and u["id"] not in found and "hosp" not in fold(x["display_name"]) and "hastane" not in fold(x["display_name"]):
+                found[u["id"]] = x["id"].rsplit("/", 1)[-1]
+    except (httpx.HTTPError, ValueError):
+        return _OA_INST
+    if len(found) > 100:
+        OA_FILE.parent.mkdir(parents=True, exist_ok=True)
+        OA_FILE.write_text(json.dumps(found), encoding="utf-8")
+    _OA_INST.update(found)
+    return _OA_INST
 
 
 async def openalex_institutions(uids: set[str]) -> list[str]:
-    """YÖK üniversitesi → OpenAlex kurum kimliği (ad araması + ayırt edici kelime kontrolü); bellekte saklanır."""
+    """YÖK üniversitesi → OpenAlex kurum kimliği (ülke listesi, yoksa ad araması); bellekte ve dosyada saklanır."""
+    await _oa_map()
     out = []
     async with httpx.AsyncClient(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
         for uid in list(uids)[:12]:
@@ -337,54 +378,100 @@ def _uni_pubs(u: dict, counts: dict[str, tuple[int, str]]) -> tuple[int, str]:
     return best
 
 
-async def suggest_universities(firm: dict, query: str, city: str, fetch_missing: bool = True,
-                               basis: set[str] | None = None, fields: set[str] | None = None,
+_PATENT_SETS: dict[str, tuple[float, list]] = {}
+_ANSWERS: dict[tuple, tuple[float, dict]] = {}
+
+
+def _patent_sets(uid: str) -> list[tuple[set, dict]] | None:
+    """Concepts of each patent of a university; read again only when its file changes. None: not collected yet."""
+    path = patents.CACHE_DIR / f"uni-{uid}.json"
+    try:
+        at = path.stat().st_mtime
+        if uid not in _PATENT_SETS or _PATENT_SETS[uid][0] != at:
+            items = json.loads(path.read_text(encoding="utf-8")).get("items") or []
+            _PATENT_SETS[uid] = (at, [({_concept(t) for t in _terms(patent_text(p))}, p) for p in items])
+    except (OSError, ValueError):
+        return None
+    return _PATENT_SETS[uid][1]
+
+
+async def suggest_universities(firm: dict, query: str, city: str, basis: set[str] | None = None, fields: set[str] | None = None,
                                only: set[str] | None = None) -> dict:
-    """city: bir ya da virgülle birden çok il. only: kullanıcının kendi önerdiği üniversiteler — sistemin bulduklarına ek
-    olarak ayrı listede, puanı düşük olsa da, il süzgecine takılmadan gösterilir."""
+    """Universities for the topics of the box: how much they publish on them, which patents carry them, and past joint projects.
+    city: one or more provinces. only: universities the user named; they are listed apart, whatever their score."""
+    import time
+    from .firm_academics import _topics
+    key = (firm.get("id") or firm.get("name"), query, city, frozenset(basis or ()), frozenset(only or ()))
+    hit = _ANSWERS.get(key)
+    if hit and time.time() - hit[0] < 3600:
+        return hit[1]
     use_pat, use_pub = not basis or "patent" in basis, not basis or "publication" in basis
-    terms = firm_terms(firm, fields)
-    cities = {x.strip() for x in (city or "").split(",") if x.strip()}
-    only = only or set()
-    unis = [u for u in all_universities() if u["id"] in only or not cities or u["city"] in cities]
-    missing = sorted((u for u in unis if patents._cache_load(f"uni-{u['id']}") is None), key=lambda u: u["id"] not in only)
-    notes = []
-    if missing and fetch_missing and (cities or only) and use_pat:
-        for u in missing[:12]:  # EPO sınırı: il başına en çok 12 yeni üniversite, sırayla
-            try:
-                await uni_patents(u)
-            except Exception as exc:  # noqa: BLE001
-                notes.append(f"EPO: {u['name']} patentleri alınamadı ({type(exc).__name__}).")
-                break
-            await asyncio.sleep(1.5)
-    counts = await _openalex_counts(query) if use_pub else {}
-    rows, mine, oa = [], [], {}
+    cities_, only = {x.strip() for x in (city or "").split(",") if x.strip()}, only or set()
+    topics = _topics(query)
+    counts, oa = (await asyncio.gather(_openalex_counts(query), _oa_map())) if use_pub else ({}, {})
+    by_oa, taken = {oid: n for n, oid in counts.values()}, set(oa.values())
+    loose = {name: v for name, v in counts.items() if v[1] not in taken}  # names that belong to no known university id
     together = partners()[1].get(_key(firm.get("name") or "")) or {}
-    for u in unis:
-        pats = patents._cache_load(f"uni-{u['id']}") if use_pat else None
-        pubs, oa[u["id"]] = _uni_pubs(u, counts) if use_pub else (0, "")
-        score, matched, ev = 0.0, [], []
-        if pats:
-            score, matched = score_terms(uni_terms(pats), terms)
-            ev = _matching_patents(pats, set(matched))
-        score += min(pubs, 200) / 100
-        joint = together.get(u["id"]) or []
-        if joint:
-            score += 2 + min(len(joint), 4) / 2
+    rows, mine = [], []
+    for u in all_universities():
         picked = u["id"] in only
-        if score <= 0.1 and not picked:
+        if cities_ and u["city"] not in cities_ and not picked:
             continue
-        (mine if picked else rows).append({"id": u["id"], "name": u["name"], "city": u["city"], "kind": u["kind"], "logo": u["logo"],
-                                           "website": u["website"], "score": round(score, 2), "matched": readable(matched), "patents": ev, "past": joint[:4],
-                                           "patent_total": None if pats is None else pats["total"], "publications": pubs})
+        sets = _patent_sets(u["id"])
+        hits: dict[str, int] = {}
+        ev = []
+        for have, p in (sets or []) if use_pat else []:
+            named = [label for label, words in topics if all(w & have for w in words)]
+            if named:
+                ev.append((len(named), p | {"hit": named[:4]}))
+                for label in named:
+                    hits[label] = hits.get(label, 0) + 1
+        oid = oa.get(u["id"], "")
+        pubs, oid = (by_oa.get(oid, 0), oid) if oid else _uni_pubs(u, loose)
+        joint = together.get(u["id"]) or []
+        score = 1.1 * math.log10(1 + pubs) + 1.2 * math.log2(1 + len(ev)) + (2 + min(len(joint), 4) / 2 if joint else 0)
+        if score <= .3 and not picked:
+            continue
+        ev.sort(key=lambda x: (-x[0], -int(str(x[1].get("year") or 0)[:4] or 0)))
+        (mine if picked else rows).append({"id": u["id"], "name": u["name"], "city": u["city"], "kind": u["kind"], "logo": u["logo"], "website": u["website"],
+                                           "score": round(score, 2), "matched": sorted(hits, key=lambda k: -hits[k])[:6], "patents": [p for _, p in ev[:6]],
+                                           "patent_hits": len(ev), "past": joint[:4], "patent_total": None if sets is None else len(sets), "publications": pubs, "oa": oid})
     rows.sort(key=lambda r: -r["score"])
     mine.sort(key=lambda r: -r["score"])
-    if use_pub:  # gösterilen üniversitelerin eşleşen yayınları (kanıt): patent şart değil, yayın da eşleşmedir
-        shown = [r for r in mine + rows[:40] if r["publications"] and oa.get(r["id"])][:50]
-        works = await _uni_works(query, {r["id"]: oa[r["id"]] for r in shown})
-        for r in mine + rows[:40]:
-            r["works"] = works.get(r["id"], [])
-    left = sum(1 for u in unis if patents._cache_load(f"uni-{u['id']}") is None) if use_pat else 0
-    if left:
-        notes.append(f"{left} üniversitenin patentleri henüz alınmadı; bunlar yalnız yayın sayısıyla değerlendirildi.")
-    return {"items": rows[:40], "total": len(rows), "picked": mine, "notes": notes, "query": query}
+    shown = [r for r in mine + rows[:49] if r["publications"] and r["oa"]][:50]
+    works = await _uni_works(query, {r["id"]: r["oa"] for r in shown}) if use_pub and shown else {}
+    for r in mine + rows:
+        r["works"] = works.get(r["id"], [])
+        for w in r["works"]:
+            have = {_concept(t) for t in _terms(w["title"])}
+            r["matched"] += [label for label, words in topics if label not in r["matched"] and all(x & have for x in words)]
+        r["matched"] = r["matched"][:6]
+        if r["patent_total"] is None:
+            patents.want(r["id"])
+    out = {"items": rows[:60], "total": len(rows), "picked": mine, "notes": [], "query": query}
+    if len(_ANSWERS) > 300:
+        _ANSWERS.clear()
+    if rows:
+        _ANSWERS[key] = (time.time(), out)
+    return out
+
+
+async def works(u: dict, q: str = "", page: int = 1) -> dict:
+    """Publications of the university: the most cited of the last five years, or the ones on a topic."""
+    import time
+    inst = await openalex_institutions({u["id"]})
+    if not inst:
+        return {"items": [], "total": 0, "page": page, "per": 25}
+    ask = re.sub(r'[,|:"]', " ", q).strip()
+    flt = f"authorships.institutions.id:{inst[0]},publication_year:>{int(time.strftime('%Y')) - (9 if ask else 6)}" + (f",title_and_abstract.search:{ask}" if ask else "")
+    async with httpx.AsyncClient(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
+        r = await client.get(f"{OPENALEX}/works", params={"filter": flt, "sort": "cited_by_count:desc", "per-page": 25, "page": page,
+                                                          "select": "id,display_name,publication_year,doi,cited_by_count,keywords,primary_topic,authorships", **OPENALEX_PARAMS})
+    r.raise_for_status()
+    d = r.json()
+    items = [{"title": w["display_name"], "year": w.get("publication_year"), "url": w.get("doi") or w["id"], "citations": w.get("cited_by_count") or 0,
+              "keywords": [k.get("display_name") for k in w.get("keywords") or [] if k.get("display_name")][:5], "area": (w.get("primary_topic") or {}).get("display_name") or "",
+              "authors": [(a.get("author") or {}).get("display_name") for a in w.get("authorships") or []
+                          if any((i.get("id") or "").endswith("/" + inst[0]) for i in a.get("institutions") or [])][:4]}
+             for w in d.get("results") or [] if w.get("display_name")]
+    return {"items": items, "total": (d.get("meta") or {}).get("count") or 0, "page": page, "per": 25}
