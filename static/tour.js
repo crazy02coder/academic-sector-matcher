@@ -27,65 +27,64 @@
     if (b && !b.classList.contains("active")) { b.click(); await sleep(700); }
   };
   const click = (sel, pause = 700) => async () => { const el = $$(sel).find(shown); if (el) { el.click(); await sleep(pause); } };
-  // Firmalar menüsünde örnek firmayı (HAVELSAN) arar ve açar.
-  const openFirm = async () => {
+  const firmPage = async () => {  // the example firm: found by name in the catalogue, then opened
     await mode("firms")();
-    if ($("#subject")) return;
     const q = $("#fm-q");
     if (!q) return;
     q.value = "havelsan";
     $("#fm-form").requestSubmit();
+    await sleep(900);
     const until = Date.now() + 8000;
-    let row;
-    while (!(row = $("#fm-firms .row")) && Date.now() < until) await sleep(200);
-    if (row) { row.click(); await sleep(1200); }
+    let card;
+    while (!(card = $$("#fm-firms .cat-card").find((x) => /havelsan/i.test(x.textContent))) && Date.now() < until) await sleep(200);
+    if (card) { card.click(); await sleep(1200); }
   };
 
   // ------------------------------------------------------------------ turlar
   const home = () => [
-    { pre: mode("firms"), must: true, title: "Academic Sector Matcher'a hoş geldiniz",
-      text: "Bu rehber uygulamayı adım adım anlatır. Her adımda ekranın bir bölümü aydınlatılır, gerisi kararır. Siz yalnızca <b>İleri</b> düğmesine basın; menüler arasında rehber kendisi dolaşır. İstediğiniz an sağ üstteki çarpıyla çıkabilirsiniz." },
-    { must: true, title: "Bu uygulama ne yapar?",
-      text: "Üniversite ile sanayiyi eşleştirir: <b>firmaya</b> uygun akademisyen ve üniversite, <b>akademisyene</b> uygun firma önerir. Her öneri gerekçesiyle gelir: eşleşen terimler, ortak yayınlar, patentler, kaynak bağlantıları. Puanlama kurallıdır; aynı girdi her seferinde aynı sonucu verir." },
-    { sel: ".topbar .brand", side: "bottom", title: "Logo", text: "Bu logoya basınca uygulama baştan açılır." },
-    { sel: ".modes", side: "bottom", title: "Ana menü", text: "Dört bölüm: <b>Firmalar</b>, <b>Üniversiteler</b>, <b>Eşleştir</b> ve <b>Ayarlar</b>. Her birini sırayla anlatacağız." },
-    { sel: "#top-status", side: "bottom", title: "Durum göstergesi", text: "Gemini (benzerlik analizi) ve EPO (patentler) anahtarlarının hazır olup olmadığını gösterir. Yeşil nokta hazır demektir; anahtarlar Ayarlar'dan girilir." },
-    { sel: ".hero", side: "bottom", title: "Başlık ve sayılar", text: "Bulunduğunuz bölümün kısa tanıtımı; sağda havuzdaki firma, üniversite ve il sayısı." },
-    { sel: "#modemap:not([hidden])", side: "bottom", wait: 4000, title: "Türkiye haritası", text: "İl başına sütunlar. Önce firma havuzunun dağılımını gösterir; öneri gelince önerilenlerin hangi illerde olduğunu gösterir. Bir ile basınca o ile süzülür." },
-    { sel: "#side", side: "right", title: "Sol panel", text: "Arama ve seçim burada yapılır: firma, üniversite ya da akademisyen seçersiniz." },
-    { sel: "#content", side: "left", title: "Sonuç alanı", text: "Seçtiğiniz kaydın künyesi ve öneriler burada açılır." },
+    { pre: mode("home"), must: true, title: "Academic Sector Matcher'a hoş geldiniz",
+      text: "Bu rehber uygulamayı adım adım anlatır. Siz yalnızca <b>İleri</b> düğmesine basın; menüler arasında rehber kendisi dolaşır. İstediğiniz an sağ üstteki çarpıyla çıkabilirsiniz." },
+    { sel: ".film", side: "left", title: "Nasıl çalışır?", text: "Kendi kendine oynayan bu film bütün işi anlatır: yayınlar toplanır, konular çıkarılır, firmalar taranır, kanıtlardan köprü kurulur, ilk görüşme metni yazılır." },
+    { sel: ".h-search", side: "bottom", title: "Konu araması", text: "Bir teknoloji ya da sorun yazarak doğrudan başlayabilirsiniz." },
+    { sel: ".pm", side: "top", wait: 9000, title: "İl haritası", text: "Bir ile basınca o ildeki firma ve üniversite sayısı ile birlikte çalıştığı iller görünür; buradan o ilin listesine geçilir." },
+    { sel: ".lm", side: "top", wait: 4000, title: "Kurulmuş bağlar", text: "Üniversitelerle firmaların aynı AB projesinde yer aldığı gerçek kayıtlar (CORDIS)." },
+    { sel: ".modes", side: "bottom", title: "Ana menü", text: "<b>Firmalar</b>, <b>Üniversiteler</b>, <b>Konudan ara</b>, <b>Eşleştir</b> ve <b>Ayarlar</b>. Her birini sırayla anlatacağız." },
+    { sel: "#top-status", side: "bottom", title: "Durum göstergesi", text: "Gemini (yapay zekâ yorumu) ve EPO (patentler) anahtarlarının hazır olup olmadığını gösterir. Yeşil nokta hazır demektir; anahtarlar Ayarlar'dan girilir." },
   ];
 
   const firms = () => [
-    { pre: mode("firms"), sel: "#fm-form", must: true, side: "right", title: "Firma bul", text: "Firmanın adından birkaç harf yazın; liste yazdıkça daralır. Yanındaki kutudan il seçerek yalnız o ildeki firmaları görebilirsiniz." },
-    { sel: "#fm-firms", side: "right", wait: 8000, title: "Firma listesi", text: "Firmalar öncelik sırasıyla gelir: Ar-Ge ve Tasarım Merkezleri, TSKGV şirketleri, teknopark firmaları, park yönetimleri, AB projesi yapmış kuruluşlar ve elle eklenenler." },
-    { sel: "#fm-add", side: "right", title: "Firma ekle", text: "Aradığınız firma listede yoksa buradan eklenir. Rehberin ilerleyen bölümünde ayrıca anlatılacak." },
-    { pre: openFirm, sel: "#subject", must: true, wait: 9000, side: "bottom", title: "Firma sayfası: HAVELSAN", text: "Örnek olarak HAVELSAN'ı açtık. Üstte firmanın logosu, kaynağı (hangi listede olduğu), ili, sektörü ve tanıtım metni yer alır." },
-    { sel: "#fp-btn", side: "bottom", title: "EPO patentleri", text: "Firmanın başvuru sahibi olduğu patentler (Avrupa Patent Ofisi verisi). Ayarlar'da EPO anahtarı girilmiş olmalıdır." },
-    { sel: "#fx-btn", side: "bottom", title: "Bilgi topla", text: "Firmanın tanıtımı zayıfsa LinkedIn, resmî site ve Vikipedi'den bilgi toplar; toplanan metin eşleştirmeye katılır." },
-    { sel: "#uif-btn", side: "bottom", title: "İş birliği formu", text: "Üniversite İş Birliği Formu'nu (UİF-01) firma bilgileriyle doldurup Excel olarak verir. Önerilen akademisyen ya da üniversite kartındaki <b>⤓ Formu doldur</b> karşı tarafın bilgilerini de yazar; <b>⤒ Excel yükle, doldursun</b> kendi Excel formunuzu aynı bilgilerle doldurur." },
-    { sel: ".focus-box", side: "bottom", title: "Sistem bu firmayı nasıl görüyor?", text: "Eşleştirmede kullanılan bilgi alanları ve arama terimleri. Alanlar boşsa öneriler sektöre göre genel kalır; uyarı da burada çıkar." },
-    { sel: ".goal-pick", side: "top", title: "Ne önerilsin?", text: "<b>Akademisyen öner</b>: firmanın alanında yayını, firmayla ortak yayını ya da patenti olan akademisyenler. <b>Üniversite öner</b>: patentleri ve yayın hacmi firmanın alanına uyan üniversiteler. Seçince süzgeçler ve öneriler açılır." },
-    { sel: "#opps", side: "top", wait: 6000, title: "Fırsatlar", text: "Firma için ek fırsatlar: tamamlayıcı firmalar, konsorsiyum ortakları, ilgili düzenlemeler ve akredite laboratuvarlar." },
+    { pre: mode("firms"), sel: "#fm-form", must: true, side: "bottom", title: "Firma bul", text: "Ad yazın ya da il, sektör ve teknopark seçin. Birden çok seçim yapabilirsiniz; seçtikleriniz altta görünür." },
+    { sel: "#cat-src", side: "bottom", wait: 8000, title: "Kaynaklar", text: "Ar-Ge ve Tasarım Merkezleri, TSKGV, teknopark firmaları, AB projesi yapanlar ve elle eklenenler. Yanındaki sayı kaç firma kaldığını gösterir." },
+    { sel: "#cat-add", side: "bottom", title: "Firma ekle", text: "Aradığınız firma listede yoksa buradan eklenir." },
+    { pre: firmPage, sel: "#subject", must: true, wait: 9000, side: "bottom", title: "Firma sayfası: HAVELSAN", text: "Örnek olarak HAVELSAN'ı açtık: logosu, kaynağı, ili, sektörü ve tanıtımı." },
+    { sel: ".goal-pick", side: "top", title: "Hoca ya da üniversite bul", text: "<b>Hoca bul</b>: firmanın işine uygun akademisyenler, kanıt yayınlarıyla. <b>Üniversite bul</b>: konuda yayını, patenti ya da geçmiş ortaklığı olan üniversiteler. Karttaki <b>Neden eşleşti?</b> düğmesi kanıtları ve yapay zekâ yorumunu açar." },
+    { sel: "#fm-file", side: "top", wait: 4000, title: "Webden firma dosyası", text: "Ürünler, müşteriler, projeler, belgeler ve haberler; her satırın kaynağı yanında." },
+    { sel: "#opps", side: "top", wait: 6000, title: "Fırsatlar", text: "Tamamlayıcı firmalar, konsorsiyum ortakları, ilgili düzenlemeler ve akredite laboratuvarlar." },
   ];
 
   const unis = () => [
-    { pre: mode("unis"), sel: "#ya-form", must: true, side: "right", title: "Akademisyeni adıyla bul", text: "Akademisyenin adını yazıp <b>YÖK'te ara</b>'ya basın; üniversitesini bilmeseniz de bulunur. Kişiyi seçince profili açık kaynaklardan çıkarılır ve ona uygun firmalar önerilir." },
-    { sel: "#un-form", side: "right", title: "Üniversite seç", text: "Üniversitenin adından birkaç harf yazın ya da il seçin." },
-    { sel: "#un-list", side: "right", wait: 8000, title: "Üniversite listesi", text: "Bir üniversiteye basınca patentlerine uyan firmaları görebilir ya da fakülte ve bölümlerinden bir akademisyen seçip ona firma önerebilirsiniz." },
-    { must: true, title: "Akademisyene firma önerisi nasıl hesaplanır?", text: "Akademisyenin ilgi alanları, son yıllardaki yayın başlıkları, anahtar kelimeleri ve bölümü terimlere dönüşür. Firmanın adı, sektörü ve tanıtım metniyle karşılaştırılır; nadir ortak terimler daha çok puan getirir. Akademisyenin <b>ortak yayın</b> yaptığı ya da <b>YÖK'te çalıştığı</b> firma en üste çıkar." },
+    { pre: mode("unis"), sel: "#un-form", must: true, side: "bottom", title: "Üniversite seç", text: "Ada, ile ya da türe göre süzün; yayın hacmine, firma ortaklığına ya da patente göre sıralayın." },
+    { sel: "#ya-form", side: "bottom", title: "Hocayı adıyla bul", text: "Üniversitesini bilmeseniz de adıyla YÖK Akademik'te aranır." },
+    { sel: "#un-list", side: "top", wait: 8000, title: "Üniversite sayfası", text: "Bir üniversiteye basınca yayın hacmi, çalıştığı alanlar ve ortakları açılır. <b>Akademisyenler</b> sekmesinde fakülte ve bölüm seçince o bölümün bütün hocaları listelenir." },
+    { must: true, title: "Akademisyen sayfası", text: "Yayınlar, projeler, patentler ve ilgi alanları tek sayfada durur. Oradan firma önerisi alınır, konularına uyan açık proje çağrıları görülür." },
+  ];
+
+  const topic = () => [
+    { pre: mode("topic"), sel: ".tp-box", must: true, side: "bottom", title: "Konudan ara", text: "Teknolojiyi, sorunu ya da çalışma alanını yazın." },
+    { sel: ".tp-kinds", side: "bottom", title: "Kimi arıyorsunuz?", text: "Firma, akademisyen ya da üniversite. <b>Hazır ekip</b> üçünü birlikte önerir ve aralarındaki gerçek bağı yazar." },
+    { sel: ".tp-where", side: "bottom", title: "Nerede?", text: "İl seçebilir, akademisyenleri belirli bir üniversiteyle sınırlayabilirsiniz." },
   ];
 
   const match = () => [
-    { pre: mode("match"), sel: ".mx-mode", must: true, side: "right", title: "Sorun mu, çağrı mı?", text: "<b>Sorun</b>: firmanın teknik sorununu yazarsınız, çözebilecek akademisyenler gelir. <b>Çağrı</b>: bir proje çağrısının metnini yapıştırırsınız, uygun akademisyenler ve firmalar gelir. Çağrı modunda güncel TÜBİTAK ve AB çağrılarından biri de seçilebilir." },
+    { pre: mode("match"), sel: ".mx-mode", must: true, side: "right", title: "Sorun mu, çağrı mı?", text: "<b>Sorun</b>: firmanın teknik sorununu yazarsınız. <b>Çağrı</b>: güncel çağrılardan birini seçer ya da metnini yapıştırırsınız." },
     { sel: "#mx-text", side: "right", title: "Metin", text: "Sorunu ya da çağrı metnini buraya yazın veya yapıştırın." },
-    { sel: "#mx-extract", side: "right", title: "Terimleri çıkar", text: "Metinden arama terimleri çıkarılır (dil modeli kullanılmaz)." },
-    { sel: "#mx-terms", side: "right", title: "Terimler", text: "Çıkan terimleri silebilir ya da yenisini ekleyebilirsiniz. Eşleştirme bu terimlerle yapılır." },
-    { sel: "#mx-run", side: "right", title: "Eşleştir", text: "Uygun akademisyenler ve firmalar eşleşen terimler ve kanıt yayınlarla sağda listelenir." },
+    { sel: "#mx-extract", side: "right", title: "Konuları çıkar", text: "Gemini anahtarı varsa konuları yapay zekâ, yoksa kurallar çıkarır." },
+    { sel: "#mx-terms", side: "right", title: "Aranacak konular", text: "Çıkan konuları silebilir ya da yenisini ekleyebilirsiniz." },
+    { sel: "#mx-run", side: "right", title: "Eşleştir", text: "Yalnız ortak konusu olanlar köprüyle bağlanır; köprüye basınca kanıtlar, proje fikri ve ilk görüşme metni açılır." },
   ];
 
   const firmadd = () => [
-    { pre: async () => { await mode("firms")(); await click("#fm-add")(); }, sel: "#fx-form", must: true, side: "right", title: "Firma ekle", text: "Firmanın adını ve ilini yazın; LinkedIn şirket sayfalarında aranır. Site linki verirseniz tanım siteden de okunur." },
+    { pre: async () => { await mode("firms")(); await click("#cat-add")(); }, sel: "#fx-form", must: true, side: "right", title: "Firma ekle", text: "Firmanın adını ve ilini yazın; LinkedIn şirket sayfalarında aranır. Site linki verirseniz tanım siteden de okunur." },
     { must: true, title: "Önizle ve kaydet", text: "Bulunan bilgiler (tanım, sektör, ilanlar, Vikipedi) önizlemede gösterilir. Düzeltip kaydedince firma hemen eşleştirmeye girer ve listede <b>Elle eklenen firmalar</b> altında görünür." },
   ];
 
@@ -94,15 +93,16 @@
     { sel: '[data-key="openalex_key"]', side: "bottom", title: "OpenAlex", text: "Yayın aramalarında kişisel kota sağlar. Girilmezse ortak günlük kota kullanılır; yoğun kullanımda kota dolabilir." },
     { sel: '[data-key="epo_key"]', side: "bottom", title: "EPO", text: "Patentler için Consumer Key ve Secret birlikte gerekir (developers.epo.org → My Apps)." },
     { sel: '[data-key="serper_key"]', side: "bottom", title: "Serper.dev", text: "Google sonuçlarını verir; akademisyeni kurum sitesinde ararken kullanılır." },
-    { sel: "#set-gem", side: "top", wait: 6000, title: "Gemini", text: "Benzerlik analizinde kullanılan yapay zekâ anahtarı ve modeli. Öneriler bu anahtar olmadan da çalışır." },
+    { sel: "#set-gem", side: "top", wait: 6000, title: "Gemini", text: "Eşleşme yorumu, proje fikri, konu çıkarma ve firma dosyasında kullanılan yapay zekâ anahtarı ve modeli. Öneriler bu anahtar olmadan da çalışır." },
     { sel: "#set-wa", side: "top", wait: 6000, title: "WhatsApp botu", text: "Telefonu bağlı cihaz olarak ekleyip kendinize <b>@asf</b> yazarak aynı önerileri WhatsApp'tan alabilirsiniz; sonuçlar PDF olarak da gelir." },
     { must: true, title: "Rehber tamamlandı", text: "Uygulamanın bütün bölümlerini gördünüz. Rehberi istediğiniz zaman sağ alttaki <b>Rehber</b> düğmesinden yeniden açabilirsiniz." },
   ];
 
   const TOURS = [
-    { id: "home", title: "Ana ekran ve menü", sub: "Düzen, menü, durum, harita", build: home },
-    { id: "firms", title: "Firmalar: HAVELSAN", sub: "Firma bulma, künye, öneri türü, fırsatlar", build: firms },
-    { id: "unis", title: "Üniversiteler ve akademisyenler", sub: "Üniversite seçme, akademisyene firma önerisi", build: unis },
+    { id: "home", title: "Ana sayfa", sub: "Film, haritalar, menü", build: home },
+    { id: "firms", title: "Firmalar: HAVELSAN", sub: "Katalog, firma dosyası, hoca ve üniversite bulma", build: firms },
+    { id: "unis", title: "Üniversiteler ve akademisyenler", sub: "Katalog, bölüm kadrosu, akademisyen sayfası", build: unis },
+    { id: "topic", title: "Konudan ara", sub: "Firma, hoca, üniversite ve hazır ekip", build: topic },
     { id: "match", title: "Eşleştir", sub: "Sorun ya da çağrı metninden eşleştirme", build: match },
     { id: "firmadd", title: "Firma ekle", sub: "LinkedIn, site ve Vikipedi'den", build: firmadd },
     { id: "settings", title: "Ayarlar", sub: "OpenAlex, EPO, Serper, Gemini, WhatsApp", build: settings },

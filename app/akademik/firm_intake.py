@@ -999,5 +999,6 @@ async def collect(firm: dict) -> dict:
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(path)
     suggest.pool.cache_clear()
+    suggest._pool_keys.cache_clear()
     opportunities.source_info.cache_clear()
     return {"found": bool(text), "notes": out.get("notes") or [], "sources": rows[suggest.collected_key(firm)]["sources"]}

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import re
+from functools import lru_cache
 import unicodedata
 
 from langdetect import DetectorFactory, detect_langs
@@ -184,6 +185,7 @@ _TR_SUFFIXES = sorted(set(
     "yi yu ye ya".split()), key=len, reverse=True)
 
 
+@lru_cache(maxsize=300000)
 def stem_tr(token: str) -> str:
     t = token
     for _ in range(2):  # en fazla iki ek katmanı
@@ -227,6 +229,7 @@ def content_tokens(text: str, stem: bool = True) -> list[str]:
     return out
 
 
+@lru_cache(maxsize=300000)
 def _tr_lookup(token: str) -> str | None:
     if token in TR_EN:
         return TR_EN[token]

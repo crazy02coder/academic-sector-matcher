@@ -16,9 +16,9 @@ import httpx
 import json
 from collections import Counter
 
-from . import industry, patents, pipeline
+from . import industry, iz, patents, pipeline
 from .config import OPENALEX_PARAMS, USER_AGENT
-from .suggest import GENERIC, _terms, firm_terms, is_social, patent_text, score_profile, score_terms, weigh
+from .suggest import GENERIC, _concept, _terms, firm_terms, patent_text, readable, score_terms, weigh
 from .text import TR_EN, fold, name_tokens
 
 OPENALEX = "https://api.openalex.org"
@@ -218,6 +218,13 @@ def _extra_terms(texts: list[str], have: set[str], limit: int = 8) -> list[str]:
     return out[:limit]
 
 
+def person_works(item: dict, stems, n: int = 3) -> list[dict]:
+    """Publications of a saved person that carry the matched terms, the best first."""
+    want = {_concept(t) for t in stems}
+    scored = [(len(want & {_concept(t) for t in _terms(w["title"])}), w) for w in item.get("works") or []]
+    return [w for hit, w in sorted((x for x in scored if x[0]), key=lambda x: -x[0])[:n]]
+
+
 def _tr_university(a: dict) -> dict | None:
     return next((i for i in a.get("institutions") or [] if i.get("country_code") == "TR" and i.get("type") == "education"), None)
 
@@ -280,11 +287,13 @@ async def topic_search(client, terms: list[str], basis: set[str] | None, people:
                 domain = (((w.get("primary_topic") or {}).get("domain") or {}).get("display_name") or "")
                 if domain == "Social Sciences" and not social:
                     continue
+                title = fold(w.get("display_name") or "")
+                named = [t for t in terms if all(x[:7] in title for x in fold(t).split())]
                 work = {"title": w.get("display_name") or "", "year": w.get("publication_year"), "url": w.get("doi") or w["id"],
-                        "type": w.get("type") or ""}
+                        "type": w.get("type") or "", "named": named}
                 for a in w.get("authorships") or []:
-                    if (uni := _tr_university(a)):
-                        _add(people, a, uni, work, "topic", 1)
+                    if (uni := _tr_university(a)):  # the topic standing in the title counts more than a word in the abstract
+                        _add(people, a, uni, work, "topic", 1 + 1.2 * len(named))
         else:
             notes.append(f"OpenAlex konu araması yanıt vermedi (HTTP {r.status_code}).")
 
@@ -417,7 +426,7 @@ def from_patents(firm: dict, people: dict, fields: set[str] | None = None, only:
                 continue
             score, matched = found
             n += open_new
-            work = {"title": p.get("title") or "", "year": p.get("year"), "url": p.get("url") or "", "matched": matched[:4]}
+            work = {"title": p.get("title") or "", "year": p.get("year"), "url": p.get("url") or "", "matched": readable(matched, 4)}
             for inv in p.get("inventors") or []:
                 name = _inventor_name(inv)
                 if not name:
@@ -470,15 +479,18 @@ async def suggest(firm: dict, query: str, limit: int = 40, basis: set[str] | Non
         notes.append("Önbellekteki üniversite patentlerinde bu firmanın konusuna yakın patent bulunamadı.")
     rows = sorted(people.values(), key=lambda p: -p["score"])[:limit]
     saved = []
-    for item in (pipeline.saved() if not basis or basis - {"coauthor"} else []):
-        result = pipeline.load(item["id"])
-        if not result:
+    wanted = firm_terms(firm, fields)
+    kinds = (basis or set()) & {"patent", "article", "proceeding", "book", "thesis"} or None
+    for item in (pipeline.index() if not basis or basis - {"coauthor"} else []):
+        score, stems = score_terms(iz.weights(item, kinds), wanted)
+        matched = readable(stems)
+        if len(matched) < 2 and len(wanted) > 6:
             continue
-        score, matched = score_profile(result, firm, (basis or set()) & {"patent", "article", "proceeding", "book", "thesis"} or None, fields)
-        if is_social(result) and not _social_ok([t.strip() for t in query.split(",") if t.strip()]):
+        if item.get("social") and not _social_ok([t.strip() for t in query.split(",") if t.strip()]):
             score *= .3  # iktisat/işletme hocası teknik firmaya yalnız yayın konusu yüzünden önerilmesin
         if score > 0.15:
-            saved.append({**item, "score": round(score, 2), "matched": matched})
+            saved.append({k: v for k, v in item.items() if k not in ("by", "works", "social")}
+                         | {"score": round(score, 2), "matched": matched, "works": person_works(item, stems)})
     saved.sort(key=lambda p: -p["score"])
     return {"firm": {k: firm.get(k) for k in ("id", "name", "cities", "sectors", "parks", "summary", "links")},
             "query": query, "people": rows, "saved": saved[:20], "notes": notes}

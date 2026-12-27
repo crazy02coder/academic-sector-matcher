@@ -16,7 +16,7 @@ import httpx
 
 from . import ai, patents, pipeline, universities
 from .config import OPENALEX_PARAMS, ROOT, USER_AGENT, redact
-from .suggest import academic_terms, firm_by_id, firm_public, patent_text, pool, score_terms, weigh
+from .suggest import academic_terms, firm_by_id, firm_public, patent_text, readable, score_terms, weigh
 from .text import fold
 
 CACHE = ROOT / "similarity"
@@ -41,7 +41,8 @@ async def academic_dossier(pid: str) -> dict:
              for i, x in enumerate(pubs)]
     items += [_pat_item(x, f"T{i + 1}") for i, x in enumerate((result.get("patents") or {}).get("items") or [])]
     return {"kind": "academic", "id": pid, "name": p.get("name") or "", "subtitle": " · ".join(filter(None, [p.get("title"), p.get("institution")])),
-            "facts": {"Bölüm": p.get("department") or "", "İlgi alanları": ", ".join(p.get("interests") or [])},
+            "facts": {"Bölüm": p.get("department") or "", "İlgi alanları": ", ".join(p.get("interests") or []),
+                      "Projeleri": " | ".join(x["title"][:120] for x in (result.get("projects") or [])[:8])},
             "items": items, "weights": academic_terms(result)}
 
 
@@ -166,10 +167,10 @@ def _local(a: dict, b: dict) -> dict:
     for t in shared[:5]:
         ea = [x["id"] for x in a["items"] if t in set(weigh([(f"{x['title']} {x['text']}", 1)]))][:3]
         eb = [x["id"] for x in b["items"] if t in set(weigh([(f"{x['title']} {x['text']}", 1)]))][:3]
-        themes.append({"title": t, "explanation": "İki tarafın metinlerinde ortak geçen terim.", "strength": 50,
+        themes.append({"title": (readable([t]) or [t])[0], "explanation": "İki tarafın metinlerinde ortak geçen terim.", "strength": 50,
                        "evidence_a": ea, "evidence_b": eb})
     return {"score": score, "verdict": "Terim örtüşmesi" if shared else "Ortak terim yok",
-            "summary": ("Yapay zekâ analizi yapılamadı; sonuç yalnız ortak terimlere dayanıyor: " + ", ".join(shared) + ".")
+            "summary": ("Yapay zekâ analizi yapılamadı; sonuç yalnız ortak terimlere dayanıyor: " + ", ".join(readable(shared)) + ".")
             if shared else "Yapay zekâ analizi yapılamadı ve ortak terim bulunamadı.",
             "themes": themes, "ideas": [], "caveats": ["Yerel terim karşılaştırması; anlamsal yakınlığı göremez."]}
 

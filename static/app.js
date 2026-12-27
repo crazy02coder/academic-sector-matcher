@@ -1,4 +1,5 @@
 'use strict';
+window.ASM = {screens: {}};
 (() => {
   /* ------------------------------------------------------------ yardımcılar */
   const $ = (s, r = document) => r.querySelector(s);
@@ -48,11 +49,18 @@
     const mono = `<span class="mono" style="--h:${hue(name)}">${esc(initials(name))}</span>`;
     let src = '';
     if (kind === 'university' && e.logo) src = e.logo;
+    else if (kind === 'person' && String(e.photo || '').startsWith('/api/iz/image?')) src = e.photo;
     else if (kind === 'firm' && safe(e.logo)) src = safe(e.logo);  // elle eklenen firmanın LinkedIn/site logosu
     else if (kind === 'firm' && e.website && host(e.website)) src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host(e.website))}&sz=128`;
     return `<span class="logo ${kind} ${size}">${mono}${src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()" onload="if(this.naturalWidth<20)this.remove()">` : ''}</span>`;
   }
-  const scoreBtn = (s, attrs) => `<button type="button" class="score" ${attrs} title="Benzerlik ölç"><span class="ring" style="--p:${pct(s)}"><b>${pct(s)}</b></span><span class="score-cta">Benzerlik<br>ölç</span></button>`;
+  const scoreBtn = (s, attrs) => `<button type="button" class="score" ${attrs} title="Konu yakınlığı ${pct(s)}/100. Basınca kanıtlar ve yapay zekâ yorumu açılır."><span class="ring" style="--p:${pct(s)}"><b>${pct(s)}</b></span><span class="score-cta">Neden<br>eşleşti?</span></button>`;
+  /* Objects behind buttons: a card carries only the number of its record. */
+  const HELD = new Map(); let heldN = 0;
+  const hold = o => { if (HELD.size > 6000) HELD.clear(); HELD.set(String(++heldN), o); return heldN; };
+  /** A logo or portrait that opens its own page. */
+  const pic = (kind, e, size, go) => go ? `<button type="button" class="pic" data-go="${esc(go)}" aria-label="${esc(e.name || '')}: bilgilerini aç">${logo(kind, e, size)}</button>` : logo(kind, e, size);
+  const goPerson = p => p.saved_id || (p.id && /^[0-9a-f]{12}([0-9a-f]{12})?$/.test(p.id)) ? `person:${p.saved_id || p.id}` : `author:${hold(p)}`;
   const chips = (arr, cls = '') => (arr || []).map(t => `<span class="chip ${cls}">${esc(t)}</span>`).join('');
   const citySelect = (id, value = '', all = 'Tüm iller') => `<label class="select"><span>İl</span><select id="${id}"><option value="">${all}</option>${S.cities.map(c => `<option ${c === value ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
   const sourceChips = id => `<div class="src-chips" id="${id}">${SOURCES.map(([k, l]) => `<label><input type="checkbox" value="${k}" ${k !== 'yonetim' && k !== 'cordis' ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
@@ -146,141 +154,90 @@
 
   /* ------------------------------------------------------------ mod ve iskelet */
   const MODES = {
-    academic: {eyebrow: 'AKADEMİSYEN → FİRMA', title: 'Akademisyeni bul.<span> Doğru firmayla eşleştir.</span>',
-      lead: 'YÖK\'te ara; yayınlar ve EPO patentleri açık kaynaklardan toplanır. Öneriler Ar-Ge/Tasarım Merkezleri, TSKGV ve teknopark firmaları arasından, öncelik sırasıyla gelir.'},
-    firms: {eyebrow: 'FİRMALAR', title: 'Firmayı seç.<span> Akademisyen ya da üniversite öner.</span>',
-      lead: 'Firmayı listeden seçin; sonra firmaya akademisyen mi üniversite mi önerileceğini seçin. Listede olmayan firmayı "Firma ekle" ile ekleyebilirsiniz.'},
-    settings: {eyebrow: 'AYARLAR', title: 'Ayarlar.<span> Anahtarlar, Gemini ve WhatsApp.</span>',
-      lead: 'OpenAlex, EPO patent ve Serper.dev arama anahtarları; benzerlik analizinde kullanılan Gemini anahtarı ve modeli; WhatsApp\'ta kendinize @asf yazarak firma, üniversite ve akademisyen önerisi.'},
-    match: {eyebrow: 'METİN → AKADEMİSYEN · FİRMA', title: 'Sorunu ya da çağrıyı yapıştır.<span> Doğru kişileri ve firmaları bul.</span>',
-      lead: 'Metinden arama terimleri çıkarılır; terimleri düzenleyin, uygun akademisyenler ve firmalar eşleşen terimler ve kanıt yayınlarla gelsin.'},
-    firmadd: {eyebrow: 'FİRMA EKLE', title: 'Listede olmayan firmayı ekle.<span> LinkedIn, site ve Vikipedi\'den.</span>',
-      lead: 'Ad ve il yazın; LinkedIn şirket sayfalarında firma aranır (ilanı olmasa da bulunur). Site linki verirseniz tanım siteden de okunur. Önizlemeyi düzeltip kaydedin; firma hemen eşleştirmeye girer.'},
-    unis: {eyebrow: 'ÜNİVERSİTELER', title: 'Üniversiteyi seç.<span> Firma öner ya da akademisyenine geç.</span>',
-      lead: 'Üniversiteyi listeden seçin; patentlerine uyan firmaları görün ya da üniversitenin bir akademisyenini seçip ona firma önerin.'},
+    home: {}, topic: {}, firms: {}, unis: {},
+    settings: {title: 'Ayarlar', lead: 'OpenAlex, EPO patent ve Serper.dev arama anahtarları; yapay zekâ yorumunda kullanılan Gemini anahtarı ve modeli; WhatsApp\'ta kendinize @asf yazarak öneri alma.'},
+    match: {title: 'Sorunu ya da çağrıyı yapıştırın', lead: 'Metinden konular çıkarılır, düzenlersiniz; konulara uyan akademisyenler, üniversiteler ve firmalar kanıtlarıyla yan yana gelir.'},
+    firmadd: {title: 'Listede olmayan firmayı ekleyin', lead: 'Ad ve il yazın; LinkedIn şirket sayfalarında firma aranır (ilanı olmasa da bulunur). Site linki verirseniz tanım siteden de okunur. Kaydedince firma hemen eşleştirmeye girer.'},
   };
-  let mode = 'academic', seq = 0;
-  // Bu 4 menüde üstte, atlas yerine açık renkli 3B sütun haritası durur; sonuç gelince sonuçların il dağılımını gösterir.
-  const MAP_MODES = new Set(['academic', 'firms', 'unis']);
-  const NAV_OF = {firmadd: 'firms'};  // Firma ekle sayfası Firmalar menüsünün altında
+  let mode = 'home', seq = 0;
+  const NAV_OF = {firmadd: 'firms'};
+  const SPLIT = new Set(['match', 'firmadd', 'settings']);  // these keep the left panel
   let firmGoal = '';  // Firmalar: 'academic' | 'university'
-  function setMode(m, opts = {}) {
+  const go = hash => { if (location.hash !== '#/' + hash) history.pushState(null, '', '#/' + hash); };
+  function frame(m, detail) {
     mode = m; seq++; firmGoal = '';
     $$('.modes button').forEach(b => b.classList.toggle('active', b.dataset.mode === (NAV_OF[m] || m)));
     moveInk();
-    const M = MODES[m];
-    $('#hero-eyebrow').textContent = M.eyebrow; $('#hero-title').innerHTML = M.title; $('#hero-lead').textContent = M.lead;
-    $('#hero-stats').innerHTML = `<div><strong>${S.firms.toLocaleString('tr')}</strong><span>firma</span></div><div><strong>${S.universities}</strong><span>üniversite</span></div><div><strong>${S.cities.length}</strong><span>il</span></div>`;
-    document.body.dataset.mode = m;
-    const atlas = $('#atlas'); if (atlas) atlas.hidden = true;  // Eşleştir ve 4 eşleştirme menüsünde atlas yok
-    const mm = $('#modemap'); if (mm) { mm.hidden = !MAP_MODES.has(m); if (!mm.hidden) modeMapDefault(); }
-    ({academic: academicSide, firms: firmSide, unis: uniSide, match: matchSide, firmadd: firmAddSide, settings: settingsSide})[m](opts);
+    const M = MODES[m], hero = $('.hero');
+    hero.hidden = detail || !M.title;
+    if (M.title) { $('#hero-title').textContent = M.title; $('#hero-lead').textContent = M.lead; }
+    document.body.dataset.mode = m; document.body.dataset.layout = !detail && SPLIT.has(m) ? 'split' : 'wide';
+    $('#side').innerHTML = ''; closeDrawer();
+    return seq;
   }
+  function setMode(m, opts = {}) {
+    frame(m, false);
+    if (!opts.quiet) go(m);
+    if (!opts.stay) window.scrollTo(0, 0);
+    ({match: matchSide, firmadd: firmAddSide, settings: settingsSide}[m] || ASM.screens[m])(opts);
+  }
+  /** Page of one record; the browser's back button returns to the list. */
+  function detail(m, hash) { const t = frame(m, true); go(hash); window.scrollTo(0, 0); return t; }
+  function route() {
+    const [kind, id] = location.hash.replace(/^#\/?/, '').split('/');
+    if (kind === 'firm' && id) return openFirm(id);
+    if (kind === 'uni' && id) return ASM.openUni(id);
+    if (kind === 'person' && id) return ASM.openPerson(id);
+    setMode(MODES[kind] ? kind : 'home', {quiet: true, stay: true});
+  }
+  window.addEventListener('popstate', route);
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-go],[data-bridge]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    if (b.dataset.bridge) { const h = HELD.get(b.dataset.bridge); if (h) ASM.bridge(h.a, h.b); return; }
+    const i = b.dataset.go.indexOf(':'), kind = b.dataset.go.slice(0, i), id = b.dataset.go.slice(i + 1);
+    if (kind === 'firm') openFirm(id); else if (kind === 'uni') ASM.openUni(id); else if (kind === 'person') ASM.openPerson(id);
+    else if (kind === 'author') { const p = HELD.get(id); if (p) ASM.author(p); }
+    else if (kind === 'mode') setMode(id);
+  }, true);
   function moveInk() {
     const b = $('.modes button.active'), ink = $('.modes-ink');
     if (b) { ink.style.width = b.offsetWidth + 'px'; ink.style.transform = `translateX(${b.offsetLeft}px)`; }
   }
   window.addEventListener('resize', moveInk);
-  $$('.modes button').forEach(b => b.onclick = () => b.dataset.mode !== mode && setMode(b.dataset.mode));
+  $$('.modes button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  $('.brand').onclick = e => { e.preventDefault(); setMode('home'); };
   const content = html => { $('#content').innerHTML = html; $('#content').classList.remove('enter'); void $('#content').offsetWidth; $('#content').classList.add('enter'); };
 
-  /* ============================================================ AKADEMİSYEN → FİRMA */
-  let acTimer = null, acCurrent = null;
-  function academicSide() {
-    $('#side').innerHTML = `<div class="side-head"><span class="step">01</span><h2>Akademisyen ara</h2></div>
-      <form id="ac-form" class="search"><input id="ac-q" type="search" minlength="3" maxlength="120" placeholder="Ad soyad — ör. İsmail Avcıbaş" required><button class="primary" type="submit">YÖK'te ara</button></form>
-      <div id="ac-people" class="list"></div>
-      <div class="side-head"><span class="step">02</span><h2>Çıkarılan profiller</h2></div>
-      <div id="ac-saved" class="list">${skeleton(2)}</div>`;
-    content(empty('⌕', 'Bir akademisyen seçin', 'Profil YÖK, OpenAlex, Crossref, ORCID, Scholar, TR Dizin, OpenAIRE, Tez Merkezi ve EPO\'dan toplanır.'));
-    $('#ac-form').onsubmit = async e => {
-      e.preventDefault();
-      $('#ac-people').innerHTML = skeleton(3);
-      try {
-        const d = await api('/api/academics/search?q=' + encodeURIComponent($('#ac-q').value.trim()));
-        $('#ac-people').innerHTML = d.items.length ? d.items.slice(0, 30).map(p => `<button type="button" class="row">${logo('person', p, 'sm')}<span><strong>${esc(p.name)}</strong><small>${esc([p.title, p.university].filter(Boolean).join(' · '))}</small><small class="muted">${esc(p.department || p.faculty || '')}</small></span></button>`).join('') : '<p class="muted pad">Kimse bulunamadı.</p>';
-        $$('#ac-people .row').forEach((b, i) => b.onclick = () => startProfile(d.items[i]));
-        if (!d.items.length) toast('info', 'Sonuç yok', 'YÖK\'te bu adla akademisyen bulunamadı.');
-      } catch (err) { $('#ac-people').innerHTML = ''; toast('error', 'YÖK araması', err.message); }
-    };
-    loadSaved();
-  }
-  async function loadSaved() {
-    try {
-      const d = await api('/api/academics');
-      if (!$('#ac-saved')) return;
-      $('#ac-saved').innerHTML = d.items.length ? d.items.map(p => `<button type="button" class="row">${logo('person', p, 'sm')}<span><strong>${esc(p.name)}</strong><small>${esc(p.institution || '')}</small><small class="muted">${p.papers ?? 0} yayın${p.patents ? ` · <span class="pat-link" role="button" tabindex="0">${p.patents} patent ›</span>` : ''}</small></span></button>`).join('') : '<p class="muted pad">Henüz profil yok.</p>';
-      $$('#ac-saved .row').forEach((b, i) => b.onclick = async e => {
-        if (!e.target.closest('.pat-link')) return openProfile(d.items[i].id);
-        e.stopPropagation();
-        try { showPatents(d.items[i].name, await api(`/api/academics/${d.items[i].id}/patents`)); } catch (err) { toast('error', 'Patentler', err.message); }
-      });
-    } catch { /* boş kalır */ }
-  }
-  async function startProfile(p) {
-    try {
-      const j = await api('/api/academics/jobs', {name: p.name, yok_url: p.url, university: p.university || '', department: p.department || p.faculty || '', email: p.email || ''});
-      toast('info', 'Profil çıkarılıyor', `${p.name} için kaynaklar taranıyor.`);
-      openProfile(j.id);
-    } catch (err) { toast('error', 'Başlatılamadı', err.message); }
-  }
-  async function openProfile(id, first = true) {
-    acCurrent = id; clearTimeout(acTimer);
-    let d;
-    try { d = await api('/api/academics/jobs/' + id); } catch (err) { toast('error', 'Profil', err.message); return; }
-    if (acCurrent !== id || (mode !== 'academic' && mode !== 'unis')) return;
-    if (!d.done) {
-      const last = d.events.at(-1);
-      if (first || !$('#ac-progress')) content(`<div class="progress" id="ac-progress"><div class="progress-head"><span class="spinner"></span><strong id="ac-msg"></strong></div><div class="bar"><i></i></div><ol id="ac-log" class="steps"></ol></div>`);
-      $('#ac-msg').textContent = last ? last.message : 'Profil çıkarılıyor…';
-      $('#ac-log').innerHTML = d.events.slice(-10).map(e => `<li class="${esc(e.status)}"><span>${esc(e.t)} sn</span>${esc(e.message)}</li>`).join('');
-      acTimer = setTimeout(() => openProfile(id, false), 1400); return;
-    }
-    if (d.error || !d.result) { toast('error', 'Profil çıkarılamadı', d.error || ''); content(empty('!', 'Profil çıkarılamadı', esc(d.error))); return; }
-    if (!first) toast('success', 'Profil hazır', `${d.result.profile?.name || ''}: ${d.result.unique_count} yayın, ${(d.result.patents?.items || []).length} patent.`);
-    renderProfile(d.result); loadSaved();
-  }
-  function renderProfile(r) {
-    const p = r.profile || {}, pubs = r.publications || [], pats = r.patents || {items: []};
-    const subject = {kind: 'academic', id: r.id, name: p.name};
-    content(`<div class="entity" id="subject">${logo('person', p, 'xl')}<div class="entity-main"><p class="eyebrow">${esc(p.title || 'Akademisyen')}</p><h2>${esc(p.name)}</h2>
-        <p class="muted">${esc([p.institution, p.department].filter(Boolean).join(' · '))}</p>
-        <div class="chips">${chips(p.interests)}</div>
-        <div class="entity-links">${link(p.links?.yok, 'YÖK')}${p.orcid ? link('https://orcid.org/' + p.orcid, 'ORCID') : ''}${link(p.source_url, 'Kurum sayfası')}</div></div>
-        <div class="kpis"><div><strong>${r.unique_count ?? pubs.length}</strong><span>yayın</span></div><button type="button" id="pat-btn" class="kpi-btn"><strong>${(pats.items || []).length}</strong><span>patent ›</span></button><div><strong>${(r.industry || []).length}</strong><span>firma bağı</span></div></div></div>
-      <details class="pubs"><summary>Son yayınlar <span class="muted">(${pubs.length})</span></summary><ul>${pubs.slice(0, 25).map(x => `<li><span class="pat-year">${esc(x.year || '')}</span>${esc(x.title)} <span class="muted">${esc(x.venue || '')}</span></li>`).join('')}</ul></details>
-      <div class="filters"><div class="filters-title"><span class="step">03</span><h3>Firma önerisi</h3></div>${pickerHTML('ac-city', 'İl', 'İl ekle…')}${pickerHTML('ac-firms', 'Sizin önerdiğiniz firmalar — sonuçlara eklenir', 'Firma adı yaz, ekle…')}<label class="grow kw"><span>Arama anahtarları — boş bırakılırsa profilin yayın ve patent terimleri kullanılır</span><input id="ac-kw" type="search" maxlength="300" placeholder="ör. adli bilişim, hukuk, siber güvenlik"></label>${sourceChips('ac-src')}<div class="basis-row">${basisChips('ac-basis', 'Akademisyenin hangi çalışmalarına göre', ACAD_BASIS)}${basisChips('ac-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS)}</div><button type="button" class="primary" id="ac-go">Firma öner</button></div>
-      <div id="ac-results"></div>`);
-    $('#pat-btn').onclick = () => showPatents(p.name, pats);
-    picker('ac-city', SRC.city); picker('ac-firms', SRC.firm('ac-city'));
-    $('#ac-kw').onkeydown = e => { if (e.key === 'Enter') $('#ac-go').click(); };
-    $('#ac-go').onclick = () => suggestFirms(`/api/academics/${r.id}/suggest?sources=${pickedSources('ac-src')}&city=${pickIds('ac-city')}&firms=${pickIds('ac-firms')}&q=${encodeURIComponent($('#ac-kw').value.trim())}${basisQS('ac-basis', 'ac-fields')}`, subject, '#ac-results');
-  }
-
   /* ------------------------------------------------------------ firma kartları (gruplu) */
-  async function suggestFirms(url, subject, target, mapOn = false) {
-    const box = $(target); const my = seq;
-    box.innerHTML = skeleton(5);
+  async function suggestFirms(url, subject, target, terms = []) {
+    const box = $(target), my = seq, quiet = calmMotion(); let gx = null;
+    if (quiet) box.innerHTML = skeleton(5);
+    else { box.innerHTML = '<div class="gx"></div>'; gx = gxStart(box.firstChild, terms.slice(0, 8), subject.kind === 'university' ? 'ÜNİVERSİTE' : 'AKADEMİSYEN'); box.scrollIntoView({behavior: 'smooth', block: 'center'}); }
     try {
-      const d = await api(url);
-      if (my !== seq) return;
-      if (!d.total) { box.innerHTML = empty('∅', 'Uygun firma bulunamadı', esc(d.note || 'İl, kaynak ya da öneri temeli süzgecini genişletin.')); toast('warn', 'Sonuç yok', 'Bu süzgeçlerle eşleşen firma çıkmadı.'); return; }
-      box.innerHTML = `<div class="result-meta"><span><b>${d.total.toLocaleString('tr')}</b> firma eşleşti · havuz ${d.pool?.toLocaleString('tr') || ''}</span><span class="terms">${url.includes('&q=') && !url.endsWith('&q=') ? 'Arama anahtarları' : 'Profil terimleri'}: ${chips((d.terms || []).slice(0, 10), 'ghost')}</span></div>${filterBox('Önerilen firmalarda ada göre ara…')}` +
+      const [d] = await Promise.all([api(url), sleep(quiet ? 0 : 2200)]);
+      if (my !== seq) { gx?.stop(); return; }
+      if (gx) {
+        const spots = tally((d.groups || []).flatMap(g => g.items)).cities.filter(c => TR_XY[c.city]).slice(0, 8).map(c => ({...c, lat: TR_XY[c.city][0], lon: TR_XY[c.city][1]}));
+        if (spots.length) await gx.lock(spots, `<b>${d.total}</b> FİRMA`, []);
+        gx.stop(); if (my !== seq) return;
+      }
+      if (!d.total) { box.innerHTML = empty('∅', 'Uygun firma bulunamadı', esc(d.note || 'İl, kaynak ya da öneri temeli süzgecini genişletin; ya da konu kutusuna aradığınız alanı yazın.')); toast('warn', 'Sonuç yok', 'Bu süzgeçlerle eşleşen firma çıkmadı.'); return; }
+      box.innerHTML = `<div class="result-meta"><span><b>${d.total.toLocaleString('tr')}</b> firma eşleşti · havuz ${d.pool?.toLocaleString('tr') || ''}</span><span class="terms">${url.includes('&q=') && !url.endsWith('&q=') ? 'Arama anahtarları' : 'Profil terimleri'}: ${chips((d.terms || []).slice(0, 10), 'ghost')}</span></div>${d.note ? `<p class="near-note">${esc(d.note)}</p>` : ''}${filterBox('Önerilen firmalarda ada göre ara…')}` +
         d.groups.map(g => `<section class="tier tier-${g.tier}"><header><span class="tier-icon">${TIER_ICON[g.tier]}</span><h3>${esc(g.label)}</h3><span class="count">${g.total}</span></header>
           <div class="cards">${g.items.map((f, i) => firmCard(f, `data-g="${g.tier}" data-i="${i}"${cityAttr(f.cities)}`)).join('')}</div></section>`).join('');
       attachFilter(box);
-      resultMap(box, d.groups.flatMap(g => g.items), {title: 'Önerilen firmaların haritası', unit: 'firma', firms: true});
       bindCards(box, el => { const f = d.groups.find(g => g.tier == el.dataset.g).items[el.dataset.i]; return f; }, f => ({kind: 'firm', id: f.id, name: f.name}), subject, 'firm');
       toast('success', 'Öneriler hazır', `${d.total} firma, ${d.groups.length} grupta.`);
-    } catch (err) { box.innerHTML = ''; toast('error', 'Öneri alınamadı', err.message); }
+    } catch (err) { gx?.stop(); if (my === seq) box.innerHTML = empty('!', 'Öneri alınamadı', esc(err.message)); }
   }
   function firmCard(f, attrs) {
     return `<article class="card" ${attrs} style="--d:${Math.min(+(attrs.match(/data-i="(\d+)"/) || [0, 0])[1], 12) * 35}ms">
-      ${logo('firm', f, 'md')}
-      <div class="card-main"><h4>${esc(f.name)}</h4>
+      ${pic('firm', f, 'md', f.id && 'firm:' + f.id)}
+      <div class="card-main"><h4>${f.id ? `<button type="button" class="name-btn" data-go="firm:${f.id}">${esc(f.name)}</button>` : esc(f.name)}</h4>
         <p class="meta">${esc([...(f.cities || []).slice(0, 2), ...(f.parks || []).slice(0, 1)].join(' · '))}</p>
-        <div class="badges">${(f.sources || []).map(s => `<span class="badge">${esc(s)}</span>`).join('')}${f.coauthor ? '<span class="badge gold">Yayın ortağı</span>' : ''}</div>
-        ${f.summary ? `<p class="summary">${esc(f.summary.slice(0, 180))}${f.summary.length > 180 ? '…' : ''}</p>` : ''}
+        <div class="badges">${(f.sources || []).map(s => `<span class="badge">${esc(s)}</span>`).join('')}${f.coauthor ? '<span class="badge gold">Yayın ortağı</span>' : ''}${(f.past || []).length ? `<span class="badge teal" title="${esc(f.past.map(x => `${x.title} (${x.year})`).join(' · '))}">Birlikte AB projesi: ${esc(f.past[0].title)}</span>` : ''}${f.by_sector ? '<span class="badge">Yalnız sektörü yakın</span>' : ''}</div>
+        ${f.why || f.summary ? `<p class="summary">${esc((f.why || f.summary).slice(0, 220))}${(f.why || f.summary).length > 220 ? '…' : ''}</p>` : ''}
         ${(f.matched || []).length ? `<div class="chips">${chips(f.matched.slice(0, 6), 'hit')}</div>` : ''}
         ${(f.evidence || []).length ? `<p class="evidence">${esc(f.evidence[0])}</p>` : ''}
         ${(f.topics || []).length ? `<p class="evidence">Yayın konusu: ${esc(f.topics.join(' · '))}</p>` : ''}
@@ -293,47 +250,19 @@
     $$('.card', box).forEach(el => {
       const item = getItem(el);
       const s = el.querySelector('.score');
-      if (s) s.onclick = () => measure(subject, toSide(item), $('#subject .logo'), el.querySelector('.logo'), kind === 'person' ? {kind: 'person', name: item.name} : {kind, ...item});
+      if (s) s.onclick = () => ASM.bridge(subject, {...toSide(item), website: item.website, logo: item.logo, photo: item.photo});
       const pb = el.querySelector('.pats');
       if (pb) pb.onclick = () => showPatents(item.name, {items: item.patents || item.patent || []});
       bindUif(el, uifPair(subject, toSide(item)));
     });
   }
 
-  /* ============================================================ FİRMA ARAMA (2 ve 3. mod) */
-  function firmSide() {
-    $('#side').innerHTML = `<div class="side-head"><span class="step">01</span><h2>Firma bul</h2></div>
-      <form id="fm-form" class="search"><input id="fm-q" type="search" maxlength="120" placeholder="Firma adı — ör. Havelsan">${citySelect('fm-city')}<button class="primary" type="submit">Ara</button></form>
-      <button type="button" class="fx-add" id="fm-add"><b>＋</b><span><strong>Firma ekle</strong><small>Listede yoksa LinkedIn, site ve Vikipedi'den</small></span></button>
-      <div id="fm-firms" class="list"></div>`;
-    $('#fm-add').onclick = () => setMode('firmadd', {prefill: {name: $('#fm-q').value.trim(), city: $('#fm-city').value}});
-    content(empty('▦', 'Bir firma seçin', 'Seçtikten sonra firmaya akademisyen mi üniversite mi önerileceğini seçersiniz.'));
-    let ft;
-    $('#fm-q').oninput = () => { clearTimeout(ft); ft = setTimeout(() => { if ($('#fm-q').value.trim().length !== 1) $('#fm-form').requestSubmit(); }, 300); };
-    $('#fm-city').onchange = () => $('#fm-form').requestSubmit();
-    $('#fm-form').onsubmit = async e => {
-      e.preventDefault();
-      const q = $('#fm-q').value.trim(), city = $('#fm-city').value;
-      if (q.length === 1 && !city) { toast('warn', 'Arama', 'En az 2 harf yazın.'); return; }
-      $('#fm-firms').innerHTML = skeleton(4);
-      try {
-        const d = await api(`/api/firms/search?q=${encodeURIComponent(q)}&city=${encodeURIComponent(city)}`);
-        let lastTier = -1;
-        $('#fm-firms').innerHTML = d.items.length ? d.items.map((f, i) => {
-          const head = !q && f.tier !== lastTier ? `<p class="list-sep">${TIER_ICON[f.tier]} ${['Ar-Ge / Tasarım Merkezleri', 'TSKGV', 'Teknopark firmaları', 'Park yönetimleri', 'AB projesi yapmış kuruluşlar', 'Elle eklenen firmalar'][f.tier]}</p>` : '';
-          lastTier = f.tier;
-          return `${head}<button type="button" class="row" data-i="${i}">${logo('firm', f, 'sm')}<span><strong>${esc(f.name)}</strong><small>${esc(f.sources.join(' · '))}</small><small class="muted">${esc(f.cities.slice(0, 2).join(', '))}</small></span></button>`;
-        }).join('') : '<p class="muted pad">Firma bulunamadı.</p>';
-        $$('#fm-firms .row').forEach(b => b.onclick = () => { $$('#fm-firms .row').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); openFirm(d.items[b.dataset.i].id); });
-      } catch (err) { $('#fm-firms').innerHTML = ''; toast('error', 'Firma araması', err.message); }
-    };
-    $('#fm-form').requestSubmit();  // açılışta tüm firmalar öncelik sırasıyla listelenir
-  }
+  /* ============================================================ FİRMA SAYFASI */
   /** Sistemin firmayı hangi veriyle gördüğü: hangi alanlar var, hangi terimlerle aranıyor; veri zayıfsa uyarı. */
   const focusBox = f => {
     const have = FIRM_FIELDS.map(([k, l]) => [l, !!f.fields?.[k]]), rich = have.filter(([, ok]) => ok).length;
     const thin = f.thin ?? (!f.fields?.area && !f.fields?.about && !f.fields?.project);  // sunucu: alan yalnız adı/adresi tekrarlıyorsa da boş sayılır
-    return `<div class="focus-box ${thin ? 'thin' : ''}"><div class="focus-head"><b>Sistem bu firmayı nasıl görüyor?</b><span class="muted small">${rich}/${have.length} bilgi alanı dolu</span></div>
+    return `<div class="focus-box ${thin ? 'thin' : ''}"><div class="focus-head"><b>Eşleştirmede kullanılan bilgi</b><span class="muted small">${rich}/${have.length} bilgi alanı dolu</span></div>
       <div class="focus-fields">${have.map(([l, ok]) => `<span class="ff ${ok ? 'ok' : 'no'}">${ok ? '✓' : '—'} ${esc(l)}</span>`).join('')}</div>
       <p class="small">Eşleştirme terimleri: ${chips((f.query || '').split(',').map(t => t.trim()).filter(Boolean), 'ghost')}</p>
       ${f.collected ? `<p class="muted small">✓ Tanıtım metni sistem tarafından toplandı (${esc(trDate(f.collected))}; LinkedIn / site / Vikipedi / web). 60 gün sonra yenilenir.</p>` : ''}
@@ -341,15 +270,14 @@
   };
   const fieldNote = f => { const have = FIRM_FIELDS.filter(([k]) => f.fields?.[k]).map(([, l]) => l); return have.length ? `Bu firmada olan: ${have.join(', ')}` : 'Bu firmanın tanım metni yok; yalnız adı kullanılır.'; };
   async function openFirm(id) {
-    const my = ++seq;
-    firmGoal = ''; modeMapDefault();  // yeni firma: harita firma havuzuna döner
+    const my = detail('firms', 'firm/' + id);
     content(skeleton(3));
     let f;
-    try { f = await api('/api/firms/' + id); } catch (err) { toast('error', 'Firma', err.message); return; }
+    try { f = await api('/api/firms/' + id); } catch (err) { if (my === seq) content(empty('!', 'Firma açılamadı', esc(err.message))); return; }
     if (my !== seq) return;
     // Tanıtım metni yoksa sistem bilgiyi kendisi toplar (LinkedIn, site, Vikipedi, web); sonra firma yeniden okunur
     if (f.collect === 'due') {
-      content(`<div class="progress inline"><div class="progress-head"><span class="spinner"></span><strong>${esc(f.name)}: tanıtım metni yok; LinkedIn, resmî site, Vikipedi ve web aramasından bilgi toplanıyor…</strong></div><div class="bar"><i></i></div><p class="muted small">Toplanan metin eşleştirmeye katılır ve 60 gün saklanır.</p></div>`);
+      SCENES.dossier($('#content'), f.name, 'Tanıtım metni yok; LinkedIn, resmî site, Vikipedi ve web aramasından bilgi toplanıyor. 60 gün saklanır.');
       try {
         const r = await api(`/api/firms/${f.id}/collect`, {});
         if (my !== seq) return;
@@ -358,18 +286,19 @@
       } catch (err) { if (my !== seq) return; toast('warn', 'Firma bilgisi', err.message); }
     }
     const subject = {kind: 'firm', id: f.id, name: f.name};
-    content(`<div class="entity" id="subject">${logo('firm', f, 'xl')}<div class="entity-main"><p class="eyebrow">${esc(f.sources.join(' · '))}</p><h2>${esc(f.name)}</h2>
+    content(`<button type="button" class="back" data-go="mode:firms">Firmalara dön</button><div class="entity" id="subject">${logo('firm', f, 'xl')}<div class="entity-main"><p class="eyebrow">${esc(f.sources.join(' · '))}</p><h2>${esc(f.name)}</h2>
         <p class="muted">${esc([...f.cities, ...f.parks].join(' · '))}</p>
         <div class="chips">${chips(f.sectors)}</div>
         ${f.summary ? `<p class="summary">${esc(f.summary)}</p>` : ''}
         <div class="entity-links">${link(f.website, host(f.website) || 'Web sitesi')}${link(f.links?.directory, 'Teknopark kaydı')}<button type="button" class="link-btn" id="fp-btn">EPO patentleri ›</button><button type="button" class="link-btn" id="fx-btn" title="LinkedIn ilanları, resmî site ve Vikipedi'den tanım topla; düzeltip kaydedin">Bilgi topla ›</button><button type="button" class="link-btn" id="uif-btn" title="Üniversite İş Birliği Formu (UİF-01) firma bilgileriyle doldurulup indirilir; önerilen akademisyen ya da üniversite kartındaki düğme karşı tarafı da yazar">⤓ Formu doldur</button><button type="button" class="pdf-btn main" id="exec-btn" title="Üst yönetim için tek sayfa: kiminle çalışılmalı, hangi patentler, hangi üniversite, fırsatlar">⤓ Yönetici özeti</button></div></div></div>
-      ${focusBox(f)}
-      <div class="goal-pick" role="group" aria-label="Öneri türü"><div class="filters-title"><span class="step">02</span><h3>Bu firmaya akademisyen mi üniversite mi önermek istiyorsunuz?</h3></div>
-        <div class="goal-btns"><button type="button" class="goal" data-goal="academic" aria-pressed="false"><b>Akademisyen öner</b><span>Firmanın alanında yayını, ortak yayını ya da patenti olan akademisyenler</span></button>
-        <button type="button" class="goal" data-goal="university" aria-pressed="false"><b>Üniversite öner</b><span>Patentleri ve yayın hacmi firmanın alanına uyan üniversiteler</span></button></div></div>
+      <div class="goal-pick" role="group" aria-label="Öneri türü"><h3>Bu firmaya kimi bulalım?</h3>
+        <div class="goal-btns"><button type="button" class="goal" data-goal="academic" aria-pressed="false"><b>Hoca bul</b><span>Firmanın işine uygun akademisyenler: konuda yayını, firmayla ortak yayını ya da patenti olanlar</span></button>
+        <button type="button" class="goal" data-goal="university" aria-pressed="false"><b>Üniversite bul</b><span>Yayınları, patentleri ve geçmiş ortaklıkları firmanın alanına uyan üniversiteler</span></button></div></div>
       <div class="filters" id="f-filters" hidden></div>
-      <div id="f-results"></div><section class="opps" id="opps" aria-labelledby="opps-h"></section>`);
-    opportunities(f, my);
+      <div id="f-results"></div>
+      <section id="firm-more" class="firm-more"></section>
+      <details class="focus-fold"><summary>Sistem bu firmayı nasıl görüyor?</summary>${focusBox(f)}</details><section class="opps" id="opps" aria-labelledby="opps-h"></section>`);
+    opportunities(f, my); ASM.firmMore(f, my);
     $('#fp-btn').onclick = async () => {
       toast('info', 'EPO', 'Patentler alınıyor…', 2000);
       try { showPatents(f.name, await api(`/api/firms/${f.id}/patents`)); } catch (err) { toast('error', 'EPO', err.message); }
@@ -378,28 +307,28 @@
     $('#exec-btn').onclick = () => exportExec(f, LAST_ACAD[f.id] || null);
     $('#uif-btn').onclick = () => uifMake({firm_id: f.id});
     $('#fx-btn').onclick = () => setMode('firmadd', {prefill: {name: f.name, city: f.cities[0] || '', website: f.website || ''}, auto: true});
-    const FILTERS = {academic: () => `<div class="filters-title"><span class="step">03</span><h3>Akademisyen önerisi</h3></div>${pickerHTML('fa-city', 'İl — akademisyenin kurumu', 'İl ekle…')}${pickerHTML('fa-unis', 'Üniversite', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri — sistem firmayı bu odakla arar; değiştirebilirsiniz (İngilizce yayın terimleri; üniversite seçiliyse Türkçe bölüm kelimeleri de: taşıt, kalite, üretim, yazılım)</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fa-basis', 'Akademisyenlerin hangi çalışmalarına göre', [['patent', 'Patent'], ['article', 'Makale'], ['proceeding', 'Bildiri'], ['book', 'Kitap'], ['thesis', 'Tez'], ['coauthor', 'Firmayla ortak yayın']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Akademisyen öner</button>`,
-      university: () => `<div class="filters-title"><span class="step">03</span><h3>Üniversite önerisi</h3></div>${pickerHTML('fu-city', 'İl', 'İl ekle…')}${pickerHTML('fu-unis', 'Sizin önerdiğiniz üniversiteler — sonuçlara eklenir', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fu-basis', 'Üniversitelerin', [['patent', 'Patentleri'], ['publication', 'Yayın hacmi']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Üniversite öner</button>`};
+    const FILTERS = {academic: () => `<div class="filters-title"><h3>Hoca önerisi</h3></div>${pickerHTML('fa-city', 'İl — akademisyenin kurumu', 'İl ekle…')}${pickerHTML('fa-unis', 'Üniversite', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri — sistem firmayı bu odakla arar; değiştirebilirsiniz (İngilizce yayın terimleri; üniversite seçiliyse Türkçe bölüm kelimeleri de: taşıt, kalite, üretim, yazılım)</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fa-basis', 'Akademisyenlerin hangi çalışmalarına göre', [['patent', 'Patent'], ['article', 'Makale'], ['proceeding', 'Bildiri'], ['book', 'Kitap'], ['thesis', 'Tez'], ['coauthor', 'Firmayla ortak yayın']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Bu ayarlarla ara</button>`,
+      university: () => `<div class="filters-title"><h3>Üniversite önerisi</h3></div>${pickerHTML('fu-city', 'İl', 'İl ekle…')}${pickerHTML('fu-unis', 'Sizin önerdiğiniz üniversiteler — sonuçlara eklenir', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fu-basis', 'Üniversitelerin', [['patent', 'Patentleri'], ['publication', 'Yayın hacmi']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Bu ayarlarla ara</button>`};
     const pickGoal = g => {
       firmGoal = g;
       $$('.goal-pick .goal').forEach(b => { b.classList.toggle('on', b.dataset.goal === g); b.setAttribute('aria-pressed', String(b.dataset.goal === g)); });
       const box = $('#f-filters'); box.hidden = false; box.innerHTML = FILTERS[g]();
       $('#f-results').innerHTML = '';
       if (g === 'academic') { picker('fa-city', SRC.city); picker('fa-unis', SRC.uni('fa-city')); }
-      else { picker('fu-city', SRC.city, f.cities[0] ? [{id: f.cities[0], name: f.cities[0]}] : []); picker('fu-unis', SRC.uni('fu-city')); }
+      else { picker('fu-city', SRC.city); picker('fu-unis', SRC.uni('fu-city')); }
       $('#go').onclick = () => firmGoal === 'academic' ? firmAcademics(f, subject) : firmUniversities(f, subject);
       // Firma alanı seçimi değişince önerilen konu terimleri yeniden hesaplanır
       $$('#ff-fields input').forEach(i => i.onchange = async () => {
         try { const d = await api(`/api/firms/${f.id}?fields=${picked('ff-fields')}`); $('#fq').value = d.query; } catch { /* eski terimler kalır */ }
       });
-      modeMapDefault();
       play([box], [{transform: 'translateY(-8px)', opacity: 0}, {transform: 'none', opacity: 1}], {dur: 280, easing: BOUNCE});
+      $('#go').click();
     };
     $$('.goal-pick .goal').forEach(b => b.onclick = () => pickGoal(b.dataset.goal));
   }
   async function firmAcademics(f, subject) {
     const box = $('#f-results'), my = seq;
-    box.innerHTML = skeleton(5);
+    SCENES.people(box, `${f.name} için hoca aranıyor`, 'Konuda yayını, firmayla ortak yayını ve patenti olanlar okunuyor', $('#fq').value.split(',').map(t => t.trim()).filter(Boolean));
     try {
       const q = $('#fq').value, unis = pickIds('fa-unis'), wantDept = picks('fa-unis').length > 0;
       const d = await api(`/api/firms/${f.id}/academics?q=${encodeURIComponent(q)}&city=${pickIds('fa-city')}&unis=${unis}${basisQS('fa-basis', 'ff-fields')}&nodept=1`);
@@ -413,22 +342,20 @@
       const ctx = {q, city: picks('fa-city').map(x => x.name), unis: picks('fa-unis').map(x => x.name), saved: d.saved || [], people, dept: null};
       LAST_ACAD[f.id] = ctx;
       box.innerHTML = body || deptWait ? `<div class="result-meta"><span><b>${people.length + ctx.saved.length}</b> akademisyen önerisi</span><span class="opps-pdf"><button type="button" class="pdf-btn main" id="fa-exec" title="Üst yönetim için tek sayfa">⤓ Yönetici özeti</button><button type="button" class="pdf-btn" id="fa-pdf" title="Önerilen akademisyenler; yayınları, patentleri ve bölüm kadrosuyla">⤓ Ayrıntılı rapor</button></span></div>` + filterBox('Akademisyenlerde ada göre ara…') + deptWait + body
-        : empty('∅', 'Akademisyen bulunamadı', picks('fa-city').length ? 'Seçilen ilde eşleşen akademisyen yok; süzgeci genişletin.' : 'Konu terimlerini değiştirip tekrar deneyin.');
+        : empty('∅', 'Bu terimlerle akademisyen çıkmadı', picks('fa-city').length ? 'Seçilen ilde eşleşen akademisyen yok. İli kaldırıp yeniden arayın.' : 'Konu kutusuna firmanın işini daha genel sözcüklerle yazıp yeniden arayın.');
       attachFilter(box);
       const pdf = $('#fa-pdf', box); if (pdf) pdf.onclick = () => exportAcademics(f, ctx);
       const ex = $('#fa-exec', box); if (ex) ex.onclick = () => exportExec(f, ctx);
-      const everyone = [...(d.saved || []), ...people];
-      resultMap(box, everyone.map(p => ({cities: [p.city]})), {title: 'Önerilen akademisyenlerin haritası', unit: 'akademisyen'});
       $$('.card', box).forEach(el => {
         const saved = el.dataset.s !== undefined, p = saved ? d.saved[el.dataset.s] : people[el.dataset.p];
         const side = saved ? {kind: 'academic', id: p.id, name: p.name} : {kind: 'author', id: p.openalex || ('pat:' + p.name), name: p.name, institution: p.institution};
-        el.querySelector('.score').onclick = () => measure(subject, side, $('#subject .logo'), el.querySelector('.logo'), {kind: 'person', name: p.name});
+        el.querySelector('.score').onclick = () => ASM.bridge({...side, institution: p.institution, photo: p.photo}, f);
         const pb = el.querySelector('.pats'); if (pb) pb.onclick = () => showPatents(p.name, {items: p.patent});
         bindUif(el, saved ? {firm_id: f.id, job_id: p.id} : {firm_id: f.id, person: {name: p.name, university: p.institution || '', orcid: p.orcid || ''}});
       });
       toast('success', 'Öneriler hazır', `${people.length + (d.saved?.length || 0)} akademisyen${wantDept ? '; bölüm kadrosu okunuyor…' : '.'}`);
       if (wantDept) loadDept(f, q, unis, box, my, ctx);
-    } catch (err) { box.innerHTML = ''; toast('error', 'Öneri alınamadı', err.message); }
+    } catch (err) { if (my === seq) box.innerHTML = empty('!', 'Öneri alınamadı', esc(err.message)); }
   }
   /** Akademisyen önerileri → A4 rapor (yazdırma penceresinde "PDF olarak kaydet"); ekrandaki sonuçların hepsi, kanıtlarıyla. */
   async function exportAcademics(f, c) {
@@ -536,9 +463,9 @@
   function personCard(p, attrs, saved = false) {
     const reasons = saved ? `<span class="badge">Profil: ${p.papers ?? 0} yayın</span>` :
       `${p.coauthor?.length ? `<span class="badge gold">Ortak yayın ${p.coauthor.length}</span>` : ''}${p.topic?.length ? `<span class="badge">Konu yayını ${p.topic.length}</span>` : ''}${p.patent?.length ? `<span class="badge teal">Patent ${p.patent.length}</span>` : ''}`;
-    const works = saved ? '' : [...(p.coauthor || []), ...(p.topic || [])].slice(0, 2).map(w => `<li>${esc(w.title)} <span class="muted">${esc(w.year || '')}</span></li>`).join('');
-    return `<article class="card" ${attrs} style="--d:${Math.min(+(attrs.match(/data-i="(\d+)"/) || [0, 0])[1], 12) * 35}ms">${logo('person', p, 'md')}
-      <div class="card-main"><h4>${esc(p.name)}</h4><p class="meta">${esc([p.title, p.institution].filter(Boolean).join(' · '))}</p>
+    const works = saved ? (p.works || []).slice(0, 2).map(w => `<li>${esc(w.title)} <span class="muted">${esc(w.year || '')}</span></li>`).join('') : [...(p.coauthor || []), ...(p.topic || [])].slice(0, 2).map(w => `<li>${esc(w.title)} <span class="muted">${esc(w.year || '')}</span></li>`).join('');
+    return `<article class="card" ${attrs} style="--d:${Math.min(+(attrs.match(/data-i="(\d+)"/) || [0, 0])[1], 12) * 35}ms">${pic('person', p, 'md', goPerson(p))}
+      <div class="card-main"><h4><button type="button" class="name-btn" data-go="${goPerson(p)}">${esc(p.name)}</button></h4><p class="meta">${esc([p.title, p.institution].filter(Boolean).join(' · '))}</p>
       <div class="badges">${reasons}</div>${(p.matched || []).length ? `<div class="chips">${chips(p.matched.slice(0, 6), 'hit')}</div>` : ''}
       ${works ? `<ul class="works">${works}</ul>` : ''}
       ${p.patent?.length ? `<button type="button" class="link-btn pats">${p.patent.length} ilgili patent ›</button>` : ''}
@@ -547,7 +474,7 @@
   }
   async function firmUniversities(f, subject) {
     const box = $('#f-results'), my = seq, city = picks('fu-city').map(x => x.id).join(', '), unis = picks('fu-unis');
-    box.innerHTML = `<div class="progress inline"><div class="progress-head"><span class="spinner"></span><strong>${unis.length ? 'Seçilen üniversitelerin patentleri alınıyor…' : city ? `${esc(city)} üniversitelerinin patentleri EPO'dan alınıyor…` : 'Üniversiteler puanlanıyor…'}</strong></div><div class="bar"><i></i></div></div>`;
+    SCENES.unis(box, `${f.name} için üniversite aranıyor`, city ? `${city}: konu yayınları ve patentler okunuyor` : 'Konu yayınları, patentler ve geçmiş AB projeleri okunuyor');
     try {
       const d = await api(`/api/firms/${f.id}/universities?city=${pickIds('fu-city')}&unis=${pickIds('fu-unis')}&q=${encodeURIComponent($('#fq').value)}${basisQS('fu-basis', 'ff-fields')}`);
       if (my !== seq) return;
@@ -558,134 +485,19 @@
       box.innerHTML = `<div class="result-meta"><span><b>${d.total}</b> üniversite · patent ve yayın uyumuna göre${mine.length ? ` · ${mine.length} sizin önerdiğiniz` : ''}</span></div>${filterBox('Üniversitelerde ada göre ara…')}` +
         sec('tier-user', '✚', 'Sizin önerdikleriniz', mine, 0) + (mine.length ? sec('tier-1', '★', 'Sistemin önerdikleri', d.items, mine.length) : `<div class="cards">${d.items.map((u, i) => uniCard(u, `data-i="${i}"${cityAttr([u.city])}`)).join('')}</div>`);
       attachFilter(box);
-      resultMap(box, all.map(u => ({cities: [u.city]})), {title: 'Önerilen üniversitelerin haritası', unit: 'üniversite'});
       bindCards(box, el => all[el.dataset.i], u => ({kind: 'university', id: u.id, name: u.name}), subject, 'university');
       $$('.card .wks', box).forEach(b => { const u = all[b.closest('.card').dataset.i]; b.onclick = () => openDrawer(u.name, `${u.works.length} eşleşen yayın · OpenAlex · son 8 yıl`, `<ul class="works">${u.works.map(w => `<li>${link(w.url, w.title)} <span class="muted">${esc(w.year || '')}${w.authors?.length ? ' · ' + esc(w.authors.join(', ')) : ''}</span></li>`).join('')}</ul><p class="muted">Kaynak: OpenAlex · ${new Date().toLocaleDateString('tr')}</p>`); });
       toast('success', 'Öneriler hazır', `${d.items.length} üniversite${mine.length ? ` + ${mine.length} sizin` : ''}.`);
-    } catch (err) { box.innerHTML = ''; toast('error', 'Öneri alınamadı', err.message); }
+    } catch (err) { if (my === seq) box.innerHTML = empty('!', 'Öneri alınamadı', esc(err.message)); }
   }
   function uniCard(u, attrs) {
-    return `<article class="card" ${attrs} style="--d:${Math.min(+(attrs.match(/data-i="(\d+)"/) || [0, 0])[1], 12) * 35}ms">${logo('university', u, 'md')}
-      <div class="card-main"><h4>${esc(u.name)}</h4><p class="meta">${esc(u.city)} · ${esc(u.kind)}</p>
-      <div class="badges"><span class="badge teal">${u.patent_total ?? '?'} patent</span>${u.publications ? `<span class="badge">${u.publications} konu yayını</span>` : ''}</div>
+    return `<article class="card" ${attrs} style="--d:${Math.min(+(attrs.match(/data-i="(\d+)"/) || [0, 0])[1], 12) * 35}ms">${pic('university', u, 'md', 'uni:' + u.id)}
+      <div class="card-main"><h4><button type="button" class="name-btn" data-go="uni:${u.id}">${esc(u.name)}</button></h4><p class="meta">${esc(u.city)} · ${esc(u.kind)}</p>
+      <div class="badges"><span class="badge teal">${u.patent_total ?? '?'} patent</span>${u.publications ? `<span class="badge">${u.publications} konu yayını</span>` : ''}${(u.past || []).length ? `<span class="badge gold">Birlikte AB projesi: ${esc(u.past[0].title)}</span>` : ''}</div>
       ${(u.matched || []).length ? `<div class="chips">${chips(u.matched.slice(0, 6), 'hit')}</div>` : ''}
       ${(u.works || []).length ? `<p class="ev-h">Yayın</p><ul class="works">${u.works.slice(0, 2).map(w => `<li>${link(w.url, w.title)} <span class="muted">${esc(w.year || '')}${w.authors?.length ? ' · ' + esc(w.authors.join(', ')) : ''}</span></li>`).join('')}</ul>${u.works.length > 2 ? `<button type="button" class="link-btn wks">Eşleşen ${u.works.length} yayın ›</button>` : ''}` : ''}
       ${(u.patents || []).length ? `<p class="ev-h">Patent</p><ul class="works">${u.patents.slice(0, 2).map(p => `<li>${esc(p.title)} <span class="muted">${esc(p.year)}</span></li>`).join('')}</ul><button type="button" class="link-btn pats">Eşleşen ${u.patents.length} patent ›</button>` : ''}
       ${UIF_BTNS}</div>${scoreBtn(u.score, '')}</article>`;
-  }
-
-  /* ============================================================ ÜNİVERSİTE → FİRMA */
-  function uniSide() {
-    $('#side').innerHTML = `<div class="side-head"><span class="step">01</span><h2>Akademisyeni adıyla bul</h2></div>
-      <form id="ya-form" class="search"><input id="ya-q" type="search" minlength="3" maxlength="120" placeholder="Ad soyad — üniversitesini bilmeseniz de" required><button class="primary" type="submit">YÖK'te ara</button></form>
-      <div id="ya-people" class="list"></div>
-      <div class="side-head"><span class="step">02</span><h2>ya da üniversite seç</h2></div>
-      <form id="un-form" class="search"><input id="un-q" type="search" maxlength="120" placeholder="Ad — ör. Orta Doğu Teknik">${citySelect('un-city')}</form>
-      <div id="un-list" class="list">${skeleton(5)}</div>`;
-    content(empty('🏛', 'Bir üniversite seçin', 'Sonra firma önerisi alabilir ya da üniversitenin bir akademisyenini seçip ona firma önerebilirsiniz.'));
-    let t;
-    const load = async () => {
-      try {
-        const d = await api(`/api/universities?q=${encodeURIComponent($('#un-q').value)}&city=${encodeURIComponent($('#un-city').value)}`);
-        $('#un-list').innerHTML = d.items.length ? d.items.map((u, i) => `<button type="button" class="row" data-i="${i}">${logo('university', u, 'sm')}<span><strong>${esc(u.name)}</strong><small>${esc(u.city)} · ${esc(u.kind)}</small><small class="muted">${u.patents === null ? 'Patentler henüz alınmadı' : `${u.patents} patent`}</small></span></button>`).join('') : '<p class="muted pad">Üniversite bulunamadı.</p>';
-        $$('#un-list .row').forEach(b => b.onclick = () => { $$('#un-list .row').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); openUni(d.items[b.dataset.i]); });
-      } catch (err) { toast('error', 'Liste', err.message); }
-    };
-    $('#un-form').onsubmit = e => { e.preventDefault(); load(); };
-    $('#ya-form').onsubmit = async e => {
-      e.preventDefault();
-      $('#ya-people').innerHTML = skeleton(3);
-      try {
-        const d = await api('/api/academics/search?q=' + encodeURIComponent($('#ya-q').value.trim()));
-        $('#ya-people').innerHTML = d.items.length ? d.items.slice(0, 30).map((p, i) => `<button type="button" class="row" data-i="${i}">${logo('person', p, 'sm')}<span><strong>${esc(p.name)}</strong><small>${esc([p.title, p.university].filter(Boolean).join(' · '))}</small><small class="muted">${esc(p.department || p.faculty || '')}</small></span></button>`).join('') : '<p class="muted pad">YÖK\'te bu adla akademisyen bulunamadı.</p>';
-        $$('#ya-people .row').forEach(b => b.onclick = () => { $$('#ya-people .row').forEach(x => x.classList.toggle('sel', x === b)); startProfile(d.items[b.dataset.i]); });
-      } catch (err) { $('#ya-people').innerHTML = ''; toast('error', 'YÖK araması', err.message); }
-    };
-    $('#un-q').oninput = () => { clearTimeout(t); t = setTimeout(load, 250); };
-    $('#un-city').onchange = load;
-    load();
-  }
-  async function openUni(u0) {
-    const my = ++seq;
-    content(`<div class="progress inline"><div class="progress-head"><span class="spinner"></span><strong>${esc(u0.name)} patentleri EPO'dan okunuyor…</strong></div><div class="bar"><i></i></div></div>`);
-    let u;
-    try { u = await api('/api/universities/' + u0.id); } catch (err) { toast('error', 'EPO', err.message); content(empty('!', 'Patentler alınamadı', esc(err.message))); return; }
-    if (my !== seq) return;
-    const subject = {kind: 'university', id: u.id, name: u.name};
-    content(`<div class="entity" id="subject">${logo('university', u, 'xl')}<div class="entity-main"><p class="eyebrow">${esc(u.kind)} üniversite · ${esc(u.city)}</p><h2>${esc(u.name)}</h2>
-        <p class="muted">Patent konu profili (başlık, özet ve IPC sınıflarından):</p><div class="chips">${chips(u.terms.slice(0, 14), 'ghost')}</div>
-        <div class="entity-links">${link(u.website, host(u.website) || 'Web sitesi')}</div></div>
-        <div class="kpis"><button type="button" class="kpi-btn" id="up-btn"><strong>${u.patents.total}</strong><span>patent ›</span></button></div></div>
-      <div class="goal-pick" role="group" aria-label="Sonraki adım"><div class="filters-title"><span class="step">02</span><h3>Ne yapmak istiyorsunuz?</h3></div>
-        <div class="goal-btns"><button type="button" class="goal on" data-goal="firm" aria-pressed="true"><b>Firma öner</b><span>Üniversitenin patent ve yayın konularına uyan firmalar</span></button>
-        <button type="button" class="goal" data-goal="academic" aria-pressed="false"><b>Akademisyen seç</b><span>Bu üniversiteden bir akademisyen seçin; profili çıkarılır ve ona firma önerilir</span></button></div></div>
-      <div class="filters" id="uni-acad" hidden><div class="filters-title"><span class="step">03</span><h3>${esc(u.name)} akademisyeni</h3></div>
-        <form id="ua-form" class="search"><input id="ua-q" type="search" minlength="3" maxlength="120" placeholder="Ad soyad ile YÖK'te ara — ör. Kadir Aydın" required><button class="primary" type="submit">YÖK'te ara</button></form>
-        <p class="hint">ya da fakülteden seçin (YÖK Akademik kurum dizini):</p>
-        <div id="ua-facs" class="ua-facs"></div><div id="ua-deps" class="ua-facs"></div>
-        <input id="ua-filter" class="ua-filter" type="search" placeholder="Listede ada göre süz…" hidden>
-        <div id="ua-people" class="list ua-people"></div></div>
-      <div class="filters" id="uni-firm"><div class="filters-title"><span class="step">03</span><h3>Firma önerisi</h3></div>${pickerHTML('uf-city', 'İl', 'İl ekle…')}${pickerHTML('uf-firms', 'Sizin önerdiğiniz firmalar — sonuçlara eklenir', 'Firma adı yaz, ekle…')}<label class="grow kw"><span>Arama anahtarları — boş bırakılırsa patent ve yayın konuları kullanılır</span><input id="uf-kw" type="search" maxlength="300" placeholder="ör. adli bilişim, hukuk, siber güvenlik"></label>${sourceChips('uf-src')}<div class="basis-row">${fixedBasis('Üniversitenin', 'Patentleri ve yayın konuları')}${basisChips('uf-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS)}</div><button type="button" class="primary" id="uf-go">Firma öner</button></div>
-      <div id="uf-results"></div>`);
-    $('#up-btn').onclick = () => showPatents(u.name, u.patents);
-    picker('uf-city', SRC.city, u.city ? [{id: u.city, name: u.city}] : []); picker('uf-firms', SRC.firm('uf-city'));
-    if (!u.patents.total) toast('info', 'Patent yok', `${u.name}: öneriler yayın konularından (OpenAlex) çıkarılıyor.`, 4000);
-    const go = () => suggestFirms(`/api/universities/${u.id}/firms?sources=${pickedSources('uf-src')}&city=${pickIds('uf-city')}&firms=${pickIds('uf-firms')}&q=${encodeURIComponent($('#uf-kw').value.trim())}${basisQS('', 'uf-fields')}`, subject, '#uf-results', true);
-    $('#uf-go').onclick = go;
-    $('#uf-kw').onkeydown = e => { if (e.key === 'Enter') go(); };
-    uniAcademics(u);
-    go();
-  }
-  /** Üniversiteler → Akademisyen seç: YÖK'te ad araması (bu üniversiteyle süzülür) ya da fakülte → bölüm → kişi. */
-  function uniAcademics(u) {
-    let rows = [], facsLoaded = false, yokId = '';
-    const short = foldTr(u.name).replace(/\s*universitesi$/, '');
-    const draw = (list, note = '') => {
-      const q = foldTr($('#ua-filter').value);
-      const shown = list.filter(p => !q || foldTr(p.name).includes(q));
-      $('#ua-people').innerHTML = note + (shown.length ? shown.slice(0, 300).map((p, i) => `<button type="button" class="row" data-i="${list.indexOf(p)}">${logo('person', p, 'sm')}<span><strong>${esc(p.name)}</strong><small>${esc([p.title, p.university].filter(Boolean).join(' · '))}</small><small class="muted">${esc([p.faculty, p.department].filter(Boolean).join(' · '))}</small></span></button>`).join('') : '<p class="muted pad">Kimse yok.</p>');
-      $$('#ua-people .row').forEach(b => b.onclick = () => startProfile(list[b.dataset.i]));
-    };
-    $('#ua-filter').oninput = () => draw(rows);
-    const loadFacs = async () => {
-      if (facsLoaded) return; facsLoaded = true;
-      $('#ua-facs').innerHTML = '<p class="muted small">Fakülteler YÖK\'ten okunuyor…</p>';
-      try {
-        const d = await api('/api/yok/university?name=' + encodeURIComponent(u.name));
-        yokId = d.id;
-        $('#ua-facs').innerHTML = d.items.length ? d.items.map((x, i) => `<button type="button" class="chip-btn" data-i="${i}">${esc(x.name)}</button>`).join('') : '<p class="muted small">YÖK\'te fakülte listesi bulunamadı; ad ile arayın.</p>';
-        $$('#ua-facs .chip-btn').forEach(b => b.onclick = async () => {
-          $$('#ua-facs .chip-btn').forEach(x => x.classList.toggle('on', x === b));
-          $('#ua-deps').innerHTML = ''; $('#ua-people').innerHTML = skeleton(4);
-          try {
-            const f = await api(`/api/yok/faculty?uid=${encodeURIComponent(yokId)}&faculty=${encodeURIComponent(d.items[b.dataset.i].raw)}`);
-            const all = f.people || [];
-            $('#ua-deps').innerHTML = f.departments.length > 1 ? `<button type="button" class="chip-btn on" data-k="*">Tümü (${all.length})</button>` + f.departments.map((x, i) => `<button type="button" class="chip-btn" data-k="${i}">${esc(x.name)} (${x.count})</button>`).join('') : '';
-            $$('#ua-deps .chip-btn').forEach(c => c.onclick = () => {
-              $$('#ua-deps .chip-btn').forEach(x => x.classList.toggle('on', x === c));
-              rows = c.dataset.k === '*' ? all : all.filter(p => p.department === f.departments[c.dataset.k].key); draw(rows);
-            });
-            rows = all; $('#ua-filter').hidden = false; draw(rows);
-          } catch (err) { $('#ua-people').innerHTML = ''; toast('error', 'YÖK kadrosu', err.message); }
-        });
-      } catch (err) { facsLoaded = false; $('#ua-facs').innerHTML = ''; toast('error', 'YÖK fakülteleri', err.message); }
-    };
-    $$('.goal-pick .goal').forEach(b => b.onclick = () => {
-      $$('.goal-pick .goal').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
-      const acad = b.dataset.goal === 'academic';
-      $('#uni-acad').hidden = !acad; $('#uni-firm').hidden = acad; $('#uf-results').hidden = acad;
-      if (acad) { loadFacs(); $('#ua-q').focus(); }
-    });
-    $('#ua-form').onsubmit = async e => {
-      e.preventDefault();
-      $('#ua-people').innerHTML = skeleton(3);
-      try {
-        const d = await api('/api/academics/search?q=' + encodeURIComponent($('#ua-q').value.trim()));
-        const mine = d.items.filter(p => foldTr(p.university || '').includes(short));
-        rows = mine.length ? mine : d.items; $('#ua-filter').hidden = rows.length < 8;
-        draw(rows, mine.length || !d.items.length ? '' : `<p class="hint">△ Bu adla ${esc(u.name)} kadrosunda kimse çıkmadı; YÖK'teki tüm sonuçlar gösteriliyor.</p>`);
-      } catch (err) { $('#ua-people').innerHTML = ''; toast('error', 'YÖK araması', err.message); }
-    };
   }
 
   /* ============================================================ AYARLAR (Gemini · WhatsApp) */
@@ -853,7 +665,7 @@
         </div>
         <div class="full fx-actions"><button class="primary" type="submit">Kaydet</button><span class="muted small">data/ozel_firmalar.json dosyasına kaynak ve tarihle yazılır; firma hemen eşleştirmeye girer.</span></div>
       </form>`);
-    $$('[data-open]').forEach(b => b.onclick = () => { setMode('firms'); openFirm(b.dataset.open); });
+    $$('[data-open]').forEach(b => b.onclick = () => { openFirm(b.dataset.open); });
     const ta = $('#fx-save textarea');
     ta.oninput = () => { $('#fx-len').textContent = ta.value.length.toLocaleString('tr'); };
     $('#fx-save').onsubmit = async e => {
@@ -868,7 +680,7 @@
         toast('success', 'Firma kaydedildi', `${out.entry.name} eşleştirme havuzunda.`);
         content(empty('✓', `${out.entry.name} kaydedildi`, `Firma havuzu güncellendi: ${S.firms.toLocaleString('tr')} firma.`) +
           (out.firm ? `<p class="fx-done"><button type="button" class="primary" id="fx-open">Firmayı aç</button></p>` : ''));
-        if (out.firm) $('#fx-open').onclick = () => { setMode('firms'); openFirm(out.firm.id); };
+        if (out.firm) $('#fx-open').onclick = () => { openFirm(out.firm.id); };
       } catch (err) { btn.disabled = false; toast('error', 'Kaydedilemedi', err.message); }
     };
   }
@@ -1061,7 +873,7 @@
   const GX_TR = [[26, 40.7], [27.5, 42], [29, 41.2], [31.5, 41.3], [33.5, 42], [35.2, 42], [36.8, 41.3], [38.5, 40.9], [40.5, 41], [41.5, 41.5], [42.8, 41.5], [43.6, 41.1], [44.8, 39.7], [44.2, 39], [44.5, 37.8], [44.8, 37.2],
     [42.4, 37.2], [40.8, 37.1], [38.8, 36.7], [37, 36.7], [36.2, 35.9], [36, 36.6], [35, 36.6], [33.9, 36.2], [32.6, 36.1], [30.6, 36.6], [29.6, 36.2], [28.2, 36.7], [27.3, 37], [27.3, 38.4], [26.3, 38.5], [26.8, 39.4], [26.1, 39.5], [26, 40.7]];
   /** Tarama sahnesi: saydam dünya hızla döner; sonuç gelince Türkiye'ye kilitlenir ve eşleşen iller işaretlenir. */
-  function gxStart(stage, terms) {
+  function gxStart(stage, terms, origin = '') {
     stage.innerHTML = `<canvas></canvas><div class="gx-hud gx-tl"><b>EŞLEŞTİRME TARAMASI</b><span>OPENALEX · KAYITLI PROFİLLER · FİRMA HAVUZU</span></div>
       <div class="gx-hud gx-tr"><span data-gx-clock>00.0 sn</span></div><div class="gx-hud gx-bl"><span data-gx-term></span><span data-gx-state>YAYINLAR TARANIYOR</span></div>
       <div class="gx-hud gx-br" data-gx-sum></div><i class="gx-corner a"></i><i class="gx-corner b"></i><i class="gx-corner c"></i><i class="gx-corner d"></i>`;
@@ -1109,7 +921,7 @@
         ctx.globalAlpha = e; ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(O[0], O[1], 5, 0, 7); ctx.fill();
         ctx.strokeStyle = `rgba(251,191,36,${(1 - pulse) * .9})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(O[0], O[1], 5 + pulse * 16, 0, 7); ctx.stroke();
         ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(254,243,199,.95)';
-        ctx.fillText(MX.mode === 'call' ? 'ÇAĞRI' : 'SORUN', O[0], O[1] - 14);
+        ctx.fillText(origin || (MX.mode === 'call' ? 'ÇAĞRI' : 'SORUN'), O[0], O[1] - 14);
         points.forEach((pt, i) => {
           const qa = Math.max(0, Math.min(1, (now - lockAt - ARC0 - i * ARC_STEP) / ARC_DUR)); if (!qa) return;
           const P = proj(pt.lat, pt.lon, R, cx, cy), dist = Math.hypot(P[0] - O[0], P[1] - O[1]);
@@ -1151,18 +963,18 @@
       stop() { alive = false; },
     };
   }
-  const MX = {mode: 'problem', terms: [], text: '', call: null};
+  const MX = {mode: 'problem', terms: [], pairs: {}, text: '', call: null};
   function matchSide() {
-    $('#side').innerHTML = `<div class="side-head"><span class="step">01</span><h2>Metni yapıştır</h2></div>
+    $('#side').innerHTML = `<div class="side-head"><h2>Metin</h2></div>
       <div class="mx-mode"><button type="button" data-mx="problem">Sorun</button><button type="button" data-mx="call">Çağrı</button></div>
       <div id="mx-calls-box" hidden><p class="hint" style="margin:0 0 6px">Güncel çağrılar — birini seçin ya da kendi metninizi yapıştırın:</p><div class="mx-mode mx-src"><button type="button" data-src="" class="on">Tümü</button><button type="button" data-src="HAMLE">HAMLE</button><button type="button" data-src="TÜBİTAK">TÜBİTAK</button><button type="button" data-src="Horizon Europe">Horizon</button></div><div id="mx-calls" class="list mx-calls">${skeleton(2)}</div></div>
       <textarea id="mx-text" class="mx-text" maxlength="20000" rows="9"></textarea>
-      <div class="mx-row"><small class="muted" id="mx-count"></small><button type="button" class="primary" id="mx-extract">Terimleri çıkar</button></div>
-      <div class="side-head"><span class="step">02</span><h2>Terimler</h2></div>
+      <div class="mx-row"><small class="muted" id="mx-count"></small><button type="button" class="primary" id="mx-extract">Konuları çıkar</button></div>
+      <div class="side-head"><h2>Aranacak konular</h2></div>
       <div class="mx-terms" id="mx-terms"></div>
       <div id="mx-firm-filters" hidden><p class="hint">Firma tarafı için kaynak ve il:</p>${sourceChips('mx-sources')}<div class="search" style="margin-top:8px">${citySelect('mx-city')}</div></div>
       <button type="button" class="primary mx-go" id="mx-run">Eşleştir</button>`;
-    content(empty('◎', 'Metni yapıştırın', 'Firma sorununu ya da çağrı metnini soldaki kutuya yapıştırın, terimleri çıkarın ve eşleştirin.'));
+    content(empty('◎', 'Metni yapıştırın', 'Firma sorununu ya da çağrı metnini soldaki kutuya yapıştırın. Konuları çıkarıp düzenledikten sonra eşleştirin.'));
     const text = $('#mx-text'); text.value = MX.text;
     const drawMode = () => {
       $$('.mx-mode button').forEach(b => b.classList.toggle('on', b.dataset.mx === MX.mode));
@@ -1174,8 +986,9 @@
     const extract = async () => {
       if (text.value.trim().length < 20) { toast('warn', 'Metin kısa', 'En az 20 karakterlik bir metin yazın.'); return; }
       const btn = $('#mx-extract'); btn.disabled = true;
-      try { MX.terms = (await api('/api/match/terms', {text: text.value})).terms || []; drawTerms(); MX.terms.length ? toast('success', 'Terimler çıkarıldı', `${MX.terms.length} terim; silebilir ya da ekleyebilirsiniz.`) : toast('warn', 'Terim çıkmadı', 'Terimleri elle ekleyebilirsiniz.'); }
-      catch (err) { toast('error', 'Terimler', err.message); } finally { btn.disabled = false; }
+      btn.textContent = 'Metin okunuyor…';
+      try { const d = await api('/api/match/terms', {text: text.value}); MX.terms = d.terms || []; MX.pairs = Object.fromEntries((d.pairs || []).map(p => [p.tr, p.en])); drawTerms(); MX.terms.length ? toast('success', 'Konular çıkarıldı', `${MX.terms.length} konu${d.engine === 'gemini' ? ' (yapay zekâ ile)' : ' (kurallarla)'}; silebilir ya da ekleyebilirsiniz.`) : toast('warn', 'Terim çıkmadı', 'Terimleri elle ekleyebilirsiniz.'); }
+      catch (err) { toast('error', 'Konular', err.message); } finally { btn.disabled = false; btn.textContent = 'Konuları çıkar'; }
     };
     async function loadCalls() {
       const box = $('#mx-calls'); box.dataset.loaded = '1';
@@ -1195,7 +1008,7 @@
     }
     const drawCount = () => { $('#mx-count').textContent = `${text.value.length.toLocaleString('tr')} / 20.000`; };
     const drawTerms = () => {
-      $('#mx-terms').innerHTML = MX.terms.map((t, i) => `<span class="mx-term">${esc(t)}<button type="button" data-del="${i}" aria-label="${esc(t)} terimini sil">×</button></span>`).join('')
+      $('#mx-terms').innerHTML = MX.terms.map((t, i) => `<span class="mx-term"${MX.pairs[t] ? ` title="İngilizcesi: ${esc(MX.pairs[t])}"` : ''}>${esc(t)}<button type="button" data-del="${i}" aria-label="${esc(t)} terimini sil">×</button></span>`).join('')
         + (MX.terms.length < 10 ? '<input id="mx-add" maxlength="60" placeholder="+ terim ekle (Enter)" aria-label="Terim ekle">' : '');
       $$('#mx-terms [data-del]').forEach(b => b.onclick = () => { MX.terms.splice(+b.dataset.del, 1); drawTerms(); });
       const add = $('#mx-add');
@@ -1208,117 +1021,58 @@
     $('#mx-run').onclick = () => runMatch();
     drawMode(); drawCount(); drawTerms();
   }
-  /** İki sütun arasında kollar: aynı terimde buluşan akademisyen ve firma kartlarını eğriyle bağlar; kartın üzerine gelince yalnız onun bağları kalır. */
-  function linkColumns(cols, peopleList, firmList) {
-    if (!cols) return;
-    const low = a => (a || []).map(x => String(x).toLocaleLowerCase('tr'));
-    const same = (a, b) => a === b || (a.length > 4 && b.length > 4 && (a.startsWith(b.slice(0, 5)) || b.startsWith(a.slice(0, 5))));
-    const links = [];
-    firmList.forEach((f, fi) => { const ft = low(f.matched); peopleList.forEach((p, pi) => { const shared = low(p.matched).filter(t => ft.some(x => same(x, t))); if (shared.length) links.push({fi, pi, shared}); }); });
-    if (!links.length) return;
-    links.sort((a, b) => b.shared.length - a.shared.length || a.fi + a.pi - b.fi - b.pi);
-    const usedF = new Set(), usedP = new Set(), main = [];
-    for (const l of links) { if (usedF.has(l.fi) || usedP.has(l.pi)) continue; usedF.add(l.fi); usedP.add(l.pi); main.push(l); if (main.length >= 8) break; }
-    cols.insertAdjacentHTML('afterbegin', '<svg class="mx-arms" aria-hidden="true"></svg>');
-    const svg = $('.mx-arms', cols);
-    const cardP = i => $(`[data-mxp="${i}"]`, cols), cardF = i => $(`[data-mxf="${i}"]`, cols);
-    const draw = (list, strong) => {
-      const box = cols.getBoundingClientRect();
-      svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`); svg.style.height = box.height + 'px';
-      svg.innerHTML = list.map((l, n) => {
-        const a = cardP(l.pi), b = cardF(l.fi); if (!a || !b || a.hidden || b.hidden) return '';
-        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-        if (rb.left < ra.right) return '';  // dar ekranda sütunlar alt alta: kol çizilmez
-        const x1 = ra.right - box.left, y1 = ra.top + Math.min(ra.height / 2, 60) - box.top, x2 = rb.left - box.left, y2 = rb.top + Math.min(rb.height / 2, 60) - box.top, mx = (x1 + x2) / 2;
-        return `<path class="${strong ? 'on' : ''}" style="--n:${n}" d="M${x1} ${y1} C${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}"/><circle cx="${x1}" cy="${y1}" r="4"/><circle cx="${x2}" cy="${y2}" r="4"/>`
-          + (strong || Math.abs(y2 - y1) < 400 ? `<text x="${mx}" y="${(y1 + y2) / 2 - 6}" text-anchor="middle">${esc(l.shared.slice(0, 2).join(' · '))}</text>` : '');
-      }).join('');
-    };
-    const mark = set => $$('.card', cols).forEach(c => c.classList.toggle('mx-dim', !!set && !set.has(c)));
-    const idle = () => { mark(null); draw(main, false); main.forEach(l => { cardP(l.pi)?.classList.add('mx-linked'); cardF(l.fi)?.classList.add('mx-linked'); }); };
-    $$('.card', cols).forEach(c => {
-      c.onmouseenter = () => {
-        const mine = links.filter(l => c.dataset.mxp !== undefined ? l.pi == c.dataset.mxp : l.fi == c.dataset.mxf).slice(0, 6);
-        if (!mine.length) return;
-        mark(new Set([c, ...mine.map(l => c.dataset.mxp !== undefined ? cardF(l.fi) : cardP(l.pi))])); draw(mine, true);
-      };
-      c.onmouseleave = idle;
-    });
-    const ro = new ResizeObserver(() => { if (!cols.isConnected) { ro.disconnect(); return; } idle(); }); ro.observe(cols);
-    idle();
-  }
-  /** Sonuçtan dört yönlü ilişkiler: ortak terimi olan akademisyen, üniversite ve firmalar. */
+  /** Links only through a topic that both sides really carry. Nobody is tied to somebody without one. */
   function mxRelations(d) {
-    const low = a => (a || []).map(x => String(x).toLocaleLowerCase('tr'));
-    const same = (a, b) => a === b || (a.length > 4 && b.length > 4 && (a.startsWith(b.slice(0, 5)) || b.startsWith(a.slice(0, 5))));
-    const shared = (a, b) => { const lb = low(b); return low(a).filter(t => lb.some(x => same(x, t))); };
-    const people = [...(d.saved || []).map(p => ({...p, saved: true})), ...(d.people || [])];
-    const firms = (d.firms?.groups || []).flatMap(g => g.items).slice(0, 120);
+    const people = [...(d.saved || []).map(p => ({...p, saved: true})), ...(d.people || [])], firms = (d.firms?.groups || []).flatMap(g => g.items).sort((a, b) => b.score - a.score);
     const map = new Map();
-    people.forEach(p => { const n = p.institution || ''; if (!n) return; const u = map.get(n) || {name: n, people: [], matched: [], keys: []}; u.people.push(p); low(p.matched).forEach(t => u.matched.includes(t) || u.matched.push(t)); low(p.keys || p.matched).forEach(t => u.keys.includes(t) || u.keys.push(t)); map.set(n, u); });
+    people.forEach(p => {
+      const name = p.uni?.name || p.institution; if (!name) return;
+      const u = map.get(name) || {...(p.uni || {}), name, people: [], keys: []};
+      u.people.push(p); (p.keys || []).forEach(t => u.keys.includes(t) || u.keys.push(t)); map.set(name, u);
+    });
     const unis = [...map.values()].sort((a, b) => b.keys.length - a.keys.length || b.people.length - a.people.length);
-    // Ortak terimi olanlar önce. Ortak terim yoksa aynı ildekiler, o da yoksa sırayla dağıtılmış farklı kayıtlar (herkese aynı üçlü gösterilmez).
-    const fold = t => String(t || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
-    const sameCity = (a, b) => { const [f, o] = a.cities ? [a, b] : [b, a]; const name = fold(o.institution || o.name); return (f.cities || []).some(c => fold(c).length > 3 && name.includes(fold(c))); };
-    // Uyum oranı: ortak terimlerin iki tarafın terimlerine oranı (yarı) + iki tarafın metindeki terimleri karşılama oranı (yarı).
-    const T = Math.max(1, new Set(low(d.terms).map(t => t)).size), keysOf = x => x.keys || x.matched || [];
-    const cov = x => Math.min(1, keysOf(x).length / T);
-    const rate = (a, b, sh, why) => Math.round(100 * (sh.length ? .5 * sh.length / Math.max(1, Math.min(keysOf(a).length, keysOf(b).length)) + .5 * (cov(a) + cov(b)) / 2 : (why === 'aynı il' ? .1 : 0) + .4 * (cov(a) + cov(b)) / 2));
-    const pair = (A, B) => A.map((a, n) => { const hit = B.map(b => { const sh = shared(keysOf(a), keysOf(b)); return {b, sh, pct: rate(a, b, sh)}; }).filter(x => x.sh.length).sort((x, y) => y.pct - x.pct).slice(0, 5);
-      if (hit.length) return {a, direct: true, items: hit, best: hit[0].pct};
-      const local = B.filter(b => sameCity(a, b)).slice(0, 3).map(b => ({b, sh: [], why: 'aynı il', pct: rate(a, b, [], 'aynı il')}));
-      const rest = B.length ? [0, 1, 2].map(k => B[(n * 3 + k) % B.length]).filter((b, k, arr) => arr.indexOf(b) === k && !local.some(x => x.b === b)).map(b => ({b, sh: [], why: 'aynı metin', pct: rate(a, b, [], '')})) : [];
-      const items = [...local, ...rest].slice(0, 3).sort((x, y) => y.pct - x.pct);
-      return {a, direct: false, items, best: items[0]?.pct || 0}; }).filter(r => r.items.length).sort((x, y) => y.direct - x.direct || y.best - x.best).slice(0, 60);
-    return {people, firms, unis, fu: pair(firms, unis), uf: pair(unis, firms), af: pair(people, firms), fa: pair(firms, people)};
+    const pair = (A, B) => A.map(a => ({a, items: B.map(b => ({b, sh: (a.keys || []).filter(t => (b.keys || []).includes(t))})).filter(x => x.sh.length)
+      .sort((x, y) => y.sh.length - x.sh.length || (y.b.score || 0) - (x.b.score || 0)).slice(0, 4)})).filter(r => r.items.length)
+      .sort((x, y) => y.items[0].sh.length - x.items[0].sh.length || (y.a.score || 0) - (x.a.score || 0)).slice(0, 40);
+    return {people, firms, unis, af: pair(people, firms), uf: pair(unis, firms)};
   }
   async function runMatch() {
     if (!MX.terms.length) return;
-    const my = ++seq, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, btn = $('#mx-run');
-    btn.disabled = true;
-    let gx = null, ov = null;
-    content(skeleton(5));
-    if (!calm) { ov = document.createElement('div'); ov.className = 'gx full'; document.body.appendChild(ov); document.body.classList.add('noscroll'); gx = gxStart(ov, MX.terms); }
-    const closeStage = async () => { if (!ov) return; gx.stop(); await ov.animate([{opacity: 1}, {opacity: 0}], {duration: 500, fill: 'forwards'}).finished.catch(() => {}); ov.remove(); ov = null; document.body.classList.remove('noscroll'); };
+    const my = ++seq, still = calmMotion(), btn = $('#mx-run'); let gx = null, ov = null;
+    btn.disabled = true; content(skeleton(5));
+    if (!still) { ov = document.createElement('div'); ov.className = 'wv-full'; document.body.appendChild(ov); document.body.classList.add('noscroll'); gx = SCENES.weave(ov, MX.terms, {outline: GX_TR, dots: TR_DOTS}); }
+    const closeStage = async () => { if (!ov) return; const el = ov; ov = null; gx.stop(); await el.animate([{opacity: 1}, {opacity: 0}], {duration: 400, fill: 'forwards'}).finished.catch(() => {}); el.remove(); document.body.classList.remove('noscroll'); };
     try {
-      const [d] = await Promise.all([api('/api/match', {terms: MX.terms, mode: MX.mode, sources: pickedSources('mx-sources'), city: $('#mx-city').value, fields: ''}), sleep(calm ? 0 : 4200)]);
+      const [d] = await Promise.all([api('/api/match', {terms: MX.terms, pairs: Object.fromEntries(MX.terms.filter(t => MX.pairs[t]).map(t => [t, MX.pairs[t]])), mode: MX.mode, sources: pickedSources('mx-sources'), city: $('#mx-city').value, fields: ''}), sleep(still ? 0 : 3200)]);
       if (my !== seq) { await closeStage(); return; }
-      const R = mxRelations(d), firmTotal = d.firms?.total || 0;
+      const R = mxRelations(d), firmTotal = d.firms?.total || 0, label = Object.fromEntries((d.terms || []).map(t => [foldTr(t), t])), say = k => label[k] || k;
       if (gx) {
-        const top = R.fa[0], topU = R.uf[0];
-        const insights = [
-          `<small>TARANAN</small><b>${R.people.length}</b> akademisyen · <b>${R.unis.length}</b> üniversite · <b>${firmTotal}</b> firma`,
-          top ? `<small>EN GÜÇLÜ FİRMA–AKADEMİSYEN</small><b>${esc(top.a.name)}</b> ↔ <b>${esc(top.items[0].b.name)}</b><em>${esc(top.items[0].sh.slice(0, 3).join(' · '))}</em>` : '',
-          topU ? `<small>EN UYGUN ÜNİVERSİTE</small><b>${esc(topU.a.name)}</b> · ${topU.a.people.length} akademisyen, ${topU.items.length} firma ile ortak terim` : '',
-          d.points?.[0] ? `<small>YOĞUNLUK</small><b>${esc(d.points[0].city)}</b> · ${d.points.slice(0, 3).map(x => `${esc(x.city)} ${x.count}`).join(' · ')}` : '',
-        ].filter(Boolean);
-        await gx.lock(d.points, `<b>${R.people.length}</b> AKADEMİSYEN · <b>${R.unis.length}</b> ÜNİVERSİTE · <b>${firmTotal}</b> FİRMA`, insights);
+        const top = R.af[0], first = d.points?.[0];
+        await gx.lock(d.points, `${R.people.length} akademisyen, ${R.unis.length} üniversite, ${firmTotal} firma`, [
+          top ? `En çok ortak konu: <b>${esc(top.a.name)}</b> ve <b>${esc(top.items[0].b.name)}</b>, ${esc(top.items[0].sh.slice(0, 3).map(say).join(', '))}` : '',
+          first ? `En yoğun il <b>${esc(first.city)}</b>` : ''].filter(Boolean));
         await closeStage(); if (my !== seq) return;
       }
-      (d.notes || []).forEach(n => toast('warn', 'Not', n, 6000));
-      const subjectTitle = MX.call?.title || MX.text.trim().slice(0, 140) + (MX.text.trim().length > 140 ? '…' : '');
-      const ent = (x, kind, size) => kind === 'firm' ? [logo('firm', x, size), x.name, (x.cities || []).slice(0, 2).join(', ') || (x.sources || []).join(' · ')]
-        : kind === 'uni' ? [logo('university', x, size), x.name, `${x.people.length} akademisyen: ${x.people.slice(0, 2).map(p => p.name).join(', ')}${x.people.length > 2 ? '…' : ''}`]
-        : [logo('person', x, size), x.name, [x.title, x.institution].filter(Boolean).join(' · ')];
-      const row = (r, ka, kb, n) => { const [lg, name, meta] = ent(r.a, ka, 'md');
-        return `<article class="mx-rel" style="--d:${Math.min(n, 12) * 40}ms"><div class="mx-rel-main">${lg}<div><h4>${esc(name)}</h4><p class="meta">${esc(meta)}</p><div class="chips">${chips((r.a.keys || r.a.matched || []).slice(0, 5), 'hit')}</div>${ka === 'person' && r.a.topic?.[0] ? `<p class="evidence">${esc(r.a.topic[0].title)}</p>` : ''}</div></div>
-          <div class="mx-rel-arm ${r.direct ? '' : 'weak'}"><i></i><span title="En yüksek uyum">%${r.best}</span><i></i></div>
-          <div class="mx-rel-list">${r.items.map(x => { const [l2, n2, m2] = ent(x.b, kb, 'sm'); return `<div class="mx-rel-item">${l2}<span><strong>${esc(n2)}</strong><small class="muted">${esc(m2)}</small></span><b class="mx-pct ${x.sh.length ? '' : 'weak'}" title="Uyum oranı">%${x.pct}</b><span class="mx-rel-sh">${x.sh.length ? chips(x.sh.slice(0, 2), 'ghost') : `<span class="chip ${x.why === 'aynı il' ? 'hit' : 'ghost'}">${x.why || 'aynı metin'}</span>`}</span></div>`; }).join('')}</div></article>`; };
-      const TABS = [['fu', 'Firma → Üniversite', 'firm', 'uni'], ['uf', 'Üniversite → Firma', 'uni', 'firm'], ['af', 'Akademisyen → Firma', 'person', 'firm'], ['fa', 'Firma → Akademisyen', 'firm', 'person']];
-      content(`<div class="mx-subject"><span class="mx-subject-ic">${d.mode === 'call' ? '◎' : '?'}</span><div><p class="eyebrow">${d.mode === 'call' ? `ÇAĞRI${MX.call ? ' · ' + esc(MX.call.source) : ''}` : 'FİRMA SORUNU'}</p><h2>${esc(subjectTitle)}</h2>
-          <p class="muted">Bu ${d.mode === 'call' ? 'çağrıya' : 'soruna'} uygun <b>${R.people.length}</b> akademisyen, <b>${R.unis.length}</b> üniversite ve <b>${firmTotal}</b> firma bulundu. ${MX.call ? link(MX.call.url, 'Çağrı duyurusu') : ''}</p>
-          <div class="chips">${chips(d.terms, 'ghost')}</div></div></div>
-        <div class="mx-tabs" role="tablist">${TABS.map(([k, l], i) => `<button type="button" role="tab" data-tab="${k}" class="${i ? '' : 'on'}">${l}<span>${R[k].length}</span></button>`).join('')}</div>
-        <div id="mx-tab-body"></div>`);
-      const show = k => {
-        const [, label, ka, kb] = TABS.find(t => t[0] === k);
-        $$('.mx-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === k));
-        $('#mx-tab-body').innerHTML = R[k].length ? `<p class="hint" style="margin:0 0 12px">${label}: uyum oranına göre sıralı. Soldaki her kayıt için en uyumlu eşleşmeler sağda; ortak terim yoksa aynı metinle bulunan en uygun kayıtlar gösterilir.</p>${R[k].map((r, n) => row(r, ka, kb, n)).join('')}` : empty('∅', 'Eşleşme yok', 'Bu yönde ortak terimi olan kayıt bulunamadı; terimleri genelleştirin.');
-      };
+      const T = Math.max(1, (d.terms || []).length), title = MX.call?.title || MX.text.trim().slice(0, 140) + (MX.text.trim().length > 140 ? '…' : '');
+      const go = (x, kind) => kind === 'firm' ? `firm:${x.id}` : kind === 'uni' ? (x.id ? `uni:${x.id}` : '') : goPerson(x);
+      const meta = (x, kind) => kind === 'firm' ? (x.cities || []).slice(0, 2).join(', ') || (x.sources || []).join(', ') : kind === 'uni' ? `${x.people.length} akademisyen: ${x.people.slice(0, 2).map(p => p.name).join(', ')}` : [x.title, x.institution].filter(Boolean).join(', ');
+      const K = {firm: 'firm', uni: 'university', person: 'person'};
+      const side = (x, kind) => kind === 'uni' ? {kind: 'university', id: x.id, name: x.name, logo: x.logo} : x.saved || x.saved_id ? {kind: 'academic', id: x.saved_id || x.id, name: x.name, institution: x.institution, photo: x.photo} : {kind: 'author', id: x.openalex || 'pat:' + x.name, name: x.name, institution: x.institution};
+      const name = (x, kind) => go(x, kind) ? `<button type="button" class="name-btn" data-go="${go(x, kind)}">${esc(x.name)}</button>` : esc(x.name);
+      const row = (r, kind, n) => `<article class="span" style="--d:${Math.min(n, 12) * 40}ms"><div class="span-a">${pic(K[kind], r.a, 'md', go(r.a, kind))}<div><h4>${name(r.a, kind)}</h4><p class="meta">${esc(meta(r.a, kind))}</p>${r.a.topic?.[0] || r.a.works?.[0] ? `<p class="evidence">${esc((r.a.topic?.[0] || r.a.works[0]).title)}</p>` : ''}${r.a.note ? `<span class="badge gold">${esc(r.a.note)}</span>` : ''}</div></div>
+        <ul class="span-list">${r.items.map(x => { const ok = kind !== 'uni' || r.a.id; return `<li>${ok ? `<button type="button" class="deck" data-bridge="${hold({a: side(r.a, kind), b: x.b})}" title="Neden eşleşti?" aria-label="${esc(r.a.name)} ve ${esc(x.b.name)}: neden eşleşti?">` : '<span class="deck">'}<b>${x.sh.length}/${T}</b><i></i>${ok ? '</button>' : '</span>'}${pic('firm', x.b, 'sm', 'firm:' + x.b.id)}<div><strong>${name(x.b, 'firm')}</strong><small>${esc(meta(x.b, 'firm'))}</small><div class="chips">${chips(x.sh.slice(0, 3).map(say), 'hit')}</div></div></li>`; }).join('')}</ul></article>`;
+      const solo = (x, kind) => `<article class="card" style="--d:0ms">${pic(K[kind], x, 'md', go(x, kind))}<div class="card-main"><h4>${name(x, kind)}</h4><p class="meta">${esc(meta(x, kind))}</p>${kind === 'firm' && (x.why || x.summary) ? `<p class="summary">${esc((x.why || x.summary).slice(0, 200))}</p>` : ''}<div class="chips">${chips((x.keys || []).map(say), 'hit')}</div>${(x.topic || x.works || []).length ? `<ul class="works">${(x.topic || x.works).slice(0, 2).map(w => `<li>${link(w.url, w.title) || esc(w.title)} <span class="muted">${esc(w.year || '')}</span></li>`).join('')}</ul>` : ''}</div></article>`;
+      const TABS = [['af', 'Akademisyen ve firma', R.af, r => R.af.map((x, n) => row(x, 'person', n)).join('')], ['uf', 'Üniversite ve firma', R.uf, r => R.uf.map((x, n) => row(x, 'uni', n)).join('')],
+        ['p', 'Akademisyenler', R.people, r => `<div class="cards">${r.slice(0, 60).map(x => solo(x, 'person')).join('')}</div>`], ['u', 'Üniversiteler', R.unis, r => `<div class="cards">${r.slice(0, 60).map(x => solo(x, 'uni')).join('')}</div>`], ['f', 'Firmalar', R.firms, r => `<div class="cards">${r.slice(0, 80).map(x => solo(x, 'firm')).join('')}</div>`]];
+      const found = R.people.length + firmTotal;
+      content(`<div class="mx-subject"><div><h2>${esc(title)}</h2>
+          <p class="muted">${found ? `${R.people.length} akademisyen, ${R.unis.length} üniversite ve ${firmTotal} firma bulundu.` : 'Bu konularla kayıt bulunamadı.'} ${MX.call ? link(MX.call.url, 'Çağrı duyurusu') : ''}</p>
+          <div class="chips">${chips(d.terms, 'ghost')}</div>${(d.notes || []).map(n => `<p class="near-note">${esc(n)}</p>`).join('')}${R.people.length && !firmTotal ? '<p class="near-note">Bu konuda çalışan firma havuzda çıkmadı; konuya yakın akademisyenler ve üniversiteler aşağıda. Daha genel bir konu ekleyip yeniden deneyebilirsiniz.</p>' : ''}</div></div>
+        ${found ? `<div class="mx-tabs" role="tablist">${TABS.filter(t => t[2].length).map(([k, l, r]) => `<button type="button" role="tab" data-tab="${k}">${l}<span>${r.length}</span></button>`).join('')}</div><div id="mx-tab-body"></div>` : empty('∅', 'Konuları genelleştirin', 'Soldaki konulardan çok özel olanları silin ya da daha bilinen bir karşılığını ekleyin.')}`);
+      const show = k => { const t = TABS.find(x => x[0] === k); $$('.mx-tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === k); b.setAttribute('aria-selected', String(b.dataset.tab === k)); }); $('#mx-tab-body').innerHTML = (k === 'af' || k === 'uf' ? '<p class="hint">Yalnız ortak konusu olanlar bağlanır. Köprüdeki sayı, aranan konuların kaçının iki tarafta da geçtiğidir; köprüye basınca kanıtlar ve yorum açılır.</p>' : '') + t[3](t[2]); };
       $$('.mx-tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
-      show('fu');
-      toast('success', 'Eşleştirme hazır', `${R.people.length} akademisyen, ${R.unis.length} üniversite, ${firmTotal} firma.`);
-    } catch (err) { await closeStage(); if (my === seq) content(empty('!', 'Eşleştirilemedi', esc(err.message))); toast('error', 'Eşleştir', err.message); }
+      if (found) show(TABS.find(t => t[2].length)[0]);
+    } catch (err) { await closeStage(); if (my === seq) content(empty('!', 'Eşleştirilemedi', esc(err.message))); }
     finally { if ($('#mx-run')) $('#mx-run').disabled = !MX.terms.length; }
   }
 
@@ -2479,5 +2233,9 @@
   }
 
   /* ------------------------------------------------------------ başlangıç */
-  session().then(() => { setMode('firms'); atlasInit(); }).catch(() => toast('error', 'Sunucu', 'Oturum açılamadı; sayfayı yenileyin.'));
+  Object.assign(ASM, {$, $$, api, esc, safe, link, host, pct, sleep, toast, logo, pLogo, pic, goPerson, hold, chips, empty, skeleton, content, filterBox, attachFilter, setMode, detail, go, openFirm, openDrawer, closeDrawer,
+    showPatents, suggestFirms, firmCard, personCard, uniCard, measure, picker, pickerHTML, picks, pickIds, SRC, sourceChips, pickedSources, basisChips, basisQS, ACAD_BASIS, FIRM_FIELDS, play, foldTr, trDate, uifMake, calmMotion,
+    TR_XY, GX_TR, TR_DOTS, gxStart, tally, state: () => S, live: t => t === seq, now: () => seq, mode: () => mode});
+  const ready = new Promise(res => document.readyState === 'complete' ? res() : window.addEventListener('load', res, {once: true}));
+  Promise.all([session(), ready]).then(route).catch(() => toast('error', 'Sunucu', 'Oturum açılamadı; sayfayı yenileyin.'));
 })();

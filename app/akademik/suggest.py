@@ -8,6 +8,7 @@ olarak geçen firma ayrıca öne alınır. Her önerinin yanında eşleşen teri
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import math
 import re
@@ -85,8 +86,80 @@ GENERIC = {"sanay", "ticaret", "sistem", "system", "teknoloji", "technology", "m
            "based", "using", "new", "approach", "case", "effect", "model", "performance", "data"}
 
 
+# Turkish filler that survives stemming ("bulus", "ilgilidir", "saglayan", "uretilen", "kullanilarak"): matched by the
+# beginning of the word, because every inflected form of these verbs says nothing about the field.
+FILLER_RE = re.compile(r"^(?:bulus(?:u|un|lar|umuz|a|$)|ilgili|iliskin|sagla[ny]|saglar|saglamak|saglama$|kullanil|kullanan|kullanim|kullanic|"
+                       r"uretilen|uretilm|uretilir|gelistiril|gelistiren|yapil|yapan|edil|eden$|olustur|olusan|icer[ei]|"
+                       r"bulunan|bulundur|belirlen|elde$|sekil|sekild|ozellik|ozelli[gk]|amac|gerceklestir|hazirlan|konusu|"
+                       r"alaninda|olarak|birlikte|sahip|yonelik|uygun|mevcut|tarafindan|sayesinde|vasitasi|ait$|"
+                       r"wherein|compris|relat(?:es|ed|ing)$|obtain|provid|consist|characteri[sz]|preferab)")
+GENERIC |= {"veri", "ver", "bilgi", "calisma", "calis", "incelen", "incelem", "inceleme", "degerlendirme", "degerlendir",
+            "etki", "etkis", "karsilastir", "belirlenme", "kapsam", "ornek", "ornegi", "turkiye", "arac kullan", "result",
+            "yonetim", "yonet", "management", "results", "different", "using", "various", "properties", "property", "investig", "determin", "determination"}
+
+
+def plain(text) -> str:
+    """Source text without HTML: tags, entities ("&nbsp;") and repeated spaces go."""
+    text = str(text or "")
+    if "<" in text or "&" in text:
+        text = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", html.unescape(html.unescape(text)))
+        text = re.sub(r"</?[a-zA-Z!][^<>]{0,400}>", " ", text)
+    text = " ".join(text.replace("\u200b", "").split())
+    # labels a collector wrote before the firm's own words
+    return re.sub(r"(?:Ürün / çözüm açıklaması|Çalışma odağı|Tanıtım|Açıklama)\s*\([^)]{3,30}\):\s*", "", text)
+
+
 def _terms(text: str) -> list[str]:
-    return [t for t in expand_bilingual(content_tokens(text)) if len(t) > 2 and t not in STOP_EN]
+    return [t for t in expand_bilingual(content_tokens(text)) if len(t) > 2 and t not in STOP_EN and not FILLER_RE.match(t)]
+
+
+_SURFACE: dict[str, str] = {}
+
+
+@lru_cache(maxsize=65536)
+def _concept(term: str) -> str:
+    """One key for a word, its inflected forms and its translation ("dokum", "casting")."""
+    from .concepts import canon, label
+    from .match import GLOSSARY
+    c = canon(term)[0]
+    return fold(label(GLOSSARY.get(term) or GLOSSARY.get(c) or c))
+
+
+@lru_cache(maxsize=200000)
+def _stem(word: str) -> str:
+    return (content_tokens(word) or [""])[0]
+
+
+def readable(terms, limit: int = 8) -> list[str]:
+    """Stems as words a person can read, one word for a concept ("batarya" and "battery" are the same topic)."""
+    from .concepts import _tr_words, label
+    by_stem, by_en = _tr_words()
+    out, seen = [], set()
+    for t in terms:
+        c = _concept(t)
+        if c in seen:
+            continue
+        seen.add(c)
+        word = by_stem.get(t) or by_en.get(c) or by_en.get(t) or _SURFACE.get(t) or label(t)
+        if word and fold(word) not in {fold(x) for x in out}:
+            out.append(word)
+    return out[:limit]
+
+
+def snippet(firm: dict, terms, size: int = 190) -> str:
+    """The sentence of the firm's own text that carries most of the matched terms; empty when only its sector matched."""
+    want = {_concept(t) for t in terms}
+    best = (0, "")
+    for field in ("project", "about", "area"):
+        for text in (firm.get("field_texts") or {}).get(field) or []:
+            if text == PARK_ROLE:
+                continue
+            for part in re.split(r"(?<=[.!?;])\s+|\s[•|]\s", text)[:60]:
+                n = len(want & {_concept(t) for t in _terms(part)})
+                if n > best[0]:
+                    best = (n, part.strip())
+    text = best[1]
+    return text if len(text) <= size else text[:size].rsplit(" ", 1)[0] + "…"
 
 
 def _key(name: str) -> str:
@@ -99,6 +172,7 @@ def pool() -> tuple[list[dict], dict[str, float]]:
     firms: dict[str, dict] = {}
 
     def add(name: str, source: str, city: str = "", text: str = "", fields: dict | None = None, **extra):
+        name, text = plain(name), plain(text)
         if not name or len(fold(name)) < 2:
             return
         f = firms.setdefault(_key(name), {"name": name, "sources": [], "cities": [], "text": [], "links": {}, "parks": [],
@@ -110,7 +184,8 @@ def pool() -> tuple[list[dict], dict[str, float]]:
         if text:
             f["text"].append(text)
         for field, value in (fields or {}).items():
-            if value and value.strip():
+            value = plain(value)
+            if value:
                 f["field_texts"].setdefault(field, []).append(value)
         for k, v in extra.items():
             if k == "park" and v and v not in f["parks"]:
@@ -142,7 +217,13 @@ def pool() -> tuple[list[dict], dict[str, float]]:
     _add_manual(add)
     _add_collected(firms, add)
     out = []
+    surface: dict[str, Counter] = defaultdict(Counter)
     for key, f in firms.items():
+        for text in f["text"]:
+            for word in set(re.findall(r"[^\W\d_]{4,}", text)):
+                low = word.replace("I", "ı").replace("İ", "i").lower()
+                if stem := _stem(low):
+                    surface[stem][low] += 1
         f["id"] = hashlib.sha1(key.encode()).hexdigest()[:12]
         f["texts"] = list(f["text"])
         words = Counter(_terms(f["name"]))
@@ -150,10 +231,16 @@ def pool() -> tuple[list[dict], dict[str, float]]:
             words.update(_terms(t))
         f["terms"] = {t for t in words if t not in GENERIC}
         f["fields"] = {k: {t for v in vs for t in _terms(v) if t not in GENERIC} for k, vs in f["field_texts"].items()}
+        # words of the firm's own name and texts; the rest of "terms" only comes from the sector it is registered under
+        f["own"] = {t for t in _terms(f["name"]) if t not in GENERIC}.union(*(v for k, v in f["fields"].items() if k != "sector"))
         f["described"] = bool(f["text"])
         f["summary"] = next((t for t in f["text"] if t and not t.startswith(tuple(SECTOR_TERMS))), "")[:400]
         del f["text"]
         out.append(f)
+    _SURFACE.clear()
+    for stem, words in surface.items():  # the most common word of a stem; the shorter one when two are close
+        top = words.most_common(1)[0][1]
+        _SURFACE[stem] = min((w for w, n in words.items() if n * 2 >= top), key=len)
     df = Counter(t for f in out for t in f["terms"])
     idf = {t: math.log(len(out) / n) for t, n in df.items()}
     return out, idf
@@ -175,8 +262,9 @@ def _add_collected(firms: dict, add) -> None:
         f = firms.get(key)
         if not f or not c.get("text"):
             continue
-        f["text"].append(c["text"])
-        f["field_texts"].setdefault("about", []).append(c["text"])
+        text = plain(c["text"])
+        f["text"].append(text)
+        f["field_texts"].setdefault("about", []).append(text)
         for k in ("website", "linkedin", "logo"):
             if c.get(k) and k not in f["links"]:
                 f["links"][k] = c[k]
@@ -393,10 +481,16 @@ def find_firms(q: str, city: str = "", limit: int = 40, list_all: bool = False) 
 
 
 def score_terms(weights: Counter, terms: set[str]) -> tuple[float, list[str]]:
+    """Every concept counts once: a word and its translation, or two forms of one word, are not two matches. A firm with
+    a very long text is not ahead just because it has more words."""
     _, idf = pool()
     norm = math.sqrt(sum(w * w for w in weights.values())) or 1
     shared = sorted(((t, weights[t] * idf.get(t, 0)) for t in terms if t in weights), key=lambda x: -x[1])
-    return sum(s for _, s in shared) / norm, [t for t, _ in shared[:8]]
+    best: dict[str, float] = {}
+    for t, s in shared:
+        best.setdefault(_concept(t), s)
+    score = sum(best.values()) / norm
+    return score / max(1.0, len(terms) / 90) ** .3, [t for t, _ in shared[:12]]
 
 
 def score_profile(result: dict, firm: dict, basis: set[str] | None = None, fields: set[str] | None = None) -> tuple[float, list[str]]:
@@ -410,12 +504,15 @@ def split_list(raw: str) -> set[str]:
 
 
 def rank_firms(weights: Counter, sources: set[str] | None = None, city: str = "", coauthor: dict | None = None,
-               limit_per_tier: int = 60, fields: set[str] | None = None, only: set[str] | None = None) -> dict:
+               limit_per_tier: int = 60, fields: set[str] | None = None, only: set[str] | None = None,
+               past: dict | None = None, loose: bool = False) -> dict:
     """city: bir ya da virgülle birden çok il. only: kullanıcının kendi önerdiği firmalar — sistemin bulduklarına ek olarak
     ayrı grupta, puanı düşük olsa da, il/kaynak süzgecine takılmadan gösterilir."""
     firms, _ = pool()
-    coauthor = coauthor or {}
+    coauthor, past = coauthor or {}, past or {}
     cities = split_list(city)
+    # one shared word is an accident when the profile is rich; it is enough when the query itself is one or two topics
+    need = 1 if loose or len({_concept(t) for t in weights}) <= 3 else 2
     rows, mine = [], []
     for f in firms:
         picked = bool(only) and f["id"] in only
@@ -426,12 +523,20 @@ def rank_firms(weights: Counter, sources: set[str] | None = None, city: str = ""
                 continue
         terms = firm_terms(f, fields)
         score, top = score_terms(weights, terms) if terms else (0.0, [])
+        by_sector = bool(top) and not any(t in f["own"] for t in top)
+        if by_sector:  # its sector is near, but nothing it says about itself names the topic
+            score *= .5
         co = coauthor.get(_key(f["name"]))
         if co:
             score += 10
-        if score <= 0.15 and not co and not picked:
+        before = past.get(_key(f["name"])) or []
+        if before:
+            score += 4 + min(len(before), 4) / 2
+        weak = score <= (.02 if loose else .15) or len({_concept(t) for t in top}) < need
+        if weak and not co and not before and not picked:
             continue
-        row = firm_public(f) | {"score": round(score, 2), "matched": top, "coauthor": bool(co),
+        row = firm_public(f) | {"score": round(score, 2), "matched": readable(top), "stems": top, "coauthor": bool(co),
+                                "past": before[:4], "by_sector": by_sector,
                                 "evidence": [e.get("text") or e.get("pub") or "" for e in (co or {}).get("evidence", [])][:3]}
         (mine if picked else rows).append(row)
     listed = {_key(r["name"]) for r in rows + mine}
@@ -442,12 +547,52 @@ def rank_firms(weights: Counter, sources: set[str] | None = None, city: str = ""
                          "evidence": [ev.get("text") or ev.get("pub") or "" for ev in e.get("evidence", [])][:3]})
     rows.sort(key=lambda r: -r["score"])
     mine.sort(key=lambda r: -r["score"])
+    by_id = {f["id"]: f for f in firms}
+    for r in mine + rows[:150]:
+        r["why"] = snippet(by_id[r["id"]], r["stems"]) if r.get("stems") and r["id"] in by_id else ""
     groups = [{"tier": "user", "label": "Sizin önerdikleriniz", "total": len(mine), "items": mine}] if mine else []
     for tier, label in enumerate(TIER_LABELS):
         items = [r for r in rows if r["tier"] == tier]
         if items:
             groups.append({"tier": tier, "label": label, "total": len(items), "items": items[:limit_per_tier]})
-    return {"groups": groups, "total": len(rows) + len(mine), "terms": [t for t, _ in weights.most_common(15)], "pool": len(firms)}
+    return {"groups": groups, "total": len(rows) + len(mine), "terms": readable([t for t, _ in weights.most_common(40)], 12), "pool": len(firms)}
+
+
+def nearest_firms(weights: Counter, sources: set[str] | None = None, city: str = "", fields: set[str] | None = None) -> dict:
+    """rank_firms that does not come back empty: when nothing passes, the filters are loosened one by one and the answer
+    says which one was ("loose"). The rows stay real matches with their own low score."""
+    out = rank_firms(weights, sources, city, fields=fields)
+    if out["total"] or not weights:
+        return out
+    steps = [("Aynı süzgeçle tam eşleşen firma yok; tek konuda örtüşen en yakın firmalar gösteriliyor.", (sources, city, fields)),
+             ("Seçilen firma alanlarında eşleşme yok; firmanın bütün bilgisine bakıldı.", (sources, city, None)),
+             ("Seçilen kaynakta eşleşme yok; bütün firma kaynaklarına bakıldı.", (None, city, None)),
+             ("Seçilen ilde eşleşen firma yok; diğer illerdeki en yakın firmalar gösteriliyor.", (None, "", None))]
+    for note, (src, place, flds) in steps:
+        out = rank_firms(weights, src, place, fields=flds, loose=True)
+        if out["total"]:
+            return out | {"loose": note}
+    return out
+
+
+def pool_key(name: str) -> str:
+    """Key of the pool firm a CORDIS organisation belongs to: the same key, else its first word when only one firm has it."""
+    key = _key(_cordis_name(name))
+    keys, heads = _pool_keys()
+    if key in keys:
+        return key
+    head = key.split()[0] if key else ""
+    found = heads.get(head) or []
+    return found[0] if len(head) >= 5 and len(found) == 1 else key
+
+
+@lru_cache(maxsize=1)
+def _pool_keys() -> tuple[set, dict]:
+    keys = {_key(f["name"]) for f in pool()[0]}
+    heads: dict[str, list] = defaultdict(list)
+    for k in keys:
+        heads[k.split()[0]].append(k)
+    return keys, heads
 
 
 def query_terms(q: str) -> Counter:
@@ -462,4 +607,7 @@ def suggest(result: dict, sources: set[str] | None = None, city: str = "", q: st
     if not weights:
         return {"groups": [], "total": 0, "terms": [], "pool": len(pool()[0]),
                 "note": "Seçilen çalışma türlerinde bu profilde kayıt yok."}
-    return rank_firms(weights, sources, city, coauthor, fields=fields, only=only)
+    out = rank_firms(weights, sources, city, coauthor, fields=fields, only=only)
+    if not out["total"]:
+        out = nearest_firms(weights, sources, city, fields)
+    return out | ({"note": out["loose"]} if out.get("loose") else {})

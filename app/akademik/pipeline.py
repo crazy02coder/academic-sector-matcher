@@ -9,11 +9,12 @@ import re
 import time
 from urllib.parse import urlparse
 
-from . import industry, patents, recipes, trsources, yokdir
+from . import industry, iz, patents, recipes, trsources, yokdir
 from .config import ROOT, redact
 from .consensus import save_run, verify_papers, verify_profile
 from .dedup import resolve
 from .discover import Profile, locate, registrable
+from .openalex_twins import split_author_works
 from .sources import crossref_works, openalex_by_doi, openalex_works, orcid_works, scholar_works, yok_works
 from .text import detect_title, fold
 from .yok_rate import URGENT
@@ -90,6 +91,10 @@ async def run(job: dict, data: dict) -> None:
             if not profile.get("interests"):
                 profile.set("interests", sch["interests"], "scholar", profile.links.get("scholar", ""))
         try:
+            records.extend(await asyncio.wait_for(split_author_works(records, profile, meta.get("openalex"), log), 60))
+        except Exception as exc:  # noqa: BLE001
+            await log("publications", "warning", f"OpenAlex bölünmüş yazar kayıtları bakılamadı ({type(exc).__name__}).")
+        try:
             records.extend(await openalex_by_doi(records, profile.name or profile.query_name, log))
         except Exception as exc:  # noqa: BLE001
             await log("publications", "warning", f"OpenAlex DOI ile tamamlama atlandı ({type(exc).__name__}).")
@@ -139,6 +144,9 @@ async def ensure_patents(result: dict) -> dict:
     """Patent alanı olmadan kaydedilmiş eski profiller için patentleri bir kez alıp kaydeder."""
     if "patents" in result and not (result["patents"] or {}).get("error"):
         return result
+    if result.get("iz"):
+        result["patents"] = await asyncio.to_thread(iz.patents, result)
+        return result
     result["patents"] = await _patents(result.get("profile") or {})
     path = PROFILES / f"{result['id']}.json"
     if path.exists():
@@ -147,11 +155,40 @@ async def ensure_patents(result: dict) -> dict:
 
 
 def load(job_id: str) -> dict | None:
+    if iz.JOB_ID.fullmatch(job_id):
+        return iz.load(job_id)
     path = PROFILES / f"{job_id}.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
+def index() -> list[dict]:
+    """Saved people with their term weights: AkademikIz records, then this project's own older records."""
+    rows = iz.index()
+    seen = {(fold(r["name"]), fold(r["institution"])[:14]) for r in rows}
+    for item in own_saved():
+        if (fold(item["name"]), fold(item.get("institution") or "")[:14]) in seen:
+            continue
+        path = PROFILES / f"{item['id']}.json"
+        key = (item["id"], path.stat().st_mtime)
+        if key not in _OWN:
+            result = load(item["id"])
+            if not result:
+                continue
+            _OWN[key] = iz._entry(item, result)
+        rows.append(_OWN[key])
+    return rows
+
+
+_OWN: dict = {}
+
+
 def saved() -> list[dict]:
+    rows = iz.saved() if iz.available() else []
+    seen = {(fold(r["name"]), fold(r["institution"])[:14]) for r in rows}
+    return rows + [r for r in own_saved() if (fold(r["name"]), fold(r.get("institution") or "")[:14]) not in seen]
+
+
+def own_saved() -> list[dict]:
     out = []
     for path in sorted(PROFILES.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]:
         try:

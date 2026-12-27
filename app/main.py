@@ -1,6 +1,7 @@
 """Academic Sector Matcher — akademisyen ↔ firma ↔ üniversite eşleştirme.
 
-Öneriler yapay zekâsızdır (terim ağırlıkları, ortak yayın, EPO patentleri). Yalnız "Benzerlik ölç" Gemini kullanır.
+Akademik veri AkademikIz'den gelir (app/akademik/iz.py). Puanlama kuralladır (terim ağırlıkları, ortak yayın, patent, AB projesi);
+yapay zekâ yalnız metinden konu çıkarmada, firma dosyasında, proje fikri ve benzerlik yorumunda kullanılır.
 Firma havuzu: Ar-Ge/Tasarım Merkezleri, TSKGV şirketleri ve teknopark firmaları (data/).
 """
 import asyncio
@@ -36,6 +37,8 @@ from .akademik import opportunities as akademik_opps
 from .akademik import firm_intake as akademik_intake
 from .akademik import settings as akademik_settings, whatsapp as akademik_wa, asf_bot as akademik_asf
 from .akademik import forms as akademik_forms
+from .akademik import bridge as akademik_bridge, catalog as akademik_catalog, firm_file as akademik_file
+from .akademik import iz as akademik_iz, topic as akademik_topic
 from typing import Annotated, Literal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,12 +97,19 @@ class AcademicRequest(BaseModel):
     university: str = Field(default='', max_length=200)
     department: str = Field(default='', max_length=200)
     email: str = Field(default='', max_length=200)
+    bulk: bool = False
 
 
 @app.get('/api/academics/search')
 def academic_search(q: str = ''):
     if len(akademik_fold(q)) < 3:
         raise HTTPException(422, 'En az 3 harf yazın.')
+    if akademik_iz.available():
+        try:
+            d = akademik_iz.get('/api/people/search', timeout=60, q=q[:120])
+            return {'items': [akademik_iz.person(p) for p in d.get('items') or []], 'notice': d.get('notice') or ''}
+        except akademik_iz.IzError:
+            pass  # own search below
     akademik_yok.URGENT.set(True)  # kullanıcı bekliyor: arka plan taramalarının önüne geçer
     try:
         return {'items': asyncio.run(akademik_yok.search_people(q[:120]))}
@@ -111,6 +121,13 @@ def academic_search(q: str = ''):
 def academic_job(body: AcademicRequest):
     if not body.yok_url.startswith('https://akademik.yok.gov.tr/'):
         raise HTTPException(422, 'YÖK aramasından bir kişi seçin.')
+    if akademik_iz.available():  # AkademikIz collects: same sources, same local -> Git -> live order, same store
+        try:
+            job = akademik_iz.call('POST', '/api/jobs', body={**body.model_dump(exclude={'bulk'}), 'wos': not body.bulk}, timeout=90)
+            return {'id': job['id'], 'source': 'akademikiz'}
+        except akademik_iz.IzError as exc:
+            if exc.status == 422:
+                raise HTTPException(422, str(exc)) from exc
     if sum(1 for j in ACADEMIC_JOBS.values() if not j['done']) >= 2:
         raise HTTPException(409, 'Aynı anda en fazla iki profil çıkarılabilir; birinin bitmesini bekleyin.')
     job = {'id': secrets.token_hex(12), 'events': [], 'done': False, 'result': None, 'error': '', 'started': time.time(),
@@ -122,6 +139,8 @@ def academic_job(body: AcademicRequest):
 
 
 def _academic_result(job_id: str):
+    if akademik_iz.JOB_ID.fullmatch(job_id):
+        return None, akademik_iz.load(job_id)
     if not all(c in '0123456789abcdef' for c in job_id) or len(job_id) != 24:
         raise HTTPException(404, 'Profil bulunamadı.')
     job = ACADEMIC_JOBS.get(job_id)
@@ -131,6 +150,16 @@ def _academic_result(job_id: str):
 
 @app.get('/api/academics/jobs/{job_id}')
 def academic_status(job_id: str):
+    if akademik_iz.JOB_ID.fullmatch(job_id):
+        try:
+            s = akademik_iz.call('GET', f'/api/jobs/{job_id}/status', timeout=20)
+        except akademik_iz.IzError as exc:
+            raise HTTPException(exc.status if exc.status == 404 else 502, str(exc)) from exc
+        rid = s.get('result_id') or job_id
+        if s['done'] and not s['error'] and s['events']:
+            akademik_iz.forget(rid)
+        result = akademik_iz.load(rid) if s['done'] and not s['error'] else None
+        return {'id': rid, 'done': s['done'], 'error': s['error'], 'events': s['events'], 'result': result}
     job, result = _academic_result(job_id)
     if not job and not result:
         raise HTTPException(404, 'Profil bulunamadı.')
@@ -164,12 +193,164 @@ def academic_suggest(job_id: str, sources: str = '', city: str = '', q: str = ''
                                     _ids(firms))
 
 
+@app.post('/api/academics/{job_id}/refresh', status_code=202)
+def academic_refresh(job_id: str):
+    """The refresh of AkademikIz: a newer shared copy is taken from Git, otherwise the sources are read again."""
+    if not akademik_iz.JOB_ID.fullmatch(job_id):
+        raise HTTPException(409, "Bu kayıt AkademikIz'den gelmiyor; akademisyeni yeniden arayıp açın.")
+    try:
+        return {'id': akademik_iz.call('POST', f'/api/jobs/{job_id}/refresh', timeout=60)['id']}
+    except akademik_iz.IzError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+
+
+@app.get('/api/academics/{job_id}/calls')
+def academic_calls(job_id: str):
+    _, result = _academic_result(job_id)
+    if not result:
+        raise HTTPException(404, 'Önce profili çıkarın.')
+    return asyncio.run(akademik_topic.calls_for(result))
+
+
+@app.get('/api/iz/image')
+def iz_image(path: str = ''):
+    """Portraits and logos kept by AkademikIz, read through this site."""
+    found = akademik_iz.image(path)
+    if not found:
+        return Response(status_code=404, headers={'Cache-Control': 'private, max-age=600'})
+    return Response(found[0], media_type=found[1], headers={'Cache-Control': 'public, max-age=86400',
+                                                            'Content-Security-Policy': "default-src 'none'; sandbox"})
+
+
 @app.get('/api/academics/{job_id}/patents')
 def academic_patents(job_id: str):
     _, result = _academic_result(job_id)
     if not result:
         raise HTTPException(404, 'Önce profili çıkarın.')
     return asyncio.run(akademik_pipeline.ensure_patents(result))['patents']
+
+
+# ------------------------------------------------------------------ Ana sayfa · kataloglar · konu · ekip
+@app.get('/api/home')
+def home_numbers():
+    return akademik_catalog.home()
+
+
+@app.get('/api/catalog/firms')
+def catalog_firms(q: str = '', cities: str = '', sectors: str = '', sources: str = '', parks: str = '', sort: str = 'oncelik', page: int = 1, per: int = 24):
+    return akademik_catalog.firms(q[:120], cities[:800], sectors[:800], sources[:120], parks[:1500], sort[:12], page, per)
+
+
+@app.get('/api/catalog/universities')
+def catalog_universities(q: str = '', city: str = '', kind: str = '', sort: str = 'yayin'):
+    return asyncio.run(akademik_catalog.unis(q[:120], city[:800], kind[:80], sort[:12]))
+
+
+@app.get('/api/topic/{kind}')
+def topic_find(kind: Literal['firms', 'universities', 'academics', 'team'], q: str = '', cities: str = '', unis: str = '', sources: str = ''):
+    if len(akademik_fold(q)) < 3:
+        raise HTTPException(422, 'Konuyu yazın (en az 3 harf).')
+    q, cities = q[:600], cities[:800]
+    work = {'firms': lambda: akademik_topic.firms(q, cities, _sources(sources)), 'universities': lambda: akademik_topic.unis(q, cities),
+            'academics': lambda: akademik_topic.academics(q, cities, _ids(unis, 12)), 'team': lambda: akademik_topic.team(q, cities, _ids(unis, 12))}[kind]
+    try:
+        return asyncio.run(work())
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'Arama tamamlanamadı ({type(exc).__name__}).') from exc
+
+
+class BridgeSide(BaseModel):
+    kind: Literal['academic', 'author', 'university']
+    id: str = Field(min_length=1, max_length=200)
+    name: str = Field(default='', max_length=200)
+    institution: str = Field(default='', max_length=200)
+
+
+class BridgeRequest(BaseModel):
+    a: BridgeSide
+    firm: str = Field(pattern=r'^[0-9a-f]{12}$')
+    refresh: bool = False
+
+
+def _bridge(work):
+    try:
+        return asyncio.run(work)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'Kanıtlar okunamadı ({type(exc).__name__}).') from exc
+
+
+@app.post('/api/bridge/why')
+def bridge_why(body: BridgeRequest):
+    return _bridge(akademik_bridge.why(body.a.model_dump(), body.firm))
+
+
+@app.post('/api/bridge/draft')
+def bridge_draft(body: BridgeRequest):
+    return _bridge(akademik_bridge.draft(body.a.model_dump(), body.firm, body.refresh))
+
+
+@app.get('/api/campus/{uid}')
+def campus(uid: str):
+    """Volume, areas and past partners of a university; the parts that cannot be read stay empty."""
+    u = _uni(uid)
+    past = akademik_uni.partners()[0].get(uid) or {}
+    ids = {akademik_suggest._key(f['name']): f['id'] for f in akademik_suggest.pool()[0]} if past else {}
+
+    async def both():
+        return await asyncio.gather(akademik_uni.uni_volume(uid), akademik_uni.uni_topics(u))
+    try:
+        volume, topics = asyncio.run(both())
+    except Exception:  # noqa: BLE001
+        volume, topics = {}, []
+    return u | {'volume': volume, 'topics': [{'name': n, 'count': c} for n, c, _ in topics[:18]],
+                'projects': [{k: p[k] for k in ('title', 'acronym', 'year', 'url')} for p in akademik_uni.uni_projects(uid)[:60]],
+                'partners': sorted(({'id': ids.get(k, ''), 'name': rows[0]['firm'], 'projects': rows[:6], 'count': len(rows)}
+                                    for k, rows in past.items()), key=lambda x: -x['count'])[:40]}
+
+
+@app.get('/api/campus/{uid}/faculties')
+def campus_faculties(uid: str):
+    u = _uni(uid)
+    if akademik_iz.available():
+        try:
+            iid = akademik_iz.university_id(u['name'], uid)
+            if iid:
+                d = akademik_iz.get(f'/api/universities/{iid}', timeout=60)
+                return {'uid': iid, 'items': [{'name': f['name'], 'raw': f['raw']} for f in d.get('items') or []], 'source': 'akademikiz'}
+        except akademik_iz.IzError:
+            pass
+    d = yok_university(u['name'])
+    return {'uid': d['id'], 'items': [{'name': f['name'], 'raw': f['raw']} for f in d['items']], 'source': 'yok'}
+
+
+@app.get('/api/campus/{uid}/departments')
+def campus_departments(uid: str, yok: str = '', faculty: str = ''):
+    _uni(uid)
+    if akademik_iz.available():
+        try:
+            d = akademik_iz.get(f'/api/universities/{yok[:120]}/departments', timeout=90, faculty=faculty[:300])
+            if d.get('departments'):
+                return {'items': [{k: x.get(k) for k in ('name', 'key', 'count')} for x in d['departments']]}
+        except akademik_iz.IzError:
+            pass
+    return {'items': [{k: x.get(k) for k in ('name', 'key', 'count')} for x in yok_faculty(yok, faculty)['departments']]}
+
+
+@app.get('/api/campus/{uid}/staff')
+def campus_staff(uid: str, yok: str = '', faculty: str = '', department: str = ''):
+    """Everybody of the department in YÖK Akademik; the list is kept in AkademikIz's shared store."""
+    _uni(uid)
+    if akademik_iz.available():
+        try:
+            d = akademik_iz.get(f'/api/universities/{yok[:120]}/department-staff', timeout=150, faculty=faculty[:300], department=department[:300])
+            return {'people': [akademik_iz.person(p) for p in d.get('people') or []]}
+        except akademik_iz.IzError as exc:
+            if exc.status == 404:
+                raise HTTPException(404, str(exc)) from exc
+    people = yok_faculty(yok, faculty)['people']
+    return {'people': [akademik_iz.person(p) for p in people if not department or department in (p.get('department_raw'), p.get('department'))]}
 
 
 # ------------------------------------------------------------------ Firma → akademisyen
@@ -250,6 +431,26 @@ def _firm(firm_id: str):
     if not firm:
         raise HTTPException(404, 'Firma bulunamadı.')
     return firm
+
+
+@app.get('/api/firms/{firm_id}/file')
+def firm_file(firm_id: str, refresh: int = 0):
+    """Products, customers, projects, certificates and news of the firm from the open web, with sources."""
+    firm = _firm(firm_id)
+    try:
+        return asyncio.run(akademik_file.build(firm, bool(refresh)))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f'Firma dosyası hazırlanamadı ({type(exc).__name__}).') from exc
+
+
+@app.get('/api/firms/{firm_id}/partners')
+def firm_partners(firm_id: str):
+    """Universities the firm has already worked with in EU projects."""
+    firm = _firm(firm_id)
+    rows = akademik_uni.partners()[1].get(akademik_suggest._key(firm['name'])) or {}
+    out = [{**{k: u.get(k, '') for k in ('id', 'name', 'city', 'logo')}, 'projects': projects[:6], 'count': len(projects)}
+           for uid, projects in rows.items() if (u := akademik_uni.by_id(uid))]
+    return {'items': sorted(out, key=lambda x: -x['count'])}
 
 
 @app.get('/api/firms/{firm_id}/patents')
@@ -579,7 +780,7 @@ def university_detail(uid: str):
         pats = asyncio.run(akademik_uni.uni_patents(u))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'EPO okunamadı ({type(exc).__name__}).') from exc
-    return u | {'patents': pats, 'terms': [t for t, _ in akademik_uni.uni_terms(pats).most_common(20)]}
+    return u | {'patents': pats, 'terms': akademik_suggest.readable([t for t, _ in akademik_uni.uni_terms(pats).most_common(50)], 16)}
 
 
 @app.get('/api/universities/{uid}/firms')
@@ -667,6 +868,7 @@ class MatchRequest(BaseModel):
     sources: str = Field(default='', max_length=80)
     city: str = Field(default='', max_length=50)
     fields: str = Field(default='', max_length=80)
+    pairs: dict[str, str] = Field(default={}, max_length=12)
 
 
 @app.get('/api/match/calls')
@@ -680,13 +882,14 @@ def match_calls():
 
 @app.post('/api/match/terms')
 def match_terms(body: MatchText):
-    return {'terms': akademik_match.extract_terms(body.text)}
+    return asyncio.run(akademik_match.extract(body.text))
 
 
 @app.post('/api/match')
 def match_run(body: MatchRequest):
     try:
-        return asyncio.run(akademik_match.match(body.terms, body.mode, _sources(body.sources), body.city, _fields(body.fields)))
+        return asyncio.run(akademik_match.match(body.terms, body.mode, _sources(body.sources), body.city, _fields(body.fields),
+                                                {k[:60]: v[:60] for k, v in body.pairs.items()}))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(502, f'OpenAlex okunamadı ({type(exc).__name__}).') from exc
 
