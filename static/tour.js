@@ -58,7 +58,6 @@
     { sel: "#cat-add", side: "bottom", title: "Firma ekle", text: "Aradığınız firma listede yoksa buradan eklenir." },
     { pre: firmPage, sel: "#subject", must: true, wait: 9000, side: "bottom", title: "Firma sayfası: HAVELSAN", text: "Örnek olarak HAVELSAN'ı açtık: logosu, kaynağı, ili, sektörü ve tanıtımı." },
     { sel: ".goal-pick", side: "top", title: "Hoca ya da üniversite bul", text: "<b>Hoca bul</b>: firmanın işine uygun akademisyenler, kanıt yayınlarıyla. <b>Üniversite bul</b>: konuda yayını, patenti ya da geçmiş ortaklığı olan üniversiteler. Karttaki <b>Neden eşleşti?</b> düğmesi kanıtları ve yapay zekâ yorumunu açar." },
-    { sel: "#fm-file", side: "top", wait: 4000, title: "Webden firma dosyası", text: "Ürünler, müşteriler, projeler, belgeler ve haberler; her satırın kaynağı yanında." },
     { sel: "#opps", side: "top", wait: 6000, title: "Fırsatlar", text: "Tamamlayıcı firmalar, konsorsiyum ortakları, ilgili düzenlemeler ve akredite laboratuvarlar." },
   ];
 
@@ -100,7 +99,7 @@
 
   const TOURS = [
     { id: "home", title: "Ana sayfa", sub: "Film, haritalar, menü", build: home },
-    { id: "firms", title: "Firmalar: HAVELSAN", sub: "Katalog, firma dosyası, hoca ve üniversite bulma", build: firms },
+    { id: "firms", title: "Firmalar: HAVELSAN", sub: "Katalog, hoca ve üniversite bulma", build: firms },
     { id: "unis", title: "Üniversiteler ve akademisyenler", sub: "Katalog, bölüm kadrosu, akademisyen sayfası", build: unis },
     { id: "topic", title: "Konudan ara", sub: "Firma, hoca, üniversite ve hazır ekip", build: topic },
     { id: "match", title: "Eşleştir", sub: "Sorun ya da çağrı metninden eşleştirme", build: match },

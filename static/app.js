@@ -335,34 +335,33 @@ window.ASM = {screens: {}};
       if (my !== seq) return;
       (d.notes || []).forEach(n => toast('warn', 'Not', n, 6000));
       const people = d.people || [];
-      const body = (d.saved?.length ? `<section class="tier tier-0"><header><span class="tier-icon">◆</span><h3>Profili çıkarılmış akademisyenler</h3><span class="count">${d.saved.length}</span></header><div class="cards">${d.saved.map((p, i) => personCard(p, `data-s="${i}" data-i="${i}"${cityAttr([p.city])}`, true)).join('')}</div></section>` : '') +
-        (people.length ? `<section class="tier tier-1"><header><span class="tier-icon">★</span><h3>OpenAlex ve EPO'dan öneriler</h3><span class="count">${people.length}</span></header><div class="cards">${people.map((p, i) => personCard(p, `data-p="${i}" data-i="${i}"${cityAttr([p.city])}`)).join('')}</div></section>` : '');
-      // YÖK bölüm kadrosu ayrıca yüklenir: yayın önerileri onu beklemeden görünür
-      const deptWait = wantDept ? `<section class="tier tier-2" id="dept-sec" data-wait="1"><header><span class="tier-icon">▲</span><h3>Bölümü / programı firmanın alanında (YÖK kadrosu)</h3></header><p class="hint"><span class="spinner"></span> Seçilen üniversitenin bölüm ve program adları YÖK kurum dizininden okunuyor…</p></section>` : '';
       const ctx = {q, city: picks('fa-city').map(x => x.name), unis: picks('fa-unis').map(x => x.name), saved: d.saved || [], people, dept: null};
       LAST_ACAD[f.id] = ctx;
-      box.innerHTML = body || deptWait ? `<div class="result-meta"><span><b>${people.length + ctx.saved.length}</b> akademisyen önerisi</span><span class="opps-pdf"><button type="button" class="pdf-btn main" id="fa-exec" title="Üst yönetim için tek sayfa">⤓ Yönetici özeti</button><button type="button" class="pdf-btn" id="fa-pdf" title="Önerilen akademisyenler; yayınları, patentleri ve bölüm kadrosuyla">⤓ Ayrıntılı rapor</button></span></div>` + filterBox('Hocanın adını yazın; listede yoksa YÖK Akademik\'te aranır') + deptWait + body
-        : filterBox('Hocanın adını yazın; YÖK Akademik\'te aranır') + empty('∅', 'Bu terimlerle akademisyen çıkmadı', picks('fa-city').length ? 'Seçilen ilde eşleşen akademisyen yok. İli kaldırıp yeniden arayın.' : 'Konu kutusuna firmanın işini daha genel sözcüklerle yazıp yeniden arayın.');
+      // one list: whoever is found in several sources is one card, and the badges say where
+      const list = [...ctx.saved.map(p => ({p, saved: true, s: p.score})), ...people.map(p => ({p, saved: false, s: p.score / 3}))].sort((a, b) => b.s - a.s);
+      box.innerHTML = `<div class="result-meta"><span><b id="fa-n">${list.length}</b> akademisyen önerisi</span><span class="opps-pdf"${list.length ? '' : ' hidden'}><button type="button" class="pdf-btn main" id="fa-exec" title="Üst yönetim için tek sayfa">⤓ Yönetici özeti</button><button type="button" class="pdf-btn" id="fa-pdf" title="Önerilen akademisyenler; yayınları, patentleri ve bölüm kadrosuyla">⤓ Ayrıntılı rapor</button></span></div>${filterBox('Hocanın adını yazın; listede yoksa YÖK Akademik\'te aranır')}
+        ${wantDept ? '<p class="hint" id="dept-sec"><span class="spinner"></span> Bölümü firmanın alanında olan hocalar da YÖK\'ten okunuyor, bitince listeye eklenecek</p>' : ''}<div class="cards" id="fa-list">${list.map((x, i) => personCard(x.p, `${x.saved ? 'data-s' : 'data-p'}="${(x.saved ? ctx.saved : people).indexOf(x.p)}" data-i="${i}" data-key="${esc(x.p.key || '')}"${cityAttr([x.p.city])}`, x.saved)).join('')}</div>
+        ${list.length || wantDept ? '' : `<div id="fa-none">${empty('∅', 'Bu terimlerle akademisyen çıkmadı', picks('fa-city').length ? 'Seçilen ilde eşleşen akademisyen yok. İli kaldırıp yeniden arayın.' : 'Konu kutusuna firmanın işini daha genel sözcüklerle yazıp yeniden arayın.')}</div>`}`;
       attachFilter(box);
       const pdf = $('#fa-pdf', box); if (pdf) pdf.onclick = () => exportAcademics(f, ctx);
       const ex = $('#fa-exec', box); if (ex) ex.onclick = () => exportExec(f, ctx);
       const bind = (el, p, saved) => {
-        const side = saved ? {kind: 'academic', id: p.id, name: p.name} : {kind: 'author', id: p.openalex || ('pat:' + p.name), name: p.name, institution: p.institution};
-        el.querySelector('.score').onclick = () => ASM.bridge({...side, institution: p.institution, photo: p.photo}, f);
+        const side = saved || p.saved_id ? {kind: 'academic', id: saved ? p.id : p.saved_id, name: p.name} : {kind: 'author', id: p.openalex || ('pat:' + p.name), name: p.name, institution: p.institution};
+        const sc = el.querySelector('.score'); if (sc) sc.onclick = () => ASM.bridge({...side, institution: p.institution, photo: p.photo}, f);
         const pb = el.querySelector('.pats'); if (pb) pb.onclick = () => showPatents(p.name, {items: p.patent});
         bindUif(el, saved ? {firm_id: f.id, job_id: p.id} : {firm_id: f.id, person: {name: p.name, university: p.institution || '', orcid: p.orcid || ''}});
       };
-      $$('.card', box).forEach(el => { const saved = el.dataset.s !== undefined; bind(el, saved ? d.saved[el.dataset.s] : people[el.dataset.p], saved); });
-      byName(box, f, q, ctx, bind, my);
+      $$('.card', box).forEach(el => { const saved = el.dataset.s !== undefined; bind(el, saved ? ctx.saved[el.dataset.s] : people[el.dataset.p], saved); });
+      ctx.take = byName(box, f, q, ctx, bind, my);
       toast('success', 'Öneriler hazır', `${people.length + (d.saved?.length || 0)} akademisyen${wantDept ? '; bölüm kadrosu okunuyor…' : '.'}`);
-      if (wantDept) loadDept(f, q, unis, box, my, ctx);
+      if (wantDept) loadDept(f, q, unis, box, my, ctx, bind);
     } catch (err) { if (my === seq) box.innerHTML = empty('!', 'Öneri alınamadı', esc(err.message)); }
   }
   /** The name box of the list: somebody who is not in the list is looked up in YÖK, collected and measured against this firm. */
   function byName(box, f, q, ctx, bind, my) {
     const label = $('.res-filter', box), inp = $('input', label); let timer = 0, turn = 0, asked = '';
-    label.insertAdjacentHTML('afterend', '<div class="yk" aria-live="polite"></div><div class="yk-add"></div>');
-    const out = $('.yk', box), added = $('.yk-add', box), alive = t => my === seq && t === turn && out.isConnected;
+    label.insertAdjacentHTML('afterend', '<div class="yk" aria-live="polite"></div>');
+    const out = $('.yk', box), list = $('#fa-list', box), alive = t => my === seq && t === turn && out.isConnected;
     const look = async () => {
       const name = inp.value.trim(), t = ++turn; clearTimeout(timer); if (foldTr(name).length < 3) { out.innerHTML = ''; asked = ''; return; } if (name === asked) return; asked = name;
       out.innerHTML = `<p class="hint"><span class="spinner"></span> “${esc(name)}” YÖK Akademik'te aranıyor…</p>`;
@@ -385,10 +384,9 @@ window.ASM = {screens: {}};
         if (s.error) throw new Error(s.error);
         const row = await api(`/api/firms/${f.id}/academics/${s.id}?q=${encodeURIComponent(q)}`); if (!alive(t)) return;
         if (!ctx.saved.some(x => x.id === row.id)) ctx.saved.unshift(row);
-        $(`[data-own="${row.id}"]`, added)?.remove();
-        if (!$('.cards', added)) added.innerHTML = '<section class="tier tier-0"><header><span class="tier-icon">◆</span><h3>Adıyla eklediğiniz hocalar</h3><span class="count"></span></header><div class="cards"></div></section>';
-        $('.cards', added).insertAdjacentHTML('afterbegin', personCard(row, `data-own="${row.id}" data-i="0"${cityAttr([row.city])}`, true)); bind($(`[data-own="${row.id}"]`, added), row, true);
-        $('.count', added).textContent = $$('.card', added).length; out.innerHTML = ''; asked = ''; inp.value = ''; inp.oninput();
+        $$('.card', list).forEach(c => { if (c.dataset.own === row.id || row.key && c.dataset.key === row.key) c.remove(); }); $('#fa-none', box)?.remove();
+        list.insertAdjacentHTML('afterbegin', personCard(row, `data-own="${row.id}" data-i="0" data-key="${esc(row.key || '')}"${cityAttr([row.city])}`, true)); bind(list.firstElementChild, row, true);
+        $('#fa-n', box).textContent = $$('.card', list).length; out.innerHTML = ''; asked = ''; inp.value = ''; inp.oninput();
         toast(row.matched.length ? 'success' : 'info', row.name, row.matched.length ? `Ortak konu: ${row.matched.join(', ')}` : 'Profili hazır; konu kutusundaki konularla ortak çalışması görünmüyor.', 7000);
       } catch (err) { if (alive(t)) { asked = ''; out.innerHTML = `<p class="hint">${esc(p.name)} eklenemedi: ${esc(err.message)}</p>`; } } finally { scene.stop(); }
     };
@@ -399,6 +397,7 @@ window.ASM = {screens: {}};
       if (!shown && foldTr(name).trim().includes(' ')) timer = setTimeout(look, 900);  // a full name that the list does not have
     });
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); look(); } });
+    return p => { out.scrollIntoView({block: 'center', behavior: calmMotion() ? 'auto' : 'smooth'}); take(p); };
   }
   /** Akademisyen önerileri → A4 rapor (yazdırma penceresinde "PDF olarak kaydet"); ekrandaki sonuçların hepsi, kanıtlarıyla. */
   async function exportAcademics(f, c) {
@@ -482,29 +481,29 @@ window.ASM = {screens: {}};
       </body></html>`;
     await printHTML(html, title);
   }
-  async function loadDept(f, q, unis, box, my, ctx = {}) {
-    const sec = $('#dept-sec', box);
-    const head = n => `<header><span class="tier-icon">▲</span><h3>Bölümü / programı firmanın alanında (YÖK kadrosu)</h3><span class="count">${n}</span></header>`;
+  /** Staff whose department is in the firm's field: a badge for those already listed, a card for the others. */
+  async function loadDept(f, q, unis, box, my, ctx, bind) {
+    const line = $('#dept-sec', box), list = $('#fa-list', box), say = t => { line.textContent = t; };
     try {
       const r = await api(`/api/firms/${f.id}/dept?unis=${unis}&q=${encodeURIComponent(q)}`);
-      if (my !== seq || !sec?.isConnected) return;
+      if (my !== seq || !line?.isConnected) return;
       (r.notes || []).forEach(n => toast('warn', 'YÖK bölüm kadrosu', n, 7000));
-      const dept = r.dept || [];
-      ctx.dept = dept;
-      delete sec.dataset.wait;
-      if (!dept.length) {
-        sec.innerHTML = head(0) + `<p class="hint">Seçilen üniversitede bölüm ya da program adı firmanın alanıyla eşleşen kadro bulunamadı${r.keys?.length ? ` (aranan: ${esc(r.keys.join(', '))})` : ''}.</p>`;
-        return;
-      }
-      sec.innerHTML = head(dept.length) + `<p class="hint">Yayını olmasa da bu hocaların bölüm ya da program adı firmanın konusuyla eşleşiyor (ör. Hibrit ve Elektrikli Taşıtlar, Üretimde Kalite Kontrol). Eşleşen kök: kalın.</p>
-        <div class="list ua-people">${dept.map(p => `<a class="row" href="${esc(safe(p.url) || '#')}" target="_blank" rel="noopener noreferrer">${logo('person', p, 'sm')}<span><strong>${esc(p.name)}</strong><small>${esc([p.title, p.university].filter(Boolean).join(' · '))}</small><small class="muted">${esc([p.faculty, p.department, p.program].filter(Boolean).join(' · '))} · <b>${esc(p.hit.join(', '))}</b></small></span></a>`).join('')}</div>`;
-      toast('success', 'Bölüm kadrosu', `${dept.length} hocanın bölüm/program adı firmanın alanıyla eşleşti.`);
-    } catch (err) {
-      if (my === seq && sec?.isConnected) { delete sec.dataset.wait; sec.innerHTML = head(0) + `<p class="hint">YÖK bölüm kadrosu okunamadı (${esc(err.message)}); yayın önerileri yukarıda.</p>`; }
-    }
+      const dept = ctx.dept = r.dept || [], seen = {}, had = {}; dept.forEach(p => { if (p.key) seen[p.key] = (seen[p.key] || 0) + 1; }); $$('.card', list).forEach(c => { if (c.dataset.key) (had[c.dataset.key] ||= []).push(c); });
+      let fresh = 0;
+      dept.forEach(p => {
+        const own = p.key && seen[p.key] === 1 && had[p.key]?.length === 1 ? had[p.key][0] : null;  // namesakes in one university stay apart
+        if (own) { $('.badges', own).insertAdjacentHTML('beforeend', deptBadge(p)); return; }
+        list.insertAdjacentHTML('beforeend', personCard({...p, institution: p.university, dept: p}, `data-i="0" data-key="${esc(p.key || '')}"`)); const el = list.lastElementChild; fresh++;
+        bind(el, {...p, institution: p.university}, false); el.querySelector('.name-btn').onclick = el.querySelector('.pic').onclick = e => { e.stopPropagation(); ASM.startProfile(p); }; el.querySelector('.rate').onclick = () => ctx.take(p);
+      });
+      $('#fa-n', box).textContent = $$('.card', list).length; $('.opps-pdf', box).hidden = !$('.card', list); $('.res-filter input', box).oninput();
+      say(dept.length ? `Bölümü firmanın alanında olan ${dept.length} hoca okundu; ${fresh} tanesi listenin sonuna eklendi.` : `Seçilen üniversitede bölümü firmanın alanıyla eşleşen kadro bulunamadı${r.keys?.length ? ` (aranan: ${r.keys.join(', ')})` : ''}.`);
+      if (!$('.card', list)) list.innerHTML = empty('∅', 'Bu terimlerle akademisyen çıkmadı', 'Konu kutusuna firmanın işini daha genel sözcüklerle yazıp yeniden arayın.');
+    } catch (err) { if (my === seq && line?.isConnected) say(`YÖK bölüm kadrosu okunamadı (${err.message}).`); }
   }
+  const deptBadge = p => `<span class="badge" title="${esc([p.faculty, p.department, p.program].filter(Boolean).join(', '))}">Bölümü uygun: ${esc(p.program || p.department || p.faculty || '')}</span>`;
   function personCard(p, attrs, saved = false) {
-    const reasons = `${saved ? `<span class="badge">Profil: ${p.papers ?? 0} yayın</span>` : ''}${p.coauthor?.length ? `<span class="badge gold">Ortak yayın ${p.coauthor.length}</span>` : ''}${p.topic?.length ? `<span class="badge">Konu yayını ${p.topic.length}</span>` : ''}${p.patent?.length ? `<span class="badge teal">Patent ${p.patent.length}</span>` : ''}${saved && !(p.matched || []).length ? '<span class="badge">Bu konularda ortak çalışma görünmüyor</span>' : ''}`;
+    const reasons = `${saved || p.saved_id ? `<span class="badge">Profil: ${p.papers ?? 0} yayın</span>` : ''}${p.interest?.length ? `<span class="badge" title="${esc(p.interest.join(', '))}">İlgi alanı</span>` : ''}${p.dept ? deptBadge(p.dept) : ''}${p.coauthor?.length ? `<span class="badge gold">Ortak yayın ${p.coauthor.length}</span>` : ''}${p.topic?.length ? `<span class="badge">Konu yayını ${p.topic.length}</span>` : ''}${p.patent?.length ? `<span class="badge teal">Patent ${p.patent.length}</span>` : ''}${saved && !(p.matched || []).length ? '<span class="badge">Bu konularda ortak çalışma görünmüyor</span>' : ''}`;
     const works = saved ? (p.works || []).slice(0, 2).map(w => `<li>${esc(w.title)} <span class="muted">${esc(w.year || '')}</span></li>`).join('') : [...(p.coauthor || []), ...(p.topic || [])].slice(0, 2).map(w => `<li>${esc(w.title)} <span class="muted">${esc(w.year || '')}</span></li>`).join('');
     return `<article class="card" ${attrs} style="--d:${Math.min(+(attrs.match(/data-i="(\d+)"/) || [0, 0])[1], 12) * 35}ms">${pic('person', p, 'md', goPerson(p))}
       <div class="card-main"><h4><button type="button" class="name-btn" data-go="${goPerson(p)}">${esc(p.name)}</button></h4><p class="meta">${esc([p.title, p.institution].filter(Boolean).join(' · '))}</p>
@@ -512,7 +511,7 @@ window.ASM = {screens: {}};
       ${works ? `<ul class="works">${works}</ul>` : ''}
       ${p.patent?.length ? `<button type="button" class="link-btn pats">${p.patent.length} ilgili patent ›</button>` : ''}
       <div class="entity-links">${link(p.openalex, 'OpenAlex')}${p.orcid ? link(p.orcid.startsWith('http') ? p.orcid : 'https://orcid.org/' + p.orcid, 'ORCID') : ''}${UIF_BTNS}</div></div>
-      ${scoreBtn(p.score / (saved ? 1 : 3), '')}</article>`;
+      ${p.dept ? '<button type="button" class="link-btn rate" title="Profilini hazırlar ve firmayla puanlar">Puanla</button>' : scoreBtn(p.score / (saved ? 1 : 3), '')}</article>`;
   }
   async function firmUniversities(f, subject) {
     const box = $('#f-results'), my = seq, city = picks('fu-city').map(x => x.id).join(', '), unis = picks('fu-unis');

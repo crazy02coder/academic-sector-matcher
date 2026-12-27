@@ -552,27 +552,51 @@ def _saved_row(item: dict, topics: list, wanted: set[str], kinds: set[str] | Non
         score *= .3  # an economist is not proposed to an engineering firm because of one topic word
         if not always and score <= .15:
             return None
-    return {k: v for k, v in item.items() if k not in ("by", "works", "social")} | {"score": round(score, 2), "matched": matched, "works": works}
+    return {k: v for k, v in item.items() if k not in ("by", "works", "social")} | {"score": round(score, 2), "matched": matched, "works": works,
+        "interest": [x for x in item.get("interests") or [] if any(all(a & {_concept(t) for t in _terms(x)} for a in words) for _, words in topics)][:3]}
+
+
+def person_key(p: dict) -> str:
+    """Full name and university, however the university was written ("Ostim Technical University", "Ostim Teknik")."""
+    from .opportunities import match_university
+    raw = p.get("institution") or p.get("university") or ""
+    if raw not in _UNI:
+        _UNI[raw] = (match_university(raw) or {}).get("id") or fold(raw)
+    name = fold(p.get("name") or "")
+    return f"{name}|{_UNI[raw]}" if " " in name and _UNI[raw] else ""
+
+
+_UNI: dict[str, str] = {}
+
+
+def same_card(p: dict, rows: list[dict]) -> dict | None:
+    """The row that is the same person: the same ORCID, else the same full name at the same university. Two different
+    ORCIDs, or two namesakes to choose from, are never joined."""
+    oid = iz._bare(p.get("orcid"))
+    if oid and (hit := next((r for r in rows if iz._bare(r.get("orcid")) == oid), None)):
+        return hit
+    key = person_key(p)
+    hits = [r for r in rows if key and person_key(r) == key and not (oid and r.get("orcid"))]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _join(rows: list[dict], saved: list[dict]) -> list[dict]:
-    """One card for one person (same ORCID): what OpenAlex and EPO show about a collected person goes to that card."""
+    """One card for one person: what OpenAlex and EPO show about somebody already listed goes to that card."""
     from .match import mark_saved
-    known = {iz._bare(p["orcid"]): p for p in saved if p.get("orcid")}
-    out, seen = [], {}
+    out = []
     for p in rows:
-        oid = iz._bare(p.get("orcid"))
-        home = known.get(oid) or seen.get(oid) if oid else None
-        if home:
-            for k in ("coauthor", "topic", "patent"):
-                have = {w["title"] for w in home.get(k) or []}
-                home[k] = (home.get(k) or []) + [w for w in p.get(k) or [] if w["title"] not in have]
-            if home.get("coauthor") and oid in known:
-                home["score"] = round(home["score"] + .5, 2)
+        home = same_card(p, saved)
+        mine = home is not None
+        home = home or same_card(p, out)
+        if not home:
+            out.append(p)
             continue
-        if oid:
-            seen[oid] = p
-        out.append(p)
+        for k in ("coauthor", "topic", "patent"):
+            have = {w["title"] for w in home.get(k) or []}
+            home[k] = (home.get(k) or []) + [w for w in p.get(k) or [] if w["title"] not in have]
+        for k in ("openalex", "orcid"):
+            home[k] = home.get(k) or p.get(k) or ""
+        home["score"] = round(home["score"] + (.5 if mine and p.get("coauthor") else 0 if mine else p.get("score") or 0), 2)
     mark_saved(out)
     return out
 

@@ -296,7 +296,7 @@ async def match(terms: list[str], mode: str = "problem", sources: set[str] | Non
     for p in saved:
         shared = next((firm_keys[_key(n)] for n in p.get("partners") or [] if _key(n) in firm_keys), "")
         p["keys"], p["note"] = keys(p["stems"]), f"{shared} ile ortak yayını var" if shared else ""
-    mark_saved(rows)
+    rows = firm_academics._join(rows, saved)
     from .opportunities import match_university
     known: dict[str, dict | None] = {}
     for p in rows + saved:  # one card for a university whichever way its name was written
@@ -309,12 +309,18 @@ async def match(terms: list[str], mode: str = "problem", sources: set[str] | Non
 
 
 def mark_saved(rows: list[dict]) -> None:
-    """A person found in OpenAlex whose ORCID is the ORCID of a collected profile opens that profile."""
-    by_orcid = {str(i.get("orcid")).rsplit("/", 1)[-1]: i for i in pipeline.index() if i.get("orcid")}
+    """A person found in OpenAlex or EPO who has a collected profile opens that profile (rule: firm_academics.same_card)."""
+    by_orcid, by_name = {}, {}
+    for i in pipeline.index():
+        if i.get("orcid"):
+            by_orcid[str(i["orcid"]).rsplit("/", 1)[-1].lower()] = i
+        by_name.setdefault(fold(i.get("name") or ""), []).append(i)
     for p in rows:
-        hit = by_orcid.get(str(p.get("orcid") or "").rsplit("/", 1)[-1]) if p.get("orcid") else None
+        hit = by_orcid.get(str(p.get("orcid") or "").rsplit("/", 1)[-1].lower()) if p.get("orcid") else None
+        hit = hit or firm_academics.same_card(p, by_name.get(fold(p.get("name") or ""), []))
         if hit:
             p["saved_id"], p["photo"], p["title"] = hit["id"], hit.get("photo") or "", hit.get("title") or ""
+            p["papers"] = hit.get("papers") or 0
 
 
 # ------------------------------------------------------------------ güncel çağrılar (TÜBİTAK'ın resmî RSS akışı)

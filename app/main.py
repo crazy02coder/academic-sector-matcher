@@ -37,7 +37,7 @@ from .akademik import opportunities as akademik_opps
 from .akademik import firm_intake as akademik_intake
 from .akademik import settings as akademik_settings, whatsapp as akademik_wa, asf_bot as akademik_asf
 from .akademik import forms as akademik_forms
-from .akademik import bridge as akademik_bridge, catalog as akademik_catalog, firm_file as akademik_file
+from .akademik import bridge as akademik_bridge, catalog as akademik_catalog
 from .akademik import iz as akademik_iz, topic as akademik_topic
 from typing import Annotated, Literal
 
@@ -433,16 +433,6 @@ def _firm(firm_id: str):
     return firm
 
 
-@app.get('/api/firms/{firm_id}/file')
-def firm_file(firm_id: str, refresh: int = 0):
-    """Products, customers, projects, certificates and news of the firm from the open web, with sources."""
-    firm = _firm(firm_id)
-    try:
-        return asyncio.run(akademik_file.build(firm, bool(refresh)))
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(502, f'Firma dosyası hazırlanamadı ({type(exc).__name__}).') from exc
-
-
 @app.get('/api/firms/{firm_id}/partners')
 def firm_partners(firm_id: str):
     """Universities the firm has already worked with in EU projects."""
@@ -520,7 +510,7 @@ def firm_dept(firm_id: str, unis: str = '', q: str = ''):
         dept, notes = asyncio.run(_dept_people([u['name'] for u in picked], keys))
     except Exception as exc:  # noqa: BLE001 — YÖK'e ulaşılamazsa yayın önerileri yine gelir
         dept, notes = [], [f'YÖK bölüm kadrosu okunamadı ({type(exc).__name__}).']
-    return {'dept': dept, 'notes': notes, 'keys': keys}
+    return {'dept': [p | {'key': akademik_firm.person_key(p)} for p in dept], 'notes': notes, 'keys': keys}
 
 
 # Firma terimi → YÖK bölüm/program adında aranacak Türkçe kök (ör. "Hibrit ve Elektrikli Taşıtlar", "Üretimde Kalite Kontrol")
@@ -652,7 +642,7 @@ async def _dept_people(uni_names: list[str], keys: list[str]) -> tuple[list[dict
 
 def _with_city(rows: list[dict]) -> list[dict]:
     """Akademisyenin kurumunun ili (sonuç haritası için): kurum adı YÖK üniversitesine eşlenir; eşlenmezse boş."""
-    return [p | {'city': (akademik_opps.match_university(p.get('institution') or '') or {}).get('city', '')} for p in rows]
+    return [p | {'city': (akademik_opps.match_university(p.get('institution') or '') or {}).get('city', ''), 'key': akademik_firm.person_key(p)} for p in rows]
 
 
 def _keep_unis(cities: set[str], unis: set[str] | None) -> set[str] | None:

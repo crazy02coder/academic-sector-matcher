@@ -50,29 +50,15 @@
     load();
   };
 
-  /* ------------------------------------------------------------ firm page: web file and past partners */
-  A.firmMore = async (f, my) => {
+  /* ------------------------------------------------------------ firm page: past partners */
+  A.firmMore = (f, my) => {
     const box = $('#firm-more'); if (!box) return;
-    box.innerHTML = '<div id="fm-past"></div><div id="fm-file"></div>';
+    box.innerHTML = '<div id="fm-past"></div>';
     api(`/api/firms/${f.id}/partners`).then(d => {
       if (!A.live(my) || !d.items.length) return;
       $('#fm-past').innerHTML = `<h3>Daha önce birlikte çalıştığı üniversiteler</h3><div class="past-list">${d.items.slice(0, 12).map(u => `<div class="past-i">${pic('university', u, 'md', 'uni:' + u.id)}<div><strong>${esc(u.name)}</strong><small>${u.projects.slice(0, 3).map(p => link(p.url, `${p.title} ${p.year}`) || esc(p.title)).join(', ')}</small></div><button type="button" class="deck solo" data-bridge="${A.hold({a: {kind: 'university', id: u.id, name: u.name, logo: u.logo}, b: f})}" title="Neden eşleşti?" aria-label="${esc(u.name)} bağının ayrıntısı"><b>${u.count}</b><i></i></button></div>`).join('')}</div>`;
     }).catch(() => {});
-    const file = async refresh => {
-      const el = $('#fm-file'); Sc.dossier(el, 'Firma dosyası hazırlanıyor', 'Ürünler, müşteriler, projeler, belgeler ve haberler açık webde aranıyor');
-      try {
-        const d = await api(`/api/firms/${f.id}/file${refresh ? '?refresh=1' : ''}`); if (!A.live(my)) return;
-        const id = d.known?.identity || {}, facts = Object.keys(LABEL).map(k => [k, id[k]]).filter(([, v]) => ['string', 'number'].includes(typeof v) && String(v).trim());
-        el.innerHTML = d.summary || d.fields.length || d.results.length ? `<div class="ff-head"><h3>Webden firma dosyası</h3><button type="button" class="link-btn" id="ff-re">Yeniden tara</button></div>${d.summary ? `<p class="ff-sum">${esc(d.summary)}</p>` : ''}
-          ${facts.length ? `<dl class="ff-facts">${facts.map(([k, v]) => `<div><dt>${esc(LABEL[k])}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
-          ${d.fields.length ? `<div class="ff-grid">${d.fields.map(g => `<section><h4>${esc(g.label)}</h4><ul>${g.items.map(x => `<li>${esc(x.text)} ${link(x.url, x.site)}</li>`).join('')}</ul></section>`).join('')}</div>` : `<ul class="ff-raw">${d.results.map(x => `<li>${link(x.url, x.title)}<span>${esc(x.snippet)}</span></li>`).join('')}</ul>`}<p class="hint">${esc(A.trDate(d.at) || d.at)} tarihinde ${d.checked} sonuç okundu. Bilgiler kaynak sitelerin yazdığıdır.</p>`
-          : `<h3>Webden firma dosyası</h3><p class="muted">Bu firmanın adıyla açık webde güvenilir bir sonuç bulunamadı. <button type="button" class="link-btn" id="ff-re">Yeniden tara</button></p>`;
-        $('#ff-re').onclick = () => file(true);
-      } catch (err) { if (A.live(my)) { el.innerHTML = `<h3>Webden firma dosyası</h3><p class="muted">${esc(err.message)} <button type="button" class="link-btn" id="ff-re">Yeniden dene</button></p>`; $('#ff-re').onclick = () => file(false); } }
-    };
-    file(false);
   };
-  const LABEL = {founded: 'Kuruluş', hq: 'Merkez', industry: 'Sektör', products: 'Ürünler', type: 'Tür', employees: 'Çalışan', owner: 'Sahibi', founder: 'Kurucu', address: 'Adres'};
 
   /* ------------------------------------------------------------ universities */
   A.screens.unis = (o = {}) => {
