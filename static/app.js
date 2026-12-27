@@ -339,13 +339,14 @@ window.ASM = {screens: {}};
     $('#exec-btn').onclick = () => exportExec(f, LAST_ACAD[f.id] || null);
     $('#uif-btn').onclick = () => uifMake({firm_id: f.id});
     $('#fx-btn').onclick = () => setMode('firmadd', {prefill: {name: f.name, city: f.cities[0] || '', website: f.website || ''}, auto: true});
-    const FILTERS = {academic: () => `<div class="filters-title"><h3>Hoca önerisi</h3></div>${pickerHTML('fa-city', 'İl — akademisyenin kurumu', 'İl ekle…')}${pickerHTML('fa-unis', 'Üniversite', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri — sistem firmayı bu odakla arar; değiştirebilirsiniz (İngilizce yayın terimleri; üniversite seçiliyse Türkçe bölüm kelimeleri de: taşıt, kalite, üretim, yazılım)</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fa-basis', 'Akademisyenlerin hangi çalışmalarına göre', [['patent', 'Patent'], ['article', 'Makale'], ['proceeding', 'Bildiri'], ['book', 'Kitap'], ['thesis', 'Tez'], ['coauthor', 'Firmayla ortak yayın']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Bu ayarlarla ara</button>`,
-      university: () => `<div class="filters-title"><h3>Üniversite önerisi</h3></div>${pickerHTML('fu-city', 'İl', 'İl ekle…')}${pickerHTML('fu-unis', 'Sizin önerdiğiniz üniversiteler — sonuçlara eklenir', 'Üniversite adı yaz, ekle…')}<label class="grow"><span>Konu terimleri</span><input id="fq" value="${esc(f.query)}" maxlength="300"></label><div class="basis-row">${basisChips('fu-basis', 'Üniversitelerin', [['patent', 'Patentleri'], ['publication', 'Yayın hacmi']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Bu ayarlarla ara</button>`};
+    const FILTERS = {academic: () => `<div class="filters-title"><h3>Hoca önerisi</h3></div>${topicHTML('fq', 'Hangi konularda aransın?')}${pickerHTML('fa-city', 'İl — akademisyenin kurumu', 'İl ekle…')}${pickerHTML('fa-unis', 'Üniversite', 'Üniversite adı yaz, ekle…')}<div class="basis-row">${basisChips('fa-basis', 'Akademisyenlerin hangi çalışmalarına göre', [['patent', 'Patent'], ['article', 'Makale'], ['proceeding', 'Bildiri'], ['book', 'Kitap'], ['thesis', 'Tez'], ['coauthor', 'Firmayla ortak yayın']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Bu ayarlarla ara</button>`,
+      university: () => `<div class="filters-title"><h3>Üniversite önerisi</h3></div>${topicHTML('fq', 'Hangi konularda aransın?')}${pickerHTML('fu-city', 'İl', 'İl ekle…')}${pickerHTML('fu-unis', 'Sizin önerdiğiniz üniversiteler — sonuçlara eklenir', 'Üniversite adı yaz, ekle…')}<div class="basis-row">${basisChips('fu-basis', 'Üniversitelerin', [['patent', 'Patentleri'], ['publication', 'Yayın hacmi']])}${basisChips('ff-fields', 'Firmanın hangi bilgilerine göre', FIRM_FIELDS, fieldNote(f))}</div><button type="button" class="primary" id="go">Bu ayarlarla ara</button>`};
     const pickGoal = (g, topic = '') => {
       firmGoal = g;
       $$('.goal-pick .goal').forEach(b => { b.classList.toggle('on', b.dataset.goal === g); b.setAttribute('aria-pressed', String(b.dataset.goal === g)); });
       const box = $('#f-filters'); box.hidden = false; box.innerHTML = FILTERS[g]();
       $('#f-results').innerHTML = '';
+      topicBox('fq', [...f.query.split(','), ...(f.sectors || [])], f.query, () => $('#go').click());
       if (g === 'academic') { picker('fa-city', SRC.city); picker('fa-unis', SRC.uni('fa-city')); }
       else { picker('fu-city', SRC.city); picker('fu-unis', SRC.uni('fu-city')); }
       $('#go').onclick = () => firmGoal === 'academic' ? firmAcademics(f, subject) : firmUniversities(f, subject);
@@ -2000,6 +2001,53 @@ window.ASM = {screens: {}};
 
   /* ------------------------------------------------------------ çoklu seçim: il → üniversite / firma */
   const PICK = {};  // seçici kimliği → seçilenler [{id, name}]
+  /* Topics as a multiple choice: picked ones are chips, the list offers the record's own fields, anything else can be typed.
+     The hidden input keeps the comma separated value, so reading or setting its value works like a plain text box. */
+  const topicHTML = (id, label) => `<div class="picker topics" id="${id}-w"><label class="picker-label" for="${id}-t">${esc(label)}</label><input type="hidden" id="${id}">
+    <div class="picker-box"><span class="picker-chips"></span><input type="text" id="${id}-t" maxlength="80" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="${id}-o"></div><div class="picker-list" id="${id}-o" role="listbox" aria-multiselectable="true" hidden></div></div>`;
+  function topicBox(id, options, preset = '', onEnter = () => {}) {
+    const box = $(`#${id}-w`), store = $('#' + id), input = $(`#${id}-t`), list = $('.picker-list', box), chipsEl = $('.picker-chips', box);
+    const split = t => String(t || '').split(',').map(x => x.trim()).filter(Boolean), same = (a, b) => foldTr(a) === foldTr(b);
+    const opts = []; options.map(o => typeof o === 'string' ? {name: o.trim()} : o).forEach(o => { if (o.name && !opts.some(x => same(x.name, o.name))) opts.push(o); });
+    let on = []; const from = new Map();  // from: a long field name and the topics that were read from it
+    const has = o => from.has(o.name) ? from.get(o.name).some(t => on.includes(t)) : on.some(x => same(x, o.name));
+    const put = names => names.forEach(t => { if (!on.some(x => same(x, t)) && [...on, t].join(', ').length <= 300) on.push(t); });
+    const paint = () => {
+      chipsEl.innerHTML = on.map((x, i) => `<button type="button" class="pchip" data-i="${i}" aria-label="${esc(x)}: seçimi kaldır">${esc(x)}<span aria-hidden="true">×</span></button>`).join('') + (on.length > 1 ? '<button type="button" class="link-btn t-clear">Temizle</button>' : '');
+      $$('.pchip', chipsEl).forEach(b => b.onclick = () => { on.splice(+b.dataset.i, 1); paint(); input.focus(); });
+      const c = $('.t-clear', chipsEl); if (c) c.onclick = () => { on = []; paint(); input.focus(); };
+      input.placeholder = on.length ? 'Konu ekle…' : 'Konu seçin ya da yazıp Enter\'a basın'; if (!list.hidden) show();
+    };
+    const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+    const show = () => {
+      const q = input.value.trim(), rows = opts.filter(o => !q || foldTr(o.name).includes(foldTr(q)));
+      list.innerHTML = (q && !opts.some(o => same(o.name, q)) ? `<button type="button" class="t-new" role="option" aria-selected="false"><b>“${esc(q)}” ekle</b></button>` : '') + rows.map(o => `<button type="button" role="option" data-i="${opts.indexOf(o)}" aria-selected="${has(o)}"><i aria-hidden="true"></i><b>${esc(o.name)}</b></button>`).join('');
+      const nw = $('.t-new', list); if (nw) nw.onclick = type;
+      $$('[data-i]', list).forEach(b => b.onclick = () => toggle(opts[b.dataset.i]));
+      list.hidden = !list.innerHTML; input.setAttribute('aria-expanded', String(!list.hidden));
+    };
+    const type = () => { put(split(input.value)); input.value = ''; paint(); input.focus(); };
+    const toggle = async o => {
+      if (has(o)) { const out = from.get(o.name) || [o.name]; on = on.filter(x => !out.some(t => same(t, x))); from.delete(o.name); }
+      else if (o.title) { box.classList.add('busy'); const got = split(await topicsOf({q: o.name, title: true})); box.classList.remove('busy'); if (!box.isConnected) return; from.set(o.name, got); put(got); }
+      else put([o.name]);
+      input.value = ''; paint(); input.focus();
+    };
+    Object.defineProperty(store, 'value', {configurable: true, get: () => [...on, ...split(input.value)].join(', '), set: v => { on = []; from.clear(); put(split(v)); input.value = ''; paint(); }});
+    input.oninput = () => input.value.includes(',') ? type() : show(); input.onfocus = show; input.onclick = show;
+    $('.picker-box', box).onclick = e => { if (e.target === e.currentTarget) input.focus(); };
+    list.onmousedown = e => e.preventDefault();  // the text box keeps the focus while several are picked
+    box.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget)) close(); });
+    box.onkeydown = e => {
+      const bs = $$('button', list), i = bs.indexOf(document.activeElement);
+      if (e.key === 'Escape') { close(); return; }
+      if (e.key === 'ArrowDown' && !list.hidden) { e.preventDefault(); bs[Math.min(i + 1, bs.length - 1)]?.focus(); }
+      else if (e.key === 'ArrowUp' && i >= 0) { e.preventDefault(); (i ? bs[i - 1] : input).focus(); }
+      else if (document.activeElement === input && e.key === 'Enter') { e.preventDefault(); if (input.value.trim()) type(); else { close(); onEnter(); } }
+      else if (document.activeElement === input && e.key === 'Backspace' && !input.value && on.length) { on.pop(); paint(); }
+    };
+    store.value = preset;
+  }
   const pickerHTML = (id, label, hint) => `<div class="picker" id="${id}"><span class="picker-label" id="${id}-l">${esc(label)}</span>
     <div class="picker-box"><span class="picker-chips"></span><input type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}-list" aria-labelledby="${id}-l" placeholder="${esc(hint)}"></div>
     <div class="picker-list" id="${id}-list" role="listbox" hidden></div></div>`;
@@ -2313,7 +2361,7 @@ window.ASM = {screens: {}};
   /* ------------------------------------------------------------ başlangıç */
   Object.assign(ASM, {$, $$, api, esc, safe, link, host, pct, sleep, toast, logo, pLogo, pic, goPerson, hold, chips, empty, skeleton, content, filterBox, attachFilter, setMode, detail, go, openFirm, openDrawer, closeDrawer,
     showPatents, suggestFirms, firmCard, personCard, uniCard, measure, picker, pickerHTML, picks, pickIds, SRC, sourceChips, pickedSources, basisChips, basisQS, ACAD_BASIS, FIRM_FIELDS, play, foldTr, trDate, uifMake, calmMotion,
-    staged, count, askBtn, nextBtn, topicsOf, TR_XY, GX_TR, TR_DOTS, gxStart, tally, state: () => S, live: t => t === seq, now: () => seq, mode: () => mode});
+    topicHTML, topicBox, staged, count, askBtn, nextBtn, topicsOf, TR_XY, GX_TR, TR_DOTS, gxStart, tally, state: () => S, live: t => t === seq, now: () => seq, mode: () => mode});
   const ready = new Promise(res => document.readyState === 'complete' ? res() : window.addEventListener('load', res, {once: true}));
   Promise.all([session(), ready]).then(route).catch(() => toast('error', 'Sunucu', 'Oturum açılamadı; sayfayı yenileyin.'));
 })();
