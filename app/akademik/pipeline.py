@@ -176,7 +176,7 @@ def index() -> list[dict]:
                 continue
             _OWN[key] = iz._entry(item, result)
         rows.append(_OWN[key])
-    return rows
+    return iz.unique(rows)
 
 
 _OWN: dict = {}

@@ -481,16 +481,111 @@ async def suggest(firm: dict, query: str, limit: int = 40, basis: set[str] | Non
     saved = []
     wanted = firm_terms(firm, fields)
     kinds = (basis or set()) & {"patent", "article", "proceeding", "book", "thesis"} or None
+    topics = _topics(query)
     for item in (pipeline.index() if not basis or basis - {"coauthor"} else []):
-        score, stems = score_terms(iz.weights(item, kinds), wanted)
-        matched = readable(stems)
-        if len(matched) < 2 and len(wanted) > 6:
-            continue
-        if item.get("social") and not _social_ok([t.strip() for t in query.split(",") if t.strip()]):
-            score *= .3  # iktisat/işletme hocası teknik firmaya yalnız yayın konusu yüzünden önerilmesin
-        if score > 0.15:
-            saved.append({k: v for k, v in item.items() if k not in ("by", "works", "social")}
-                         | {"score": round(score, 2), "matched": matched, "works": person_works(item, stems)})
+        row = _saved_row(item, topics, wanted, kinds, query)
+        if row:
+            saved.append(row)
+    rows = _join(rows, saved)
     saved.sort(key=lambda p: -p["score"])
     return {"firm": {k: firm.get(k) for k in ("id", "name", "cities", "sectors", "parks", "summary", "links")},
             "query": query, "people": rows, "saved": saved[:20], "notes": notes}
+
+
+# ------------------------------------------------------------------ collected profiles against the topics in the box
+_TITLES: dict[tuple, list[set]] = {}
+
+
+def _topics(query: str) -> list[tuple[str, list[set]]]:
+    """Topics of the box with the concepts of their words ("defense" and "savunma" are one concept)."""
+    out, seen = [], set()
+    for raw in (query or "").split(","):
+        words = [{_concept(t) for t in alt} for alt in (set(_terms(w)) - GENERIC for w in raw.split()) if alt]
+        sig = frozenset().union(*words) if words else frozenset()
+        if words and not sig <= seen:
+            seen |= sig
+            out.append((raw.strip(), words))
+    return out
+
+
+def _titles(item: dict) -> list[set]:
+    """Concepts of every publication title and interest of a collected person."""
+    key = (item["id"], item.get("created_at"))
+    if key not in _TITLES:
+        if len(_TITLES) > 4000:
+            _TITLES.clear()
+        texts = [w["title"] for w in item.get("works") or []] + list(item.get("interests") or []) + [item.get("department") or ""]
+        _TITLES[key] = [c for c in ({_concept(t) for t in _terms(x)} for x in texts) if c]
+    return _TITLES[key]
+
+
+def _topic_hits(item: dict, topics: list, kinds: set[str] | None) -> list[tuple[int, str, int]]:
+    """(place in the box, topic, number of works). All words of a topic must stand in one title; patents are kept as a bag."""
+    bag = {_concept(t) for t in iz.weights(item, kinds)} if kinds and len(kinds) < 5 else None
+    patent = {_concept(t) for t in iz.weights(item, {"patent"})} if not kinds or "patent" in kinds else set()
+    hits = []
+    for i, (label, words) in enumerate(topics):
+        n = sum(1 for title in _titles(item) if all(w & title for w in words)) if bag is None or all(w & bag for w in words) else 0
+        n = n or int(all(w & patent for w in words))
+        if n:
+            hits.append((i, label, n))
+    return hits
+
+
+def _saved_row(item: dict, topics: list, wanted: set[str], kinds: set[str] | None, query: str, always: bool = False) -> dict | None:
+    """always: the user asked for this person by name, so the row comes back even without a shared topic."""
+    if topics:
+        hits = _topic_hits(item, topics, kinds)
+        # one title on one topic among many is an accident; two topics, or two works on one topic, are not
+        if not always and (not hits or len(topics) >= 3 and len(hits) < 2 and hits[0][2] < 2):
+            return None
+        score = 5 * sum(min(1.0, .4 + .15 * n) for _, _, n in hits) / min(4, max(2, len(topics)))
+        matched = [label for _, label, _ in hits]
+        want = [words for k, (_, words) in enumerate(topics) if any(k == i for i, _, _ in hits)]
+        works = [w for w in item.get("works") or [] if any(all(a & t for a in words) for t in [{_concept(x) for x in _terms(w["title"])}] for words in want)][:3]
+    else:
+        score, stems = score_terms(iz.weights(item, kinds), wanted)
+        matched, works = readable(stems), person_works(item, stems)
+        if not always and (len(matched) < 2 and len(wanted) > 6 or score <= .15):
+            return None
+    if item.get("social") and not _social_ok([t.strip() for t in query.split(",") if t.strip()]):
+        score *= .3  # an economist is not proposed to an engineering firm because of one topic word
+        if not always and score <= .15:
+            return None
+    return {k: v for k, v in item.items() if k not in ("by", "works", "social")} | {"score": round(score, 2), "matched": matched, "works": works}
+
+
+def _join(rows: list[dict], saved: list[dict]) -> list[dict]:
+    """One card for one person (same ORCID): what OpenAlex and EPO show about a collected person goes to that card."""
+    from .match import mark_saved
+    known = {iz._bare(p["orcid"]): p for p in saved if p.get("orcid")}
+    out, seen = [], {}
+    for p in rows:
+        oid = iz._bare(p.get("orcid"))
+        home = known.get(oid) or seen.get(oid) if oid else None
+        if home:
+            for k in ("coauthor", "topic", "patent"):
+                have = {w["title"] for w in home.get(k) or []}
+                home[k] = (home.get(k) or []) + [w for w in p.get(k) or [] if w["title"] not in have]
+            if home.get("coauthor") and oid in known:
+                home["score"] = round(home["score"] + .5, 2)
+            continue
+        if oid:
+            seen[oid] = p
+        out.append(p)
+    mark_saved(out)
+    return out
+
+
+def one(firm: dict, job_id: str, query: str) -> dict | None:
+    """A person chosen by name, measured against the firm like everybody else in the list."""
+    item = next((x for x in pipeline.index() if x["id"] == job_id), None)
+    if item is None:
+        result = iz.load(job_id) if iz.JOB_ID.fullmatch(job_id) else pipeline.load(job_id)
+        if not result:
+            return None
+        prof = result.get("profile") or {}
+        item = iz._entry({"id": job_id, "name": prof.get("name") or "", "title": prof.get("title") or "", "institution": prof.get("institution") or "",
+                          "papers": result.get("unique_count") or len(result.get("publications") or []), "interests": (prof.get("interests") or [])[:6],
+                          "photo": prof.get("photo") or "", "created_at": result.get("refreshed_at") or ""}, result)
+    return _saved_row(item, _topics(query), firm_terms(firm, None), None, query, always=True)

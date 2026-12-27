@@ -493,6 +493,18 @@ def firm_academics(firm_id: str, q: str = '', basis: str = '', fields: str = '',
     return out | {'people': _with_city((out.get('people') or [])[:40]), 'saved': _with_city(out.get('saved') or []), 'dept': dept}
 
 
+@app.get('/api/firms/{firm_id}/academics/{job_id}')
+def firm_academic(firm_id: str, job_id: str, q: str = ''):
+    """One academic the user looked up by name, scored for this firm."""
+    firm = akademik_suggest.firm_by_id(firm_id[:12])
+    if not firm or not (akademik_iz.JOB_ID.fullmatch(job_id) or re.fullmatch(r'[0-9a-f]{24}', job_id)):
+        raise HTTPException(404, 'Kayıt bulunamadı.')
+    row = akademik_firm.one(firm, job_id, q[:300] or akademik_firm.default_query(firm, None))
+    if not row:
+        raise HTTPException(404, 'Profil bulunamadı.')
+    return _with_city([row])[0]
+
+
 @app.get('/api/firms/{firm_id}/dept')
 def firm_dept(firm_id: str, unis: str = '', q: str = ''):
     """Seçilen üniversitede bölüm/program adı firmanın alanında olan kadro (YÖK kurum dizini)."""

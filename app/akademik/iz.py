@@ -170,7 +170,11 @@ def patents(result: dict) -> dict:
 
 
 def saved() -> list[dict]:
-    """People already collected in AkademikIz, newest first, one row for each record."""
+    """People already collected in AkademikIz, newest first; older records of the same person are left out."""
+    return [r for r in _records() if r["id"] not in _OLDER]
+
+
+def _records() -> list[dict]:
     try:
         rows = get("/api/chats", keep=60, timeout=20)
     except IzError:
@@ -188,6 +192,38 @@ def saved() -> list[dict]:
 
 
 # ------------------------------------------------------------------ term index of the saved people
+_OLDER: set[str] = set()  # records that repeat a person whose fuller or newer record is shown
+
+
+def _bare(value) -> str:
+    return str(value or "").rstrip("/").rsplit("/", 1)[-1].lower()
+
+
+def _same(a: dict, b: dict) -> bool:
+    """Two records of one name: the same ORCID or YOK address, or largely the same publications. Without such proof they
+    stay two people, because namesakes exist."""
+    if a.get("orcid") and b.get("orcid"):
+        return _bare(a["orcid"]) == _bare(b["orcid"])
+    if a.get("yok") and b.get("yok") and _bare(a["yok"]) == _bare(b["yok"]):
+        return True
+    x, y = ({fold(w["title"]) for w in r.get("works") or [] if w.get("title")} for r in (a, b))
+    return min(len(x), len(y)) >= 2 and len(x & y) * 2 >= min(len(x), len(y))
+
+
+def unique(rows: list[dict]) -> list[dict]:
+    """One row for a person collected several times: the one with most publications, the newest among equals."""
+    out, names = [], {}
+    for r in sorted(rows, key=lambda r: (r.get("papers") or 0, str(r.get("created_at") or "")), reverse=True):
+        kept = names.setdefault(fold(r.get("name") or ""), [])
+        if any(_same(r, k) for k in kept):
+            _OLDER.add(r["id"])
+            continue
+        _OLDER.discard(r["id"])
+        kept.append(r)
+        out.append(r)
+    return out
+
+
 _LOCK = threading.Lock()
 _INDEX: dict = {"rows": None, "busy": False, "at": 0.0}
 
@@ -198,7 +234,7 @@ def _entry(row: dict, result: dict) -> dict:
     works = [{"title": x.get("title") or "", "year": x.get("year"), "url": x.get("url") or ""} for x in
              sorted(result.get("publications") or [], key=lambda x: -(x.get("year") or 0))[:60]]
     prof = result.get("profile") or {}
-    return {**row, "orcid": prof.get("orcid") or "", "department": prof.get("department") or "", "patents": len((result.get("patents") or {}).get("items") or []), "by": by,
+    return {**row, "orcid": prof.get("orcid") or "", "yok": (prof.get("links") or {}).get("yok") or prof.get("source_url") or "", "department": prof.get("department") or "", "patents": len((result.get("patents") or {}).get("items") or []), "by": by,
             "social": is_social(result), "works": works, "partners": [e.get("name") for e in result.get("industry") or [] if e.get("name")][:12]}
 
 
@@ -206,9 +242,9 @@ def _build() -> None:
     try:
         old = _INDEX["rows"] or {}
         rows = {}
-        for i, row in enumerate(saved()):
+        for i, row in enumerate(_records()):
             have = old.get(row["id"])
-            if have and have.get("created_at") == row["created_at"]:
+            if have and have.get("created_at") == row["created_at"] and "yok" in have:
                 rows[row["id"]] = have
                 continue
             result = load(row["id"])

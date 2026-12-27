@@ -341,21 +341,64 @@ window.ASM = {screens: {}};
       const deptWait = wantDept ? `<section class="tier tier-2" id="dept-sec" data-wait="1"><header><span class="tier-icon">▲</span><h3>Bölümü / programı firmanın alanında (YÖK kadrosu)</h3></header><p class="hint"><span class="spinner"></span> Seçilen üniversitenin bölüm ve program adları YÖK kurum dizininden okunuyor…</p></section>` : '';
       const ctx = {q, city: picks('fa-city').map(x => x.name), unis: picks('fa-unis').map(x => x.name), saved: d.saved || [], people, dept: null};
       LAST_ACAD[f.id] = ctx;
-      box.innerHTML = body || deptWait ? `<div class="result-meta"><span><b>${people.length + ctx.saved.length}</b> akademisyen önerisi</span><span class="opps-pdf"><button type="button" class="pdf-btn main" id="fa-exec" title="Üst yönetim için tek sayfa">⤓ Yönetici özeti</button><button type="button" class="pdf-btn" id="fa-pdf" title="Önerilen akademisyenler; yayınları, patentleri ve bölüm kadrosuyla">⤓ Ayrıntılı rapor</button></span></div>` + filterBox('Akademisyenlerde ada göre ara…') + deptWait + body
-        : empty('∅', 'Bu terimlerle akademisyen çıkmadı', picks('fa-city').length ? 'Seçilen ilde eşleşen akademisyen yok. İli kaldırıp yeniden arayın.' : 'Konu kutusuna firmanın işini daha genel sözcüklerle yazıp yeniden arayın.');
+      box.innerHTML = body || deptWait ? `<div class="result-meta"><span><b>${people.length + ctx.saved.length}</b> akademisyen önerisi</span><span class="opps-pdf"><button type="button" class="pdf-btn main" id="fa-exec" title="Üst yönetim için tek sayfa">⤓ Yönetici özeti</button><button type="button" class="pdf-btn" id="fa-pdf" title="Önerilen akademisyenler; yayınları, patentleri ve bölüm kadrosuyla">⤓ Ayrıntılı rapor</button></span></div>` + filterBox('Hocanın adını yazın; listede yoksa YÖK Akademik\'te aranır') + deptWait + body
+        : filterBox('Hocanın adını yazın; YÖK Akademik\'te aranır') + empty('∅', 'Bu terimlerle akademisyen çıkmadı', picks('fa-city').length ? 'Seçilen ilde eşleşen akademisyen yok. İli kaldırıp yeniden arayın.' : 'Konu kutusuna firmanın işini daha genel sözcüklerle yazıp yeniden arayın.');
       attachFilter(box);
       const pdf = $('#fa-pdf', box); if (pdf) pdf.onclick = () => exportAcademics(f, ctx);
       const ex = $('#fa-exec', box); if (ex) ex.onclick = () => exportExec(f, ctx);
-      $$('.card', box).forEach(el => {
-        const saved = el.dataset.s !== undefined, p = saved ? d.saved[el.dataset.s] : people[el.dataset.p];
+      const bind = (el, p, saved) => {
         const side = saved ? {kind: 'academic', id: p.id, name: p.name} : {kind: 'author', id: p.openalex || ('pat:' + p.name), name: p.name, institution: p.institution};
         el.querySelector('.score').onclick = () => ASM.bridge({...side, institution: p.institution, photo: p.photo}, f);
         const pb = el.querySelector('.pats'); if (pb) pb.onclick = () => showPatents(p.name, {items: p.patent});
         bindUif(el, saved ? {firm_id: f.id, job_id: p.id} : {firm_id: f.id, person: {name: p.name, university: p.institution || '', orcid: p.orcid || ''}});
-      });
+      };
+      $$('.card', box).forEach(el => { const saved = el.dataset.s !== undefined; bind(el, saved ? d.saved[el.dataset.s] : people[el.dataset.p], saved); });
+      byName(box, f, q, ctx, bind, my);
       toast('success', 'Öneriler hazır', `${people.length + (d.saved?.length || 0)} akademisyen${wantDept ? '; bölüm kadrosu okunuyor…' : '.'}`);
       if (wantDept) loadDept(f, q, unis, box, my, ctx);
     } catch (err) { if (my === seq) box.innerHTML = empty('!', 'Öneri alınamadı', esc(err.message)); }
+  }
+  /** The name box of the list: somebody who is not in the list is looked up in YÖK, collected and measured against this firm. */
+  function byName(box, f, q, ctx, bind, my) {
+    const label = $('.res-filter', box), inp = $('input', label); let timer = 0, turn = 0, asked = '';
+    label.insertAdjacentHTML('afterend', '<div class="yk" aria-live="polite"></div><div class="yk-add"></div>');
+    const out = $('.yk', box), added = $('.yk-add', box), alive = t => my === seq && t === turn && out.isConnected;
+    const look = async () => {
+      const name = inp.value.trim(), t = ++turn; clearTimeout(timer); if (foldTr(name).length < 3) { out.innerHTML = ''; asked = ''; return; } if (name === asked) return; asked = name;
+      out.innerHTML = `<p class="hint"><span class="spinner"></span> “${esc(name)}” YÖK Akademik'te aranıyor…</p>`;
+      try {
+        const d = await api('/api/academics/search?q=' + encodeURIComponent(name)); if (!alive(t)) return;
+        const items = d.items.slice(0, 24);
+        out.innerHTML = items.length ? `<h3>YÖK Akademik'te bulunanlar <span class="count">${items.length}</span></h3><p class="hint">Doğru kişiye basın; profili hazırlanır ve ${esc(f.name)} ile eşleştirilir.</p><div class="men">${items.map(p => `<button type="button" class="man">${logo('person', p, 'md')}<span><strong>${esc(p.name)}</strong><small>${esc(p.title || '')}</small><small class="muted">${esc([p.university, p.department || p.faculty].filter(Boolean).join(', '))}</small></span></button>`).join('')}</div>` : `<p class="hint">YÖK Akademik'te “${esc(name)}” adıyla kayıt bulunamadı. Adı ve soyadı birlikte yazın.</p>`;
+        $$('.man', out).forEach((b, i) => b.onclick = () => take(items[i]));
+      } catch (err) { if (alive(t)) { asked = ''; out.innerHTML = `<p class="hint">YÖK araması yapılamadı: ${esc(err.message)} Yeniden denemek için Enter'a basın.</p>`; } }
+    };
+    const take = async p => {
+      if (!p.url) { toast('warn', 'YÖK bağlantısı yok', 'Bu kişinin profili açılamıyor.'); return; }
+      const t = ++turn; out.innerHTML = '<div class="yk-run"></div>'; const scene = SCENES.harvest(out.firstChild, p.name); let miss = 0, s;
+      try {
+        const j = await api('/api/academics/jobs', {name: p.name, yok_url: p.url, university: p.university || '', department: p.department || p.faculty || '', email: p.email || ''});
+        for (;;) {
+          try { s = await api('/api/academics/jobs/' + j.id); miss = 0; } catch (err) { if (++miss > 4) throw err; await sleep(2500); continue; }
+          if (!alive(t)) return; if (s.done) break; scene.feed(s.events || []); await sleep(1400); if (!alive(t)) return;
+        }
+        if (s.error) throw new Error(s.error);
+        const row = await api(`/api/firms/${f.id}/academics/${s.id}?q=${encodeURIComponent(q)}`); if (!alive(t)) return;
+        if (!ctx.saved.some(x => x.id === row.id)) ctx.saved.unshift(row);
+        $(`[data-own="${row.id}"]`, added)?.remove();
+        if (!$('.cards', added)) added.innerHTML = '<section class="tier tier-0"><header><span class="tier-icon">◆</span><h3>Adıyla eklediğiniz hocalar</h3><span class="count"></span></header><div class="cards"></div></section>';
+        $('.cards', added).insertAdjacentHTML('afterbegin', personCard(row, `data-own="${row.id}" data-i="0"${cityAttr([row.city])}`, true)); bind($(`[data-own="${row.id}"]`, added), row, true);
+        $('.count', added).textContent = $$('.card', added).length; out.innerHTML = ''; asked = ''; inp.value = ''; inp.oninput();
+        toast(row.matched.length ? 'success' : 'info', row.name, row.matched.length ? `Ortak konu: ${row.matched.join(', ')}` : 'Profili hazır; konu kutusundaki konularla ortak çalışması görünmüyor.', 7000);
+      } catch (err) { if (alive(t)) { asked = ''; out.innerHTML = `<p class="hint">${esc(p.name)} eklenemedi: ${esc(err.message)}</p>`; } } finally { scene.stop(); }
+    };
+    inp.addEventListener('input', () => {
+      clearTimeout(timer); turn++; asked = ''; out.innerHTML = ''; const name = inp.value.trim(); if (foldTr(name).length < 3) return;
+      const shown = $$('.card', box).filter(c => !c.hidden).length;
+      out.innerHTML = `<button type="button" class="btn">“${esc(name)}” adını YÖK Akademik'te ara</button>`; $('button', out).onclick = look;
+      if (!shown && foldTr(name).trim().includes(' ')) timer = setTimeout(look, 900);  // a full name that the list does not have
+    });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); look(); } });
   }
   /** Akademisyen önerileri → A4 rapor (yazdırma penceresinde "PDF olarak kaydet"); ekrandaki sonuçların hepsi, kanıtlarıyla. */
   async function exportAcademics(f, c) {
@@ -461,8 +504,7 @@ window.ASM = {screens: {}};
     }
   }
   function personCard(p, attrs, saved = false) {
-    const reasons = saved ? `<span class="badge">Profil: ${p.papers ?? 0} yayın</span>` :
-      `${p.coauthor?.length ? `<span class="badge gold">Ortak yayın ${p.coauthor.length}</span>` : ''}${p.topic?.length ? `<span class="badge">Konu yayını ${p.topic.length}</span>` : ''}${p.patent?.length ? `<span class="badge teal">Patent ${p.patent.length}</span>` : ''}`;
+    const reasons = `${saved ? `<span class="badge">Profil: ${p.papers ?? 0} yayın</span>` : ''}${p.coauthor?.length ? `<span class="badge gold">Ortak yayın ${p.coauthor.length}</span>` : ''}${p.topic?.length ? `<span class="badge">Konu yayını ${p.topic.length}</span>` : ''}${p.patent?.length ? `<span class="badge teal">Patent ${p.patent.length}</span>` : ''}${saved && !(p.matched || []).length ? '<span class="badge">Bu konularda ortak çalışma görünmüyor</span>' : ''}`;
     const works = saved ? (p.works || []).slice(0, 2).map(w => `<li>${esc(w.title)} <span class="muted">${esc(w.year || '')}</span></li>`).join('') : [...(p.coauthor || []), ...(p.topic || [])].slice(0, 2).map(w => `<li>${esc(w.title)} <span class="muted">${esc(w.year || '')}</span></li>`).join('');
     return `<article class="card" ${attrs} style="--d:${Math.min(+(attrs.match(/data-i="(\d+)"/) || [0, 0])[1], 12) * 35}ms">${pic('person', p, 'md', goPerson(p))}
       <div class="card-main"><h4><button type="button" class="name-btn" data-go="${goPerson(p)}">${esc(p.name)}</button></h4><p class="meta">${esc([p.title, p.institution].filter(Boolean).join(' · '))}</p>

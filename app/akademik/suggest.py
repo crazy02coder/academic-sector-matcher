@@ -95,7 +95,10 @@ FILLER_RE = re.compile(r"^(?:bulus(?:u|un|lar|umuz|a|$)|ilgili|iliskin|sagla[ny]
                        r"wherein|compris|relat(?:es|ed|ing)$|obtain|provid|consist|characteri[sz]|preferab)")
 GENERIC |= {"veri", "ver", "bilgi", "calisma", "calis", "incelen", "incelem", "inceleme", "degerlendirme", "degerlendir",
             "etki", "etkis", "karsilastir", "belirlenme", "kapsam", "ornek", "ornegi", "turkiye", "arac kullan", "result",
-            "yonetim", "yonet", "management", "results", "different", "using", "various", "properties", "property", "investig", "determin", "determination"}
+            "yonetim", "yonet", "management", "results",
+            # stems of words that stand in any text: "sanayi", "ilişkin", "konularında", "süreçlerini", "deneyim", "gerçek"
+            "sana", "ilisk", "yeni", "konu", "alan", "surec", "deneyim", "dijital", "digital", "real", "gercek", "onem", "farkli",
+            "genel", "cesit", "sonras", "dunya", "duzen", "systems", "different", "using", "various", "properties", "property", "investig", "determin", "determination"}
 
 
 def plain(text) -> str:
@@ -122,7 +125,7 @@ def _concept(term: str) -> str:
     from .concepts import canon, label
     from .match import GLOSSARY
     c = canon(term)[0]
-    return fold(label(GLOSSARY.get(term) or GLOSSARY.get(c) or c))
+    return fold(label(GLOSSARY.get(term) or GLOSSARY.get(c) or c)).replace("defence", "defense")
 
 
 @lru_cache(maxsize=200000)
